@@ -1,0 +1,73 @@
+import nodemailer, { type Transporter } from 'nodemailer';
+import { config } from '../config/index.js';
+import { logger } from './logger.js';
+
+let transporter: Transporter | null = null;
+
+function getTransporter(): Transporter {
+  if (!transporter) {
+    transporter = nodemailer.createTransport({
+      host: config.MAIL_HOST,
+      port: config.MAIL_PORT,
+      secure: false, // Mailpit uses plain SMTP on port 1025
+    } as any);
+    logger.info({ event: 'mail.transporter.created', host: config.MAIL_HOST, port: config.MAIL_PORT }, 'Mailpit SMTP transporter created');
+  }
+  return transporter;
+}
+
+export interface MailOptions {
+  to: string;
+  subject: string;
+  text: string;
+  html?: string;
+}
+
+/** Send an email via Mailpit SMTP. */
+export async function sendMail(options: MailOptions): Promise<void> {
+  const transport = getTransporter();
+  const info = await transport.sendMail({
+    from: config.FROM_EMAIL ?? 'scms@localhost',
+    to: options.to,
+    subject: options.subject,
+    text: options.text,
+    html: options.html,
+  });
+  logger.info({ event: 'mail.sent', messageId: info.messageId, to: options.to, subject: options.subject }, 'Email sent via Mailpit');
+}
+
+/** Send an email verification link. */
+export async function sendVerifyEmail(to: string, token: string, userName: string): Promise<void> {
+  const verifyUrl = `${config.FRONTEND_URL}/verify-email?token=${encodeURIComponent(token)}`;
+  await sendMail({
+    to,
+    subject: 'Verify your SCMS account',
+    text: `Hi ${userName},\n\nPlease verify your email address by clicking the link below:\n${verifyUrl}\n\nThis link expires in 24 hours.\n\n— SCMS Platform`,
+    html: `
+      <h2>Verify your SCMS account</h2>
+      <p>Hi ${userName},</p>
+      <p>Please verify your email address by clicking the button below:</p>
+      <p><a href="${verifyUrl}" style="background:#367BF6;color:#fff;padding:10px 20px;text-decoration:none;border-radius:4px;">Verify Email</a></p>
+      <p>This link expires in 24 hours.</p>
+      <p>— SCMS Platform</p>
+    `,
+  });
+}
+
+/** Send a password reset link. */
+export async function sendPasswordReset(to: string, token: string, userName: string): Promise<void> {
+  const resetUrl = `${config.FRONTEND_URL}/reset-password?token=${encodeURIComponent(token)}`;
+  await sendMail({
+    to,
+    subject: 'Reset your SCMS password',
+    text: `Hi ${userName},\n\nYou requested a password reset. Click the link below to set a new password:\n${resetUrl}\n\nThis link expires in 1 hour.\n\n— SCMS Platform`,
+    html: `
+      <h2>Reset your SCMS password</h2>
+      <p>Hi ${userName},</p>
+      <p>You requested a password reset. Click the button below to set a new password:</p>
+      <p><a href="${resetUrl}" style="background:#367BF6;color:#fff;padding:10px 20px;text-decoration:none;border-radius:4px;">Reset Password</a></p>
+      <p>This link expires in 1 hour.</p>
+      <p>— SCMS Platform</p>
+    `,
+  });
+}

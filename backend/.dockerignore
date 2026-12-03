@@ -1,0 +1,10 @@
+# SCMS backend Docker ignore
+node_modules
+dist
+.env
+.env.*
+*.log
+npm-debug.log*
+.DS_Store
+coverage
+.pnpm-store

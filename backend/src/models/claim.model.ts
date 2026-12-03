@@ -1,0 +1,47 @@
+import { pool } from '../db/postgres.js';
+import { camelizeKeys, camelizeRows } from '../utils/camel.js';
+
+export const claimModel = {
+  /** List claims for an order or organization. */
+  async list(orderId: string | null, orgId: string | null, userKind: string) {
+    let queryStr = `SELECT * FROM claims WHERE 1=1`;
+    const params: unknown[] = [];
+    if (orderId) {
+      queryStr += ` AND order_id = $${params.length + 1}`;
+      params.push(orderId);
+    }
+    if (userKind !== 'platform_admin' && orgId) {
+      queryStr += ` AND organization_id = $${params.length + 1}`;
+      params.push(orgId);
+    }
+    queryStr += ` ORDER BY created_at DESC`;
+    const result = await pool.query(queryStr, params);
+    return camelizeRows(result.rows);
+  },
+
+  /** Get one claim by id. */
+  async getById(id: string) {
+    const result = await pool.query(`SELECT * FROM claims WHERE id = $1`, [id]);
+    return result.rows.length ? camelizeKeys(result.rows[0]) : null;
+  },
+
+  /** Create a claim. */
+  async create(id: string, orderId: string, orgId: string | null, reason: string) {
+    await pool.query(
+      `INSERT INTO claims (id, order_id, organization_id, reason, status, created_at)
+       VALUES ($1, $2, $3, $4, 'pending', NOW())`,
+      [id, orderId, orgId, reason],
+    );
+    return { id, orderId, reason, status: 'pending' };
+  },
+
+  /** Decide on a claim (approve/reject). */
+  async decide(id: string, decision: 'approve' | 'reject', decidedBy: string, reason: string | null) {
+    const status = decision === 'approve' ? 'approved' : 'rejected';
+    await pool.query(
+      `UPDATE claims SET status = $1, decided_at = NOW(), decided_by = $2 WHERE id = $3`,
+      [status, decidedBy, id],
+    );
+    return { id, status, reason };
+  },
+};

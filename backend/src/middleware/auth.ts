@@ -1,0 +1,111 @@
+import type { Request, Response, NextFunction } from 'express';
+import { jwt } from '../utils/jwt.js';
+
+export interface AuthRequest extends Request {
+  user?: {
+    id: string;
+    email: string;
+    kind: string;
+    organizationId: string | null;
+    organizationType: string | null;
+    permissions: string[];
+  };
+}
+
+export function authenticate(req: AuthRequest, _res: Response, next: NextFunction): void {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return next();
+  }
+  const token = authHeader.slice(7);
+  try {
+    const payload: any = jwt.verifyToken(token);
+    req.user = {
+      id: payload.payload.sub ?? '',
+      email: payload.payload.email ?? '',
+      kind: payload.payload.kind ?? 'customer',
+      organizationId: payload.payload.org ?? null,
+      organizationType: payload.payload.orgType ?? null,
+      permissions: Array.isArray(payload.payload.permissions) ? payload.payload.permissions : [],
+    };
+  } catch {
+    // Invalid token — treat as unauthenticated
+  }
+  next();
+}
+
+export function requireAuth(req: AuthRequest, _res: Response, next: NextFunction): void {
+  if (!req.user) {
+    const err: any = new Error('Authentication required');
+    err.statusCode = 401;
+    err.isOperational = true;
+    return next(err);
+  }
+  next();
+}
+
+export function requirePermission(...permissions: string[]) {
+  return (req: AuthRequest, _res: Response, next: NextFunction): void => {
+    if (!req.user) {
+      const err: any = new Error('Authentication required');
+      err.statusCode = 401;
+      err.isOperational = true;
+      return next(err);
+    }
+    const userPermissions = req.user.permissions ?? [];
+    const hasPermission = permissions.some((p) => userPermissions.includes(p));
+    if (!hasPermission) {
+      const err: any = new Error('Insufficient permissions');
+      err.statusCode = 403;
+      err.isOperational = true;
+      return next(err);
+    }
+    next();
+  };
+}
+
+export function requireRole(...roles: string[]) {
+  return (req: AuthRequest, _res: Response, next: NextFunction): void => {
+    if (!req.user) {
+      const err: any = new Error('Authentication required');
+      err.statusCode = 401;
+      err.isOperational = true;
+      return next(err);
+    }
+    if (!roles.includes(req.user.kind)) {
+      const err: any = new Error('Insufficient role');
+      err.statusCode = 403;
+      err.isOperational = true;
+      return next(err);
+    }
+    next();
+  };
+}
+
+export function notFound(req: Request, _res: Response, next: NextFunction): void {
+  const err: any = new Error(`Not found: ${req.method} ${req.originalUrl}`);
+  err.statusCode = 404;
+  err.isOperational = true;
+  err.code = 'not_found';
+  next(err);
+}
+
+export function errorHandler(
+  err: Error & { statusCode?: number; isOperational?: boolean; code?: string; title?: string; detail?: string; issues?: { path?: string; message?: string }[] },
+  req: Request,
+  res: Response,
+  _next: NextFunction,
+): void {
+  const statusCode = err.statusCode ?? 500;
+  const isOperational = err.isOperational ?? false;
+  const correlationId = (req as Request & { requestId?: string }).requestId ?? res.getHeader('X-Request-Id') ?? undefined;
+  res.status(statusCode).json({
+    success: false,
+    code: err.code ?? (statusCode >= 500 ? 'internal_error' : 'request_failed'),
+    title: err.title ?? (isOperational ? err.message : 'Internal Server Error'),
+    detail: isOperational ? err.detail ?? undefined : undefined,
+    errors: err.issues ?? undefined,
+    correlationId,
+    ...(process.env.NODE_ENV === 'development' && !isOperational && { stack: err.stack }),
+  });
+}

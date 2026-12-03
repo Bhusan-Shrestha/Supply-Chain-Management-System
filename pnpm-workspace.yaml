@@ -1,0 +1,14 @@
+packages:
+  - frontend
+  - packages/schemas
+  - backend
+allowBuilds:
+  cpu-features: true
+  esbuild: true
+  protobufjs: true
+  sharp: true
+  ssh2: true
+overrides:
+  deepmerge-ts: ">=8.0.0"
+  minimatch: ">=11.0.1"
+  esbuild: ">=0.28.1"

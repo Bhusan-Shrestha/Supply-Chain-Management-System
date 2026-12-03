@@ -1,0 +1,31 @@
+import type { Request, Response } from 'express';
+import { creditNoteModel } from '../models/creditNote.model.js';
+import { z } from 'zod';
+
+export const creditNoteController = {
+  async list(req: Request, res: Response) {
+    const user = (req as any).user;
+    const orderId = req.query.orderId as string | null;
+    const creditNotes = await creditNoteModel.list(orderId, user.organizationId, user.kind);
+    res.json(creditNotes);
+  },
+
+  async getById(req: Request, res: Response) {
+    const creditNote = await creditNoteModel.getById(req.params.id as string);
+    if (!creditNote) throw Object.assign(new Error('Credit note not found'), { statusCode: 404, isOperational: true });
+    res.json(creditNote);
+  },
+
+  async create(req: Request, res: Response) {
+    const { orderId, amount, reason } = z.object({
+      orderId: z.string().uuid(),
+      amount: z.string().regex(/^\d+\.\d{2}$/),
+      reason: z.string().min(1).max(500),
+    }).parse(req.body);
+    const id = crypto.randomUUID();
+    const orgId = (req as any).user?.organizationId ?? null;
+    const created = await creditNoteModel.create(id, orderId, orgId, amount, reason);
+    res.status(201).json(created);
+  },
+};
+

@@ -1,0 +1,10 @@
+{
+  "typescript.tsdk": "node_modules/.pnpm/typescript@5.8.2/node_modules/typescript/lib",
+  "typescript.enablePromptUseWorkspaceTsdk": true,
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "explicit"
+  },
+  "files.associations": {
+    "*.jsonc": "jsonc"
+  }
+}
