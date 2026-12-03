@@ -1,6 +1,6 @@
 # Must-Fix Endpoint Gaps
 
-These are the endpoint and frontend contract fixes completed before the next push.
+These endpoint and frontend contract fixes are included in the repository update pushed to `origin/main`.
 
 | Area | Fix |
 |---|---|
