@@ -5,7 +5,7 @@
 ## 2026-12-03 — Tenant and authentication hardening
 
 **Phase:** Phase 0 — Repository audit and hardening  
-**Status:** In progress
+**Status:** Hardening committed and pushed to `origin/main`; follow-up gaps remain.
 
 ### Changed
 - Restricted organization changes to platform admins, enforced account-active/approval/verification/lock state on login and refresh, revoked sessions on deactivation and logout, and required database session expiry during refresh.
@@ -31,7 +31,7 @@
 - Repository-wide lint and the full frontend type-check have existing diagnostics outside this change; they remain unresolved.
 
 ### Next step
-- Complete focused validation and verify that the staged commit contains no local secrets or generated files, then push the reviewed change to `origin/main`.
+- Address the remaining Argon2id requirements gap and existing lint/type-check diagnostics in separate changes. Run migrations and live endpoint checks when the Docker services are available.
 
 ## Current direction
 
