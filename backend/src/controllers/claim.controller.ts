@@ -1,0 +1,40 @@
+import type { Request, Response } from 'express';
+import { claimModel } from '../models/claim.model.js';
+import { z } from 'zod';
+
+export const claimController = {
+  async list(req: Request, res: Response) {
+    const user = (req as any).user;
+    const orderId = req.query.orderId as string | null;
+    const claims = await claimModel.list(orderId, user.organizationId, user.kind);
+    res.json(claims);
+  },
+
+  async getById(req: Request, res: Response) {
+    const claim = await claimModel.getById(req.params.id as string);
+    if (!claim) throw Object.assign(new Error('Claim not found'), { statusCode: 404, isOperational: true });
+    res.json(claim);
+  },
+
+  async create(req: Request, res: Response) {
+    const { orderId, reason } = z.object({
+      orderId: z.string().uuid(),
+      reason: z.string().min(1).max(500),
+    }).parse(req.body);
+    const id = crypto.randomUUID();
+    const orgId = (req as any).user?.organizationId ?? null;
+    const created = await claimModel.create(id, orderId, orgId, reason);
+    res.status(201).json(created);
+  },
+
+  async decide(req: Request, res: Response) {
+    const { decision, reason } = z.object({
+      decision: z.enum(['approve', 'reject']),
+      reason: z.string().optional(),
+    }).parse(req.body);
+    const user = (req as any).user;
+    const result = await claimModel.decide(req.params.id as string, decision, user.id, reason ?? null);
+    res.json(result);
+  },
+};
+

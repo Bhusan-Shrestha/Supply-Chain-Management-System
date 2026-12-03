@@ -1,0 +1,43 @@
+import 'dotenv/config';
+import { z } from 'zod';
+
+const defaultJwtSecret = 'change_this_jwt_secret_in_production';
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  DEMO_USER_PASSWORD: z.string().min(10).max(128).default('Demo-Pass-123!'),
+  DATABASE_URL: z.string().url().optional(),
+  PGUSER: z.string().default('postgres'),
+  PGPASSWORD: z.string().default('postgres'),
+  PGDATABASE: z.string().default('scms'),
+  PGHOST: z.string().default('localhost'),
+  PGPORT: z.coerce.number().int().default(5432),
+  MONGODB_URL: z.string().url().default('mongodb://localhost:27017/scms'),
+  REDIS_URL: z.string().url().default('redis://localhost:6379'),
+  REDIS_PASSWORD: z.string().default('scms'),
+  JWT_SECRET: z.string().min(32).default(defaultJwtSecret),
+  JWT_ISSUER: z.string().default('scms-auth'),
+  JWT_AUDIENCE: z.string().default('scms'),
+  APP_NAME: z.string().default('SCMS'),
+  APP_URL: z.string().url().default('http://localhost:4000'),
+  APP_SECRET: z.string().default('change_this_secret_in_production'),
+  CORS_ORIGIN: z.string().default('http://localhost:3000'),
+  MAIL_HOST: z.string().optional(),
+  MAIL_PORT: z.coerce.number().optional(),
+  FROM_EMAIL: z.string().email().optional(),
+  FRONTEND_URL: z.string().url().optional(),
+  MINIO_ENDPOINT: z.string().default('localhost:9000'),
+  MINIO_ROOT_USER: z.string().default('minioadmin'),
+  MINIO_ROOT_PASSWORD: z.string().default('minioadmin'),
+  MINIO_BUCKET: z.string().default('scms'),
+  MINIO_USE_SSL: z.coerce.boolean().default(false),
+});
+
+export const config = envSchema.parse(process.env);
+
+if (config.NODE_ENV === 'production' &&
+  (!process.env.JWT_SECRET || [defaultJwtSecret, 'local-development-secret-change-me'].includes(config.JWT_SECRET))) {
+  throw new Error('JWT_SECRET must be explicitly configured with a unique secret of at least 32 characters in production');
+}

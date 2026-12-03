@@ -1,0 +1,165 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/instrument-sans/wdth.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens. Light is the default, .dark swaps the values. Components never use raw colors,
+ * only the names below, so the whole palette can change in one place.
+ *
+ *   spruce  near-black structure: sidebar and the sign-in panel
+ *   paper   warm white app background and surfaces
+ *   signal  primary blue actions, links and active markers
+ *   rail    every line and border
+ */
+:root {
+  --paper: #fffafa;
+  --surface: #fffafa;
+  --sunken: #f3edef;
+  --ink: #120309;
+  --ink-soft: #51464b;
+  --ink-faint: #766b70;
+  --rail: #ded5d9;
+  --rail-strong: #b9adb3;
+
+  --spruce: #120309;
+  --spruce-raised: #2b1b22;
+  --spruce-ink: #fffafa;
+  --spruce-soft: #d9cdd2;
+  --spruce-rail: #55454e;
+
+  --signal: #367bf6;
+  --signal-strong: #285fc4;
+  --signal-ink: #120309;
+  --signal-soft: #eaf1ff;
+
+  --ok: #15803d;
+  --ok-soft: #dcfce7;
+  --warn: #b45309;
+  --warn-soft: #fef3c7;
+  --danger: #dc2626;
+  --danger-soft: #fee2e2;
+  --info: #367bf6;
+  --info-soft: #eaf1ff;
+
+  --focus: #367bf6;
+  color-scheme: light;
+}
+
+.dark {
+  --paper: #120309;
+  --surface: #120309;
+  --sunken: #211118;
+  --ink: #fffafa;
+  --ink-soft: #d9cdd2;
+  --ink-faint: #ae9fa7;
+  --rail: #3b2b33;
+  --rail-strong: #62505a;
+
+  --spruce: #120309;
+  --spruce-raised: #2b1b22;
+  --spruce-ink: #fffafa;
+  --spruce-soft: #d9cdd2;
+  --spruce-rail: #55454e;
+
+  --signal-soft: #182b55;
+
+  --ok: #4ade80;
+  --ok-soft: #14532d;
+  --warn: #fcd34d;
+  --warn-soft: #713f12;
+  --danger: #f87171;
+  --danger-soft: #7f1d1d;
+  --info: #367bf6;
+  --info-soft: #182b55;
+
+  --focus: #367bf6;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
+  --color-rail: var(--rail);
+  --color-rail-strong: var(--rail-strong);
+  --color-spruce: var(--spruce);
+  --color-spruce-raised: var(--spruce-raised);
+  --color-spruce-ink: var(--spruce-ink);
+  --color-spruce-soft: var(--spruce-soft);
+  --color-spruce-rail: var(--spruce-rail);
+  --color-signal: var(--signal);
+  --color-signal-strong: var(--signal-strong);
+  --color-signal-ink: var(--signal-ink);
+  --color-signal-soft: var(--signal-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+
+  --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* One corner radius for sheets, fields and buttons. Overlays get a slightly larger one. */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --shadow-overlay: 0 12px 32px -8px rgb(7 18 16 / 0.35), 0 2px 6px rgb(7 18 16 / 0.2);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background: var(--paper);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    text-size-adjust: 100%;
+  }
+  body {
+    min-height: 100dvh;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--signal);
+    color: var(--signal-ink);
+  }
+  /* Order numbers, SKUs and batch codes: identifiers people read out and copy. */
+  code,
+  .identifier {
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+    font-weight: 500;
+  }
+}
+
+/* Headlines use the condensed end of the width axis, like freight signage. */
+@utility font-display {
+  font-stretch: 75%;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  line-height: 1.08;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
