@@ -1,6 +1,6 @@
 import { pool } from '../db/postgres.js';
 import { camelizeKeys, camelizeRows } from '../utils/camel.js';
-import bcrypt from 'bcryptjs';
+import { hashPassword } from '../utils/crypto.js';
 
 export const dashboardModel = {
   /** List dashboards for org. */
@@ -159,7 +159,7 @@ export const dashboardModel = {
 
   /** Create a user. */
   async createUser(id: string, input: { name: string; email: string; password: string; kind: string; organizationId?: string }, orgId: string | null) {
-    const passwordHash = await bcrypt.hash(input.password, 10);
+    const passwordHash = await hashPassword(input.password);
     await pool.query(
       `INSERT INTO users (id, name, email, password_hash, kind, organization_id, approved, verified, active, created_at)
        VALUES ($1, $2, $3, $4, $5, $6, true, true, true, NOW())`,

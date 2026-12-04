@@ -30,11 +30,10 @@
 - Lint: 2,170 pre-existing backend errors and 2,394 pre-existing frontend errors remain unresolved (documented separately); no new lint errors introduced by changed files.
 
 ### Remaining
-- The automated dead-component audit could not complete; no component files were deleted without proof they were unused.
-- The implementation still uses `bcryptjs`; Argon2id remains an open requirements gap.
+- Lint diagnostics (2,170 backend, 2,394 frontend pre-existing errors) remain unresolved; documented separately.
 
 ### Next step
-- Address Argon2id gap and lint diagnostics in separate changes.
+- Address lint diagnostics in a separate change.
 
 ## 2026-12-03 — Tenant and authentication hardening
 

@@ -3,6 +3,7 @@ packages:
   - packages/schemas
   - backend
 allowBuilds:
+  argon2: true
   cpu-features: true
   esbuild: true
   protobufjs: true
