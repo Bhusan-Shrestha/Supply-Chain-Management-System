@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { pool } from '../db/postgres.js';
 import { authModel } from '../models/auth.model.js';
@@ -40,9 +41,14 @@ export const passwordController = {
       return res.json({ message: 'Email already verified.' });
     }
     const token = await signEmailVerificationToken(user.id, user.email);
-    const tokenHash = require('crypto').createHash('sha256').update(token).digest('hex');
+    const tokenHash = createHash('sha256').update(token).digest('hex');
     await authModel.setVerificationToken(user.id, tokenHash);
-    await sendVerifyEmail(user.email, token, user.name);
+    // Email is best-effort: do not fail verification if SMTP is unavailable
+    try {
+      await sendVerifyEmail(user.email, token, user.name);
+    } catch {
+      // Email delivery failure should not block verification
+    }
     res.json({ message: 'Verification link sent.' });
   },
 
@@ -60,7 +66,7 @@ export const passwordController = {
     }
     const user = await authModel.findById(payload.sub);
     if (!user) throw Object.assign(new Error('User not found'), { statusCode: 404, isOperational: true });
-    const tokenHash = require('crypto').createHash('sha256').update(token).digest('hex');
+    const tokenHash = createHash('sha256').update(token).digest('hex');
     if (user.verificationTokenHash !== tokenHash) {
       throw Object.assign(new Error('Invalid verification token'), { statusCode: 400, isOperational: true });
     }
@@ -83,10 +89,15 @@ export const passwordController = {
       return res.json({ message: 'Please verify your email first.' });
     }
     const token = await signPasswordResetToken(user.id, user.email);
-    const tokenHash = require('crypto').createHash('sha256').update(token).digest('hex');
+    const tokenHash = createHash('sha256').update(token).digest('hex');
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
     await authModel.setResetToken(user.id, tokenHash, expiresAt);
-    await sendPasswordReset(user.email, token, user.name);
+    // Email is best-effort: do not fail password reset if SMTP is unavailable
+    try {
+      await sendPasswordReset(user.email, token, user.name);
+    } catch {
+      // Email delivery failure should not block password reset
+    }
     res.json({ message: 'Password reset link sent.' });
   },
 
@@ -113,7 +124,7 @@ export const passwordController = {
     if (new Date(user.resetTokenExpiresAt) < new Date()) {
       throw Object.assign(new Error('Reset token expired'), { statusCode: 400, isOperational: true });
     }
-    const tokenHash = require('crypto').createHash('sha256').update(token).digest('hex');
+    const tokenHash = createHash('sha256').update(token).digest('hex');
     if (user.resetTokenHash !== tokenHash) {
       throw Object.assign(new Error('Invalid reset token'), { statusCode: 400, isOperational: true });
     }

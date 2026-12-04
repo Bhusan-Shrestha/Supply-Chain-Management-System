@@ -1,4 +1,5 @@
 import type { Request, Response, NextFunction } from 'express';
+import { ZodError } from 'zod';
 import { jwt } from '../utils/jwt.js';
 
 export interface AuthRequest extends Request {
@@ -96,6 +97,25 @@ export function errorHandler(
   res: Response,
   _next: NextFunction,
 ): void {
+  // Convert Zod validation errors to 400 responses
+  if (err instanceof ZodError) {
+    const statusCode = 400;
+    const correlationId = (req as Request & { requestId?: string }).requestId ?? res.getHeader('X-Request-Id') ?? undefined;
+    const zodErr = err as ZodError;
+    res.status(statusCode).json({
+      success: false,
+      code: 'validation_failed',
+      title: 'Request validation failed',
+      detail: undefined,
+      errors: zodErr.issues.map((e: any) => ({
+        path: e.path.join('.'),
+        message: e.message,
+      })),
+      correlationId,
+    });
+    return;
+  }
+
   const statusCode = err.statusCode ?? 500;
   const isOperational = err.isOperational ?? false;
   const correlationId = (req as Request & { requestId?: string }).requestId ?? res.getHeader('X-Request-Id') ?? undefined;

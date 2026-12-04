@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { getMongo } from '../db/mongo.js';
 import { sendMail, sendVerifyEmail, sendPasswordReset } from '../utils/mail.js';
 
@@ -11,7 +12,7 @@ export const emailJobModel = {
     to: string, templateData: Record<string, unknown>, options: { organizationId?: string; userId?: string } = {}) {
     const db = getMongo();
     const job = {
-      id: require('crypto').randomUUID(),
+      id: randomUUID(),
       jobType,
       to,
       templateData,

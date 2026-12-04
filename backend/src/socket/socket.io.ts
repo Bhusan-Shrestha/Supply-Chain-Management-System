@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import jwt from 'jsonwebtoken';
 import { Server as IOServer, type Socket } from 'socket.io';
 import { getMongo } from '../db/mongo.js';
 import { logger } from '../utils/logger.js';
@@ -16,7 +18,7 @@ export function initSocketIO(io: IOServer): void {
         return next(new Error('Authentication required'));
       }
 
-      const { verify } = require('jsonwebtoken');
+      const { verify } = jwt;
       const payload: any = verify(
         token,
         config.JWT_SECRET,
@@ -109,7 +111,7 @@ export function initSocketIO(io: IOServer): void {
     }) => {
       try {
         const db = getMongo();
-        const id = require('crypto').randomUUID();
+        const id = randomUUID();
         const doc = {
           id,
           orderId: data.orderId ?? null,
