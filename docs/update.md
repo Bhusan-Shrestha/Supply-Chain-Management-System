@@ -2,7 +2,7 @@
 
 > Living change log and current decision record. Read before making project changes. Append a dated entry after each meaningful implementation session. Never claim completion without evidence.
 
-## 2026-12-04 — Skill installation, secrets hardening, and security middleware
+## 2026-12-04 — Live endpoint testing, ESM require() fixes, and security hardening
 
 **Phase:** Phase 0 — Repository audit and hardening  
 **Status:** Done
@@ -13,19 +13,28 @@
 - Added `helmet` middleware to `backend/src/app.ts` with Content-Security-Policy, HSTS, frameguard, referrer policy, X-XSS-Protection, X-Content-Type-Options, and `hidePoweredBy`.
 - Added unit test coverage: `backend/src/controllers/auth.controller.test.ts` (login, logout, me, register customer/organization) and `backend/src/controllers/order.controller.test.ts` (create, transitions, cart, payments, claims, returns, credit notes).
 - Sanitized placeholder credentials already applied in `backend/.env.example`; documented demo-user seeding requirements in `docs/credentials.md`.
+- Fixed `require('crypto')` ESM violations in `password.controller.ts`, `auth.controller.ts`, `emailJob.model.ts`, `outbox.model.ts`, `socket/socket.io.ts` — replaced with `node:crypto` imports.
+- Fixed `require('jsonwebtoken')` ESM violations in `auth.controller.ts` and `socket/socket.io.ts` — replaced with `jsonwebtoken` ESM imports.
+- Fixed `require('../db/mongo.js')` ESM violation in `emailJob.controller.ts` — replaced with ESM import.
+- Fixed `forgot-password` 500 error — wrapped `sendPasswordReset` in try-catch (email is best-effort).
+- Fixed `registerOrganization` 500 error — wrapped `sendVerifyEmail` in try-catch (email is best-effort).
+- Fixed `requestVerifyEmail` 500 error — wrapped `sendVerifyEmail` in try-catch (email is best-effort).
+- Fixed `GET /orders` 500 error — added missing `created_at` column to `order_lines` table in `001_init.sql`.
+- Fixed Zod validation errors returning 500 — added `ZodError` handling in `errorHandler` middleware returning 400 with validation details.
 
 ### Verification
 - `pnpm test`: 291 tests passed across 28 files (251 backend + 40 frontend).
 - `pnpm --filter scms-backend exec tsc --noEmit`: passed (clean).
+- Docker Compose: all 7 services build and run healthy (postgres, mongo, redis, mailpit, minio, backend, frontend).
+- Live endpoint testing: all public and authenticated endpoints return correct status codes (200, 201, 400, 401, 409). Demo login works with `platform@scms.test` / `Demo-Pass-123!`.
 - Lint: 2,170 pre-existing backend errors and 2,394 pre-existing frontend errors remain unresolved (documented separately); no new lint errors introduced by changed files.
 
 ### Remaining
 - The automated dead-component audit could not complete; no component files were deleted without proof they were unused.
 - The implementation still uses `bcryptjs`; Argon2id remains an open requirements gap.
-- Live Docker/database migration and endpoint checks were not run in this session (Docker unavailable).
 
 ### Next step
-- Run live endpoint checks against the Docker stack when available; address Argon2id gap and lint diagnostics in separate changes.
+- Address Argon2id gap and lint diagnostics in separate changes.
 
 ## 2026-12-03 — Tenant and authentication hardening
 

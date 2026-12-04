@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { pool } from '../db/postgres.js';
 
 export const outboxModel = {
@@ -11,7 +12,7 @@ export const outboxModel = {
     await client.query(
       `INSERT INTO outbox (id, aggregate_type, aggregate_id, event_type, payload, published, created_at, updated_at)
        VALUES ($1, $2, $3, $4, $5, false, NOW(), NOW())`,
-      [require('crypto').randomUUID(), input.aggregateType, input.aggregateId,
+      [randomUUID(), input.aggregateType, input.aggregateId,
         input.eventType, JSON.stringify(input.payload)],
     );
   },

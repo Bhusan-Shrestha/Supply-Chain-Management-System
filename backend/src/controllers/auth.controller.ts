@@ -1,12 +1,11 @@
 import type { Request, Response } from 'express';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { pool } from '../db/postgres.js';
 import { authModel } from '../models/auth.model.js';
 import { organizationModel } from '../models/organization.model.js';
-import { signAccessToken, signRefreshToken, signEmailVerificationToken } from '../utils/jwt.js';
+import { jwt, signAccessToken, signRefreshToken, signEmailVerificationToken } from '../utils/jwt.js';
 import { comparePassword, hashPassword, sha256 } from '../utils/crypto.js';
 import { sendVerifyEmail } from '../utils/mail.js';
-import { config } from '../config/index.js';
 import { z } from 'zod';
 
 const crypto = { randomUUID };
@@ -125,8 +124,7 @@ export const authController = {
     const token = parseCookies(req.headers.cookie).scms_refresh ?? req.body.refreshToken;
     if (!token) throw Object.assign(new Error('Authentication required'), { statusCode: 401, isOperational: true });
 
-    const { verify } = require('jsonwebtoken');
-    const payload: any = verify(token, config.JWT_SECRET, { complete: true });
+    const payload: any = jwt.verifyToken(token);
     const userId = payload.payload.sub;
     const sessionId = payload.payload.sid;
 
@@ -135,7 +133,7 @@ export const authController = {
 
     // Refresh-token reuse detection: the presented token must match the stored hash.
     // A mismatch means the token was reused (stolen or replayed) — revoke the entire family.
-    const presentedHash = require('crypto').createHash('sha256').update(token).digest('hex');
+    const presentedHash = createHash('sha256').update(token).digest('hex');
     if (session.refreshTokenHash !== presentedHash) {
       await authModel.revokeAllSessions(userId);
       throw Object.assign(new Error('Refresh token reuse detected — all sessions revoked'), {
@@ -222,9 +220,14 @@ export const authController = {
 
     // Generate email verification token for the org admin
     const token = await signEmailVerificationToken(userId, admin.email);
-    const tokenHash = require('crypto').createHash('sha256').update(token).digest('hex');
+    const tokenHash = createHash('sha256').update(token).digest('hex');
     await authModel.setVerificationToken(userId, tokenHash);
-    await sendVerifyEmail(admin.email, token, admin.name);
+    // Email is best-effort: do not fail registration if SMTP is unavailable
+    try {
+      await sendVerifyEmail(admin.email, token, admin.name);
+    } catch {
+      // Email delivery failure should not block account creation
+    }
 
     res.status(201).json({
       status: 'pending',

@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { getMongo } from '../db/mongo.js';
 import { emailJobModel, processEmailJob } from '../models/emailJob.model.js';
 
 export const emailJobController = {
@@ -33,7 +34,7 @@ export const emailJobController = {
 
   /** Retry a failed email job. */
   async retryFailedJob(req: Request, res: Response) {
-    const db = require('../db/mongo.js').getMongo();
+    const db = getMongo();
     const job = await db.collection('email_jobs').findOne({ id: req.params.id });
     if (!job) throw Object.assign(new Error('Email job not found'), { statusCode: 404, isOperational: true });
     if (job.status !== 'failed') throw Object.assign(new Error('Job is not in failed state'), { statusCode: 400, isOperational: true });

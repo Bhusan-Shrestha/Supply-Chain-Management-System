@@ -248,7 +248,8 @@ CREATE TABLE IF NOT EXISTS order_lines (
   line_subtotal VARCHAR(20) NOT NULL DEFAULT '0.00',
   vat_applicable BOOLEAN NOT NULL DEFAULT true,
   vat_amount VARCHAR(20) NOT NULL DEFAULT '0.00',
-  line_total VARCHAR(20) NOT NULL DEFAULT '0.00'
+  line_total VARCHAR(20) NOT NULL DEFAULT '0.00',
+  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 -- Payments
