@@ -175,7 +175,7 @@ Address create/update requests use `{ name, type, panVat, mobile, address }`; `a
 
 | Method | Path | Permission | Description |
 |--------|------|------------|-------------|
-| GET | `/api/v1/price-tiers` | `product.view` | List price tiers |
+| GET | `/api/v1/price-tiers` | `product.view` | List the caller organization's price tiers |
 | POST | `/api/v1/price-tiers` | `product.create` | Create price tier |
 
 ### Discounts
@@ -192,9 +192,9 @@ Address create/update requests use `{ name, type, panVat, mobile, address }`; `a
 
 | Method | Path | Permission | Description |
 |--------|------|------------|-------------|
-| GET | `/api/v1/batches` | `product.view` | List batches |
+| GET | `/api/v1/batches` | `product.view` | List the caller organization's batches |
 | POST | `/api/v1/batches` | `batch.manage` | Create batch |
-| GET | `/api/v1/batches/:id/trace` | authenticated | Trace a batch through product lineage |
+| GET | `/api/v1/batches/:id/trace` | `product.view` | Trace a batch through product lineage (organization-scoped) |
 
 ### Unit Conversions
 

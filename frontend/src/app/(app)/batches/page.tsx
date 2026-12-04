@@ -18,23 +18,20 @@ import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
 
-const batchesResponseSchema = z.object({
-  data: z.array(
-    z.object({
-      id: z.string(),
-      productId: z.string(),
-      productName: z.string().nullable(),
-      batchNumber: z.string(),
-      initialQuantity: z.number(),
-      remainingQuantity: z.number(),
-      expiryDate: z.string().nullable(),
-      createdAt: z.string(),
-    }),
-  ),
-  meta: z.object({ total: z.number(), page: z.number(), limit: z.number() }),
-});
+const batchesResponseSchema = z.array(
+  z.object({
+    id: z.string(),
+    productId: z.string(),
+    productName: z.string().nullable(),
+    batchNumber: z.string(),
+    initialQuantity: z.number(),
+    remainingQuantity: z.number(),
+    expiryDate: z.string().nullable(),
+    createdAt: z.string(),
+  }),
+);
 
-type Batch = z.infer<typeof batchesResponseSchema>['data'][number];
+type Batch = z.infer<typeof batchesResponseSchema>[number];
 
 const createBatchSchema = z.object({
   productId: z.string().uuid(),
@@ -53,7 +50,6 @@ function BatchesContent() {
   const [modalOpen, setModalOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const canView = useCan('product.view');
   const canCreate = useCan('batch.manage');
 
   const batchForm = useForm<CreateBatchInput>({
@@ -69,12 +65,11 @@ function BatchesContent() {
     setLoading(true);
     setFailure(null);
     try {
-      const res = await api.get(
+      const batches = await api.get(
         '/batches',
         batchesResponseSchema,
       );
-      const data = Array.isArray(res) ? res : res.data;
-      setBatches(data);
+      setBatches(batches);
     } catch (err) {
       if (err instanceof ApiError) setFailure(err);
     } finally {
@@ -230,7 +225,7 @@ function BatchesContent() {
 
 export default function BatchesPage() {
   return (
-    <RequirePermission anyOf={['product.view', 'batch.manage']}>
+    <RequirePermission anyOf={['product.view']}>
       <BatchesContent />
     </RequirePermission>
   );

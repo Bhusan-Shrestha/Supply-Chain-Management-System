@@ -1,6 +1,7 @@
 import express from 'express';
 import { createServer } from 'node:http';
 import cors from 'cors';
+import helmet from 'helmet';
 import { config } from './config/index.js';
 import { logger } from './utils/logger.js';
 import { pool } from './db/postgres.js';
@@ -49,6 +50,39 @@ export async function buildApp(): Promise<express.Application> {
   app.use(express.urlencoded({ extended: true }));
   app.use(securityHeaders);
   app.use(requestLogger);
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          scriptSrc: ["'self'"],
+          imgSrc: ["'self'", 'data:', 'https:'],
+          connectSrc: ["'self'", config.CORS_ORIGIN ?? 'http://localhost:3000'],
+          fontSrc: ["'self'"],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+          formAction: ["'self'"],
+          frameAncestors: ["'none'"],
+        },
+      },
+      crossOriginEmbedderPolicy: true,
+      crossOriginOpenerPolicy: true,
+      crossOriginResourcePolicy: { policy: 'same-origin' },
+      dnsPrefetchControl: { allow: false },
+      frameguard: { action: 'deny' },
+      hidePoweredBy: true,
+      hsts: {
+        maxAge: 31536000,
+        includeSubDomains: true,
+        preload: true,
+      },
+      ieNoOpen: true,
+      noSniff: true,
+      referrerPolicy: { policy: 'no-referrer' },
+      xssFilter: true,
+    }),
+  );
   app.use(
     cors({
       origin: config.CORS_ORIGIN,

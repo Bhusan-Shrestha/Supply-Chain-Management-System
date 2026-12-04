@@ -49,6 +49,55 @@ describe('userController platform permission assignment', () => {
     expect(authModel.createUser).not.toHaveBeenCalled();
   });
 
+  it('prevents organization admins from creating users in another organization', async () => {
+    const req = {
+      user: { id: 'org-admin', kind: 'org_admin', organizationId: orgId },
+      body: {
+        name: 'Member',
+        email: 'member@example.com',
+        organizationId: '22222222-2222-4222-8222-222222222222',
+      },
+    } as any;
+
+    await expect(userController.create(req, makeRes())).rejects.toMatchObject({ statusCode: 403 });
+    expect(authModel.createUser).not.toHaveBeenCalled();
+  });
+
+  it('assigns organization-admin-created users only to the admin organization', async () => {
+    const req = {
+      user: { id: 'org-admin', kind: 'org_admin', organizationId: orgId },
+      body: {
+        name: 'Member',
+        email: 'member@example.com',
+        kind: 'member',
+        permissions: ['product.view'],
+      },
+    } as any;
+
+    await userController.create(req, makeRes());
+
+    expect(authModel.createUser).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'member',
+      organizationId: orgId,
+      permissions: ['product.view'],
+    }));
+  });
+
+  it('rejects unknown and customer-only permissions for organization users', async () => {
+    const req = {
+      user: { id: 'org-admin', kind: 'org_admin', organizationId: orgId },
+      body: {
+        name: 'Member',
+        email: 'member@example.com',
+        kind: 'member',
+        permissions: ['made.up.permission'],
+      },
+    } as any;
+
+    await expect(userController.create(req, makeRes())).rejects.toMatchObject({ statusCode: 403 });
+    expect(authModel.createUser).not.toHaveBeenCalled();
+  });
+
   it('prevents organization admins from moving users to another organization', async () => {
     vi.mocked(authModel.findById).mockResolvedValue({
       id: 'target-user', organizationId: orgId,

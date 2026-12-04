@@ -47,6 +47,7 @@ const mockApprovalController = vi.hoisted(() => ({
   createRequest: vi.fn(),
   decide: vi.fn(),
 }));
+const mockAuthState = vi.hoisted(() => ({ permissions: [] as string[] }));
 
 vi.mock('../controllers/auth.controller.js', () => ({
   authController: mockAuthController,
@@ -73,14 +74,7 @@ vi.mock('../middleware/auth.js', () => ({
       kind: 'org_admin',
       organizationId: 'org-1',
       organizationType: 'retailer',
-      permissions: [
-        'product.view',
-        'product.create',
-        'order.view',
-        'platform.organization.review',
-        'approval.manage_rules',
-        'approval.decide',
-      ],
+      permissions: [...mockAuthState.permissions],
     };
     next();
   }),
@@ -124,6 +118,14 @@ function makeApp(...routers: any[]) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockAuthState.permissions = [
+    'product.view',
+    'product.create',
+    'order.view',
+    'platform.organization.review',
+    'approval.manage_rules',
+    'approval.decide',
+  ];
 });
 
 afterEach(() => {
@@ -194,6 +196,15 @@ describe('API — Auth routes', () => {
 });
 
 describe('API — Product routes', () => {
+  it.each(['/batches', '/price-tiers'])('GET /api/v1%s — requires product.view', async (path) => {
+    mockAuthState.permissions = [];
+
+    const app = makeApp(productRoutes);
+    const res = await request(app).get(`/api/v1${path}`);
+
+    expect(res.status).toBe(403);
+  });
+
   it('GET /api/v1/products — lists products', async () => {
     mockProductController.list.mockImplementation((_req: Request, res: Response) => {
       res.json({

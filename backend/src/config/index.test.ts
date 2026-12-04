@@ -2,12 +2,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const originalNodeEnv = process.env.NODE_ENV;
 const originalJwtSecret = process.env.JWT_SECRET;
+const originalSeedDemoUsers = process.env.SEED_DEMO_USERS;
+const originalDemoUserPassword = process.env.DEMO_USER_PASSWORD;
 
 afterEach(() => {
   if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
   else process.env.NODE_ENV = originalNodeEnv;
   if (originalJwtSecret === undefined) delete process.env.JWT_SECRET;
   else process.env.JWT_SECRET = originalJwtSecret;
+  if (originalSeedDemoUsers === undefined) delete process.env.SEED_DEMO_USERS;
+  else process.env.SEED_DEMO_USERS = originalSeedDemoUsers;
+  if (originalDemoUserPassword === undefined) delete process.env.DEMO_USER_PASSWORD;
+  else process.env.DEMO_USER_PASSWORD = originalDemoUserPassword;
   vi.resetModules();
 });
 
@@ -27,5 +33,14 @@ describe('production JWT configuration', () => {
 
     const { config } = await import('./index.js');
     expect(config.JWT_SECRET).toBe(process.env.JWT_SECRET);
+  });
+
+  it('requires an explicit password before enabling demo-user seeding', async () => {
+    process.env.NODE_ENV = 'development';
+    process.env.SEED_DEMO_USERS = 'true';
+    delete process.env.DEMO_USER_PASSWORD;
+    vi.resetModules();
+
+    await expect(import('./index.js')).rejects.toThrow('DEMO_USER_PASSWORD must be explicitly set');
   });
 });

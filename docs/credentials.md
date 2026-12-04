@@ -1,14 +1,12 @@
 # SCMS Development Credentials
 
-The local development backend applies `backend/migrations/001_init.sql` at startup and seeds these accounts when `NODE_ENV=development`. It only inserts missing accounts; it does not overwrite existing passwords or account data.
+The local development backend applies database migrations at startup. Demo accounts are not seeded unless `SEED_DEMO_USERS=true` is explicitly configured with a unique `DEMO_USER_PASSWORD`; seeding runs only when `NODE_ENV=development`. It only inserts missing accounts; it does not overwrite existing passwords or account data.
 
 ## Demo password
 
-The seeded demo accounts share this password unless `DEMO_USER_PASSWORD` is set in `backend/.env`:
+The seeded demo accounts share the password set in `DEMO_USER_PASSWORD` in `backend/.env`. Replace the sample value with a unique password of at least 10 characters before enabling demo seeding.
 
-```
-Demo-Pass-123!
-```
+Set `SEED_DEMO_USERS=true` only for local development. Do not use shared demo credentials on a network-accessible deployment.
 
 ## Demo accounts
 
@@ -22,10 +20,12 @@ Demo-Pass-123!
 
 ## Sign in locally
 
-1. Start the stack: `docker compose --env-file backend/.env up -d --build`
-2. Open: http://localhost:3000/login
-3. Enter an email from the table above and the demo password.
-4. The frontend uses the backend database by default (`NEXT_PUBLIC_MOCK_AUTH=false`).
+1. Copy `backend/.env.example` to `backend/.env`, fill in unique infrastructure and JWT credentials, and set a demo password if you want seeded users.
+2. Set `SEED_DEMO_USERS=true` in `backend/.env` only for local development.
+3. Start the stack: `docker compose --env-file backend/.env up -d --build`
+4. Open: http://localhost:3000/login
+5. Enter an email from the table above and the configured demo password.
+6. The frontend uses the backend database by default (`NEXT_PUBLIC_MOCK_AUTH=false`).
 
 Do not use these shared development credentials outside a local development environment.
 

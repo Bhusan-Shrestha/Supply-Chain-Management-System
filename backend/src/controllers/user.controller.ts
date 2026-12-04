@@ -1,10 +1,11 @@
 import type { Request, Response } from 'express';
 import { authModel } from '../models/auth.model.js';
+import { isPermissionAssignable } from '../utils/permissions.js';
 import { z } from 'zod';
 
-function assertPermissionsAllowed(actorKind: string, permissions: string[]) {
-  if (actorKind !== 'platform_admin' && permissions.some((permission) => permission.startsWith('platform.'))) {
-    throw Object.assign(new Error('Only platform admins can assign platform permissions'), {
+function assertPermissionsAllowed(targetKind: string, permissions: string[]) {
+  if (permissions.some((permission) => !isPermissionAssignable(targetKind, permission))) {
+    throw Object.assign(new Error('One or more permissions are not allowed for this user type'), {
       statusCode: 403,
       isOperational: true,
     });
@@ -25,8 +26,15 @@ export const userController = {
       permissions: z.array(z.string()).default([]),
     }).parse(req.body);
 
-    assertPermissionsAllowed(actor.kind, permissions);
-    const orgId = organizationId ?? (req as any).user?.organizationId ?? null;
+    assertPermissionsAllowed(kind, permissions);
+    if (actor.kind !== 'platform_admin' && (!actor.organizationId
+      || (organizationId != null && organizationId !== actor.organizationId))) {
+      throw Object.assign(new Error('Organization admins can only create users in their organization'), {
+        statusCode: 403,
+        isOperational: true,
+      });
+    }
+    const orgId = actor.kind === 'platform_admin' ? organizationId ?? null : actor.organizationId;
     const created = await authModel.createUser({
       name, email, kind, organizationId: orgId, permissions,
     });
@@ -132,7 +140,7 @@ export const userController = {
     }
 
     const { permissions } = z.object({ permissions: z.array(z.string()) }).parse(req.body);
-    assertPermissionsAllowed(actor.kind, permissions);
+    assertPermissionsAllowed(targetUser.kind, permissions);
     await authModel.setPermissions(req.params.id as string, permissions);
     res.json({ id: req.params.id, permissions });
   },

@@ -20,19 +20,17 @@ import { formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
 
-const priceTiersResponseSchema = z.object({
-  data: z.array(
-    z.object({
-      id: z.string(),
-      organizationId: z.string(),
-      productId: z.string(),
-      minQuantity: z.number().int(),
-      unitPrice: z.string(),
-      active: z.boolean(),
-      createdAt: z.string(),
-    }),
-  ),
-});
+const priceTiersResponseSchema = z.array(
+  z.object({
+    id: z.string(),
+    organizationId: z.string(),
+    productId: z.string(),
+    minQuantity: z.number().int(),
+    unitPrice: z.string(),
+    active: z.boolean(),
+    createdAt: z.string(),
+  }),
+);
 
 type FormInput = z.input<typeof createPriceTierSchema>;
 
@@ -63,8 +61,8 @@ function PriceTiersContent() {
     setLoading(true);
     setFailure(null);
     try {
-      const res = await api.get('/price-tiers?limit=100', priceTiersResponseSchema);
-      setPriceTiers(res.data);
+      const tiers = await api.get('/price-tiers', priceTiersResponseSchema);
+      setPriceTiers(tiers);
     } catch (err) {
       if (err instanceof ApiError) setFailure(err);
       else throw err;
@@ -265,7 +263,7 @@ function PriceTiersContent() {
 
 export default function PriceTiersPage() {
   return (
-    <RequirePermission anyOf={['product.view', 'product.create']}>
+    <RequirePermission anyOf={['product.view']}>
       <PriceTiersContent />
     </RequirePermission>
   );

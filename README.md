@@ -45,6 +45,8 @@ Copy-Item frontend/.env.example frontend/.env
 ```
 
 Edit the values as needed for your environment.
+Set unique database, cache, storage and JWT credentials in `backend/.env`; Compose requires them and binds published ports to localhost only.
+Demo accounts are disabled by default. To seed them for local development, set `SEED_DEMO_USERS=true` and choose a unique `DEMO_USER_PASSWORD`.
 For production, set `JWT_SECRET` to a unique secret of at least 32 characters; the development example secret is rejected in production.
 
 ### 3. Start local services
@@ -53,7 +55,7 @@ For production, set `JWT_SECRET` to a unique secret of at least 32 characters; t
 docker compose --env-file backend/.env up -d
 ```
 
-This starts:
+This starts the local-only development stack:
 - **PostgreSQL** (port 5432)
 - **MongoDB** (port 27017)
 - **Redis** (port 6379)
@@ -67,7 +69,7 @@ This starts:
 - **Frontend:** http://localhost:3000
 - **Mailpit UI:** http://localhost:8025
 - **MinIO Console:** http://localhost:9001
-- The development backend applies SQL migrations and seeds the demo accounts at startup. See [docs/credentials.md](./docs/credentials.md).
+- The backend applies SQL migrations at startup. Demo accounts are seeded only when explicitly enabled for development. See [docs/credentials.md](./docs/credentials.md).
 
 ## Project Structure
 

@@ -73,36 +73,67 @@ export const catalogModel = {
   },
 
   /** List batches. */
-  async listBatches() {
-    const result = await pool.query(`SELECT * FROM batches ORDER BY created_at DESC`);
+  async listBatches(userKind: string, orgId: string | null) {
+    const isPlatformAdmin = userKind === 'platform_admin';
+    const result = await pool.query(
+      `SELECT b.id, b.product_id, p.name AS product_name, b.batch_number, b.initial_quantity,
+              b.current_quantity AS remaining_quantity, b.expiry_date, b.created_at
+       FROM batches b
+       JOIN products p ON p.id = b.product_id AND p.organization_id = b.organization_id
+       ${isPlatformAdmin ? '' : 'WHERE b.organization_id IS NOT DISTINCT FROM $1'}
+       ORDER BY b.created_at DESC`,
+      isPlatformAdmin ? [] : [orgId],
+    );
     return camelizeRows(result.rows);
   },
 
   /** Create a batch. */
   async createBatch(id: string, orgId: string | null, input: Record<string, unknown>) {
-    await pool.query(
+    const result = await pool.query(
       `INSERT INTO batches (id, organization_id, product_id, batch_number, manufacturing_date, expiry_date, initial_quantity, current_quantity)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`,
+       SELECT $1, $2, p.id, $4, $5, $6, $7, $7
+       FROM products p
+       WHERE p.id = $3 AND p.organization_id IS NOT DISTINCT FROM $2
+       RETURNING id`,
       [id, orgId, input.productId, input.batchNumber, input.manufacturingDate ?? null,
         input.expiryDate ?? null, input.initialQuantity],
     );
+    if (result.rowCount === 0) {
+      throw Object.assign(new Error('Product not found in this organization'), {
+        statusCode: 404,
+        isOperational: true,
+      });
+    }
     return { id, productId: input.productId, batchNumber: input.batchNumber,
       initialQuantity: input.initialQuantity, currentQuantity: input.initialQuantity };
   },
 
   /** List price tiers. */
-  async listPriceTiers() {
-    const result = await pool.query(`SELECT * FROM price_tiers ORDER BY min_quantity`);
+  async listPriceTiers(userKind: string, orgId: string | null) {
+    const isPlatformAdmin = userKind === 'platform_admin';
+    const result = await pool.query(
+      `SELECT * FROM price_tiers ${isPlatformAdmin ? '' : 'WHERE organization_id IS NOT DISTINCT FROM $1'} ORDER BY min_quantity`,
+      isPlatformAdmin ? [] : [orgId],
+    );
     return camelizeRows(result.rows);
   },
 
   /** Create a price tier. */
   async createPriceTier(id: string, orgId: string | null, input: Record<string, unknown>) {
-    await pool.query(
+    const result = await pool.query(
       `INSERT INTO price_tiers (id, organization_id, product_id, min_quantity, unit_price, active)
-       VALUES ($1, $2, $3, $4, $5, true)`,
+       SELECT $1, $2, p.id, $4, $5, true
+       FROM products p
+       WHERE p.id = $3 AND p.organization_id IS NOT DISTINCT FROM $2
+       RETURNING id`,
       [id, orgId, input.productId, input.minQuantity, input.unitPrice],
     );
+    if (result.rowCount === 0) {
+      throw Object.assign(new Error('Product not found in this organization'), {
+        statusCode: 404,
+        isOperational: true,
+      });
+    }
     return { id, productId: input.productId, minQuantity: input.minQuantity,
       unitPrice: input.unitPrice, active: true };
   },
@@ -142,8 +173,10 @@ export const catalogModel = {
     if (p.organization_id !== orgId) throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
 
     const tiers = await pool.query(
-      `SELECT * FROM price_tiers WHERE product_id = $1 AND active = true ORDER BY min_quantity DESC`,
-      [productId],
+      `SELECT * FROM price_tiers
+       WHERE product_id = $1 AND organization_id = $2 AND active = true
+       ORDER BY min_quantity DESC`,
+      [productId, p.organization_id],
     );
     let tierApplied: { min_quantity: number; unit_price: string } | null = null;
     for (const t of tiers.rows) {
@@ -161,11 +194,13 @@ export const catalogModel = {
   },
 
   /** Trace a batch. */
-  async traceBatch(batchId: string, orgId: string | null) {
+  async traceBatch(batchId: string, orgId: string | null, userKind: string) {
     const batch = await pool.query(`SELECT * FROM batches WHERE id = $1`, [batchId]);
     if (batch.rows.length === 0) throw Object.assign(new Error('Batch not found'), { statusCode: 404, isOperational: true });
     const b = batch.rows[0];
-    if (b.organization_id !== orgId) throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
+    if (userKind !== 'platform_admin' && b.organization_id !== orgId) {
+      throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
+    }
 
     const product = await pool.query(`SELECT * FROM products WHERE id = $1`, [b.product_id]);
     const movements = await pool.query(
