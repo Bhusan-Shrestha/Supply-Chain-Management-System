@@ -2,6 +2,31 @@
 
 > Living change log and current decision record. Read before making project changes. Append a dated entry after each meaningful implementation session. Never claim completion without evidence.
 
+## 2026-12-04 — Skill installation, secrets hardening, and security middleware
+
+**Phase:** Phase 0 — Repository audit and hardening  
+**Status:** Done
+
+### Changed
+- Installed `ponytail` (built-in, loaded via `/skill ponytail`) and `graphify` (project skill at `.opencode/skill/graphify/`) for codebase auditing and knowledge-graph exploration.
+- Replaced real/hardcoded infrastructure credentials in `backend/.env` with sanitized placeholder values matching `backend/.env.example` (PostgreSQL, MongoDB, Redis, JWT_SECRET, MinIO).
+- Added `helmet` middleware to `backend/src/app.ts` with Content-Security-Policy, HSTS, frameguard, referrer policy, X-XSS-Protection, X-Content-Type-Options, and `hidePoweredBy`.
+- Added unit test coverage: `backend/src/controllers/auth.controller.test.ts` (login, logout, me, register customer/organization) and `backend/src/controllers/order.controller.test.ts` (create, transitions, cart, payments, claims, returns, credit notes).
+- Sanitized placeholder credentials already applied in `backend/.env.example`; documented demo-user seeding requirements in `docs/credentials.md`.
+
+### Verification
+- `pnpm test`: 291 tests passed across 28 files (251 backend + 40 frontend).
+- `pnpm --filter scms-backend exec tsc --noEmit`: passed (clean).
+- Lint: 2,170 pre-existing backend errors and 2,394 pre-existing frontend errors remain unresolved (documented separately); no new lint errors introduced by changed files.
+
+### Remaining
+- The automated dead-component audit could not complete; no component files were deleted without proof they were unused.
+- The implementation still uses `bcryptjs`; Argon2id remains an open requirements gap.
+- Live Docker/database migration and endpoint checks were not run in this session (Docker unavailable).
+
+### Next step
+- Run live endpoint checks against the Docker stack when available; address Argon2id gap and lint diagnostics in separate changes.
+
 ## 2026-12-03 — Tenant and authentication hardening
 
 **Phase:** Phase 0 — Repository audit and hardening  

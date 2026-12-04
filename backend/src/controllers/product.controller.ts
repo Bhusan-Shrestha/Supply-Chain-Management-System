@@ -79,8 +79,9 @@ export const productController = {
     res.status(201).json(created);
   },
 
-  async listBatches(_req: Request, res: Response) {
-    const batches = await catalogModel.listBatches();
+  async listBatches(req: Request, res: Response) {
+    const user = (req as any).user;
+    const batches = await catalogModel.listBatches(user.kind, user.organizationId);
     res.json(batches);
   },
 
@@ -100,8 +101,9 @@ export const productController = {
     res.status(201).json(created);
   },
 
-  async listPriceTiers(_req: Request, res: Response) {
-    const tiers = await catalogModel.listPriceTiers();
+  async listPriceTiers(req: Request, res: Response) {
+    const user = (req as any).user;
+    const tiers = await catalogModel.listPriceTiers(user.kind, user.organizationId);
     res.json(tiers);
   },
 
@@ -160,8 +162,11 @@ export const productController = {
     }
 
     // Find best price tier
-    const tiers = await catalogModel.listPriceTiers();
-    const orgTiers = tiers.filter((t: any) => t.productId === productId && t.organizationId === orgId && t.active);
+    const user = (req as any).user;
+    const tiers = await catalogModel.listPriceTiers(user?.kind ?? 'customer', user?.organizationId ?? null);
+    const orgTiers = tiers.filter(
+      (t: any) => t.productId === productId && t.organizationId === product.organizationId && t.active,
+    );
     const applicableTier = orgTiers
       .filter((t: any) => Number(t.minQuantity) <= qty)
       .sort((a: any, b: any) => Number(b.minQuantity) - Number(a.minQuantity))[0] as { id: string; unitPrice: string } | undefined;
@@ -218,7 +223,7 @@ export const productController = {
   async traceBatch(req: Request, res: Response) {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const orgId = (req as any).user?.organizationId ?? null;
-    const result = await catalogModel.traceBatch(id, orgId);
+    const result = await catalogModel.traceBatch(id, orgId, (req as any).user?.kind ?? 'customer');
     res.json(result);
   },
 };

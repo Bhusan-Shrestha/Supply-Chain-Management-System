@@ -7,7 +7,11 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-  DEMO_USER_PASSWORD: z.string().min(10).max(128).default('Demo-Pass-123!'),
+  SEED_DEMO_USERS: z.enum(['true', 'false']).default('false'),
+  DEMO_USER_PASSWORD: z.preprocess(
+    (value) => value === '' ? undefined : value,
+    z.string().min(10).max(128).optional(),
+  ),
   DATABASE_URL: z.string().url().optional(),
   PGUSER: z.string().default('postgres'),
   PGPASSWORD: z.string().default('postgres'),
@@ -36,6 +40,15 @@ const envSchema = z.object({
 });
 
 export const config = envSchema.parse(process.env);
+
+if (config.SEED_DEMO_USERS === 'true' && config.NODE_ENV !== 'development') {
+  throw new Error('SEED_DEMO_USERS can only be enabled in development');
+}
+
+if (config.SEED_DEMO_USERS === 'true' &&
+  (!config.DEMO_USER_PASSWORD || config.DEMO_USER_PASSWORD === 'replace_this_with_a_unique_password')) {
+  throw new Error('DEMO_USER_PASSWORD must be explicitly set to a non-placeholder value when seeding demo users');
+}
 
 if (config.NODE_ENV === 'production' &&
   (!process.env.JWT_SECRET || [defaultJwtSecret, 'local-development-secret-change-me'].includes(config.JWT_SECRET))) {

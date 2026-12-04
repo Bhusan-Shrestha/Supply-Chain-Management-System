@@ -6,11 +6,13 @@ import { catalogModel } from '../models/catalog.model.js';
 vi.mock('../models/catalog.model.js', () => ({
   catalogModel: {
     getProduct: vi.fn(),
+    listBatches: vi.fn(),
     listPriceTiers: vi.fn(),
   },
 }));
 
 const mockGetProduct = vi.mocked(catalogModel.getProduct);
+const mockListBatches = vi.mocked(catalogModel.listBatches);
 const mockListPriceTiers = vi.mocked(catalogModel.listPriceTiers);
 
 const PRODUCT_ID = '11111111-1111-4111-8111-111111111111';
@@ -49,6 +51,21 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe('productController tenant-scoped catalog reads', () => {
+  it('passes the authenticated organization to batch and price-tier queries', async () => {
+    mockListBatches.mockResolvedValue([]);
+    mockListPriceTiers.mockResolvedValue([]);
+    const req = makeReq();
+    const res = makeRes();
+
+    await productController.listBatches(req as any, res as any);
+    await productController.listPriceTiers(req as any, res as any);
+
+    expect(mockListBatches).toHaveBeenCalledWith('org_admin', ORG_ID);
+    expect(mockListPriceTiers).toHaveBeenCalledWith('org_admin', ORG_ID);
+  });
 });
 
 describe('productController.priceQuote', () => {

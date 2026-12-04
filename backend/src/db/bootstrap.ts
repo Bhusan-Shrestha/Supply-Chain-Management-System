@@ -3,7 +3,6 @@ import { pool } from './postgres.js';
 import { hashPassword } from '../utils/crypto.js';
 import { config } from '../config/index.js';
 
-const demoPassword = config.DEMO_USER_PASSWORD;
 const migrationLockId = 734923846;
 
 const organizationAdminPermissions = [
@@ -117,8 +116,10 @@ const demoUsers = [
 export async function initializeDatabase(): Promise<void> {
   await runMigrations();
 
-  if (config.NODE_ENV === 'development') {
-    await seedDemoUsers();
+  if (config.NODE_ENV === 'development' && config.SEED_DEMO_USERS === 'true') {
+    const demoPassword = config.DEMO_USER_PASSWORD;
+    if (!demoPassword) throw new Error('DEMO_USER_PASSWORD is required to seed demo users');
+    await seedDemoUsers(demoPassword);
   }
 }
 
@@ -165,7 +166,7 @@ async function runMigrations(): Promise<void> {
   }
 }
 
-async function seedDemoUsers(): Promise<void> {
+async function seedDemoUsers(demoPassword: string): Promise<void> {
   const passwordHash = await hashPassword(demoPassword);
   const client = await pool.connect();
 
