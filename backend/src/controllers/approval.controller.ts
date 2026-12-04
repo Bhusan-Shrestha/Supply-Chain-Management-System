@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { approvalModel } from '../models/approval.model.js';
 import { z } from 'zod';
@@ -15,8 +16,11 @@ export const approvalController = {
       conditions: z.record(z.string(), z.any()).optional(),
       actions: z.array(z.any()).optional(),
     }).parse(req.body);
-    const id = crypto.randomUUID();
+    const id = randomUUID();
     const orgId = (req as any).user?.organizationId ?? null;
+    if (!orgId) {
+      throw Object.assign(new Error('Organization scope is required'), { statusCode: 400, isOperational: true });
+    }
     const created = await approvalModel.createRule(id, {
       organizationId: orgId, ruleName, ruleType, conditions, actions,
     });
@@ -40,8 +44,11 @@ export const approvalController = {
       requestType: z.string().min(1).max(50),
       reason: z.string().optional(),
     }).parse(req.body);
-    const id = crypto.randomUUID();
+    const id = randomUUID();
     const orgId = (req as any).user?.organizationId ?? null;
+    if (!orgId) {
+      throw Object.assign(new Error('Organization scope is required'), { statusCode: 400, isOperational: true });
+    }
     const user = (req as any).user;
     const created = await approvalModel.createRequest(id, orgId, { requestType, reason }, user.id, user.email);
     res.status(201).json(created);
