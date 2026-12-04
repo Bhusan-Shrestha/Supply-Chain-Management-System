@@ -1,3 +1,5 @@
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+
 import type { Request, Response, NextFunction } from 'express';
 
 /**
@@ -67,3 +69,4 @@ export function apiVersioning(req: Request, res: Response, next: NextFunction): 
 }
 
 export { deprecatedRoutes };
+

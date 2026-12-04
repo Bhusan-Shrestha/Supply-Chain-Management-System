@@ -14,6 +14,7 @@
  *   node backend/src/test/load-test.js http://localhost:4000 50 60
  */
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const http = require('http');
 
 const BASE_URL = process.argv[2] || 'http://localhost:4000';
@@ -71,10 +72,6 @@ function makeRequest(path, method = 'GET', body = null) {
   });
 }
 
-async function sleep(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
-}
-
 async function worker(workerId, endTime) {
   let requests = 0;
   while (Date.now() < endTime) {
@@ -89,7 +86,7 @@ async function worker(workerId, endTime) {
         await makeRequest('/api/v1/warehouses');
       }
       requests++;
-    } catch (err) {
+    } catch {
       // Error already recorded in makeRequest
     }
   }
@@ -113,7 +110,7 @@ async function main() {
     workers.push(worker(i, endTime));
   }
 
-  const workerResults = await Promise.all(workers);
+  void (await Promise.all(workers));
   RESULTS.endTime = Date.now();
 
   const totalRequests = RESULTS.totalRequests;

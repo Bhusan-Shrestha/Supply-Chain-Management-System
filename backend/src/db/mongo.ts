@@ -1,3 +1,5 @@
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+
 import { MongoClient, type Db } from 'mongodb';
 
 let client: MongoClient | null = null;
@@ -23,3 +25,4 @@ export async function closeMongo(): Promise<void> {
   client = null;
   db = null;
 }
+

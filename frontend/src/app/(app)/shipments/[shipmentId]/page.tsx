@@ -64,7 +64,7 @@ export default async function ShipmentDetailPage({ params }: { params: Promise<{
     setWorkingId(shipmentId);
     setFailure(null);
     try {
-      await api.post(`/shipments/${shipmentId}/${action}`, body ?? {});
+      await api.post(`/shipments/${shipmentId}/${action}`, body);
       setAssignTo('');
       window.location.reload();
     } catch (err) {

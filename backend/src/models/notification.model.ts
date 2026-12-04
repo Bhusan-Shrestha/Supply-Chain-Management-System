@@ -1,3 +1,5 @@
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+
 import { pool } from '../db/postgres.js';
 import { camelizeKeys } from '../utils/camel.js';
 
@@ -24,3 +26,4 @@ export const notificationModel = {
     return result.rows.length ? camelizeKeys(result.rows[0]) : null;
   },
 };
+

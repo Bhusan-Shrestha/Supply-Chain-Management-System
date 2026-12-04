@@ -41,6 +41,11 @@ const envSchema = z.object({
 
 export const config = envSchema.parse(process.env);
 
+if (config.NODE_ENV === 'production' &&
+  (!process.env.JWT_SECRET || [defaultJwtSecret, 'local-development-secret-change-me'].includes(config.JWT_SECRET))) {
+  throw new Error('JWT_SECRET must be explicitly configured with a unique secret of at least 32 characters in production');
+}
+
 if (config.SEED_DEMO_USERS === 'true' && config.NODE_ENV !== 'development') {
   throw new Error('SEED_DEMO_USERS can only be enabled in development');
 }
@@ -48,9 +53,4 @@ if (config.SEED_DEMO_USERS === 'true' && config.NODE_ENV !== 'development') {
 if (config.SEED_DEMO_USERS === 'true' &&
   (!config.DEMO_USER_PASSWORD || config.DEMO_USER_PASSWORD === 'replace_this_with_a_unique_password')) {
   throw new Error('DEMO_USER_PASSWORD must be explicitly set to a non-placeholder value when seeding demo users');
-}
-
-if (config.NODE_ENV === 'production' &&
-  (!process.env.JWT_SECRET || [defaultJwtSecret, 'local-development-secret-change-me'].includes(config.JWT_SECRET))) {
-  throw new Error('JWT_SECRET must be explicitly configured with a unique secret of at least 32 characters in production');
 }

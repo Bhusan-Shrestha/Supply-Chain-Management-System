@@ -8,19 +8,19 @@ export const jwt = {
   signToken(payload: Record<string, unknown>, options: SignOptions = {}): string {
     return jwtLib.sign(payload, secret, { algorithm: 'HS256', expiresIn: '15m', ...options });
   },
-  verifyToken(token: string): any {
+  verifyToken(token: string): unknown {
     return jwtLib.verify(token, secret, { complete: true });
   },
 };
 
-export async function signAccessToken(
+export function signAccessToken(
   userId: string,
   email: string,
   kind: string,
   organizationId: string | null,
   sessionId: string,
   permissions: string[] = [],
-): Promise<string> {
+): string {
   return jwt.signToken({
     sub: userId,
     email,
@@ -31,22 +31,22 @@ export async function signAccessToken(
   }, { expiresIn: '15m' });
 }
 
-export async function signRefreshToken(userId: string, sessionId: string): Promise<string> {
+export function signRefreshToken(userId: string, sessionId: string): string {
   return jwt.signToken({ sub: userId, sid: sessionId, type: 'refresh' }, { expiresIn: '7d' });
 }
 
-export async function signEmailVerificationToken(userId: string, email: string): Promise<string> {
+export function signEmailVerificationToken(userId: string, email: string): string {
   return jwt.signToken({ sub: userId, email, type: 'email_verification' }, { expiresIn: '24h' });
 }
 
-export async function signPasswordResetToken(userId: string, email: string): Promise<string> {
+export function signPasswordResetToken(userId: string, email: string): string {
   return jwt.signToken({ sub: userId, email, type: 'password_reset' }, { expiresIn: '1h' });
 }
 
-export function verifyEmailVerificationToken(token: string): any {
+export function verifyEmailVerificationToken(token: string): unknown {
   return jwt.verifyToken(token);
 }
 
-export function verifyPasswordResetToken(token: string): any {
+export function verifyPasswordResetToken(token: string): unknown {
   return jwt.verifyToken(token);
 }

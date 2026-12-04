@@ -1,3 +1,4 @@
+import type { Request, Response, NextFunction } from 'express';
 import { Router } from 'express';
 import { authenticate, requireAuth, requirePermission } from '../middleware/auth.js';
 import { notificationController } from '../controllers/notification.controller.js';
@@ -5,26 +6,21 @@ import { outboxProcessor } from '../services/outbox.service.js';
 
 const router: Router = Router();
 
-function asyncHandler(fn: (req: any, res: any, next: any) => Promise<unknown>) {
-  return (req: any, res: any, next: any) => Promise.resolve(fn(req, res, next)).catch(next);
+function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => Promise<unknown>) {
+  return (req: Request, res: Response, next: NextFunction) => Promise.resolve(fn(req, res, next)).catch(next);
 }
 
-router.get('/notifications', authenticate, requireAuth, asyncHandler(notificationController.listNotifications));
-router.post('/notifications', authenticate, requireAuth, requirePermission('dashboard.view'), asyncHandler(notificationController.createNotification));
-router.post('/notifications/:id/read', authenticate, requireAuth, asyncHandler(notificationController.markNotificationRead));
+router.get('/notifications', authenticate, requireAuth, asyncHandler(notificationController.listNotifications.bind(notificationController)));
+router.post('/notifications', authenticate, requireAuth, requirePermission('dashboard.view'), asyncHandler(notificationController.createNotification.bind(notificationController)));
+router.post('/notifications/:id/read', authenticate, requireAuth, asyncHandler(notificationController.markNotificationRead.bind(notificationController)));
 
-router.post('/files/prepare', authenticate, requireAuth, requirePermission('file.upload'), asyncHandler(notificationController.prepareFile));
-router.post('/files/:id/verify', authenticate, requireAuth, asyncHandler(notificationController.verifyFile));
-router.get('/files/:id', authenticate, requireAuth, asyncHandler(notificationController.getFile));
-router.get('/files/:id/signed-url', authenticate, requireAuth, asyncHandler(notificationController.getSignedUrl));
-
-router.get('/chat/messages', authenticate, requireAuth, asyncHandler(notificationController.listChatMessages));
-router.post('/chat/messages', authenticate, requireAuth, requirePermission('chat.use'), asyncHandler(notificationController.createChatMessage));
+router.get('/chat/messages', authenticate, requireAuth, asyncHandler(notificationController.listChatMessages.bind(notificationController)));
+router.post('/chat/messages', authenticate, requireAuth, requirePermission('chat.use'), asyncHandler(notificationController.createChatMessage.bind(notificationController)));
 
 // Data retention cleanup (platform admin only)
-router.post('/maintenance/cleanup/notifications', authenticate, requireAuth, requirePermission('platform.audit.view'), asyncHandler(notificationController.cleanupNotifications));
-router.post('/maintenance/cleanup/audit-events', authenticate, requireAuth, requirePermission('platform.audit.view'), asyncHandler(notificationController.cleanupAuditEvents));
-router.post('/maintenance/cleanup/chat-messages', authenticate, requireAuth, requirePermission('platform.audit.view'), asyncHandler(notificationController.cleanupChatMessages));
+router.post('/maintenance/cleanup/notifications', authenticate, requireAuth, requirePermission('platform.audit.view'), asyncHandler(notificationController.cleanupNotifications.bind(notificationController)));
+router.post('/maintenance/cleanup/audit-events', authenticate, requireAuth, requirePermission('platform.audit.view'), asyncHandler(notificationController.cleanupAuditEvents.bind(notificationController)));
+router.post('/maintenance/cleanup/chat-messages', authenticate, requireAuth, requirePermission('platform.audit.view'), asyncHandler(notificationController.cleanupChatMessages.bind(notificationController)));
 
 // Outbox processing - publish pending outbox entries as email jobs (platform admin only)
 router.post('/maintenance/outbox/process', authenticate, requireAuth, requirePermission('platform.audit.view'), asyncHandler(async (_req, res) => {
@@ -33,3 +29,6 @@ router.post('/maintenance/outbox/process', authenticate, requireAuth, requirePer
 }));
 
 export default router;
+
+
+

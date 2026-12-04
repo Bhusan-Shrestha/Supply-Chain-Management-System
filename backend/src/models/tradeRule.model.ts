@@ -1,3 +1,5 @@
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+
 import { pool } from '../db/postgres.js';
 import { camelizeRows } from '../utils/camel.js';
 
@@ -39,3 +41,4 @@ export const tradeRuleModel = {
     return { allowed: result.rows[0].allowed, reason: result.rows[0].reason };
   },
 };
+

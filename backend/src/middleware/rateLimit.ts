@@ -1,3 +1,5 @@
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+
 import rateLimit from 'express-rate-limit';
 import { logger } from '../utils/logger.js';
 
@@ -101,3 +103,4 @@ export function rateLimitLogger(req: any, res: any, next: any) {
   });
   next();
 }
+

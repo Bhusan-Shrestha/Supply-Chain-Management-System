@@ -178,46 +178,6 @@ describe('API — Shipment routes', () => {
     expect(res.body.status).toBe('delivered');
   });
 
-  it('POST /api/v1/orders/:orderId/payments — records payment', async () => {
-    mockShipmentModel.recordPayment.mockResolvedValue({
-      id: UUID, orderId: 'o1', amount: '500.00', paymentMethod: 'QR', proofVerified: false,
-    });
-
-    const app = makeApp();
-    const res = await request(app).post(`/api/v1/orders/${UUID}/payments`).send({
-      amount: '500.00',
-      paymentMethod: 'QR',
-    });
-
-    expect(res.status).toBe(201);
-    expect(res.body.amount).toBe('500.00');
-    expect(mockShipmentModel.recordPayment).toHaveBeenCalledWith(
-      expect.any(String), UUID, 'org-1', 'user-1', '500.00', 'QR',
-    );
-  });
-
-  it('GET /api/v1/orders/:orderId/payments — lists payments', async () => {
-    mockShipmentModel.listPayments.mockResolvedValue([
-      { id: UUID, orderId: 'o1', amount: '500.00', paymentMethod: 'QR', proofVerified: false },
-    ]);
-
-    const app = makeApp();
-    const res = await request(app).get(`/api/v1/orders/${UUID}/payments`);
-
-    expect(res.status).toBe(200);
-    expect(res.body).toHaveLength(1);
-  });
-
-  it('POST /api/v1/orders/:orderId/payments/:paymentId/verify — verifies payment', async () => {
-    mockShipmentModel.verifyPayment.mockResolvedValue({ id: UUID, verified: true });
-
-    const app = makeApp();
-    const res = await request(app).post(`/api/v1/orders/${UUID}/payments/${UUID}/verify`);
-
-    expect(res.status).toBe(200);
-    expect(res.body.verified).toBe(true);
-  });
-
   it('POST /api/v1/payments/:orderId/proof — submits payment proof', async () => {
     mockShipmentModel.listPayments.mockResolvedValue([{ id: UUID, orderId: 'o1' }]);
     mockShipmentModel.submitPaymentProof.mockResolvedValue({

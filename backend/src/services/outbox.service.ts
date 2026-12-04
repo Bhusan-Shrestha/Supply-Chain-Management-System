@@ -1,3 +1,5 @@
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+
 import { emailJobModel } from '../models/emailJob.model.js';
 import { outboxModel } from '../models/outbox.model.js';
 import { logger } from '../utils/logger.js';
@@ -69,3 +71,4 @@ export const outboxProcessor = {
     return processed;
   },
 };
+

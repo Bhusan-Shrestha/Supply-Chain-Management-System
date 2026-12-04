@@ -1,9 +1,10 @@
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+
 import { randomUUID } from 'node:crypto';
-import jwt from 'jsonwebtoken';
-import { Server as IOServer, type Socket } from 'socket.io';
+import type { Server as IOServer, Socket } from 'socket.io';
 import { getMongo } from '../db/mongo.js';
 import { logger } from '../utils/logger.js';
-import { config } from '../config/index.js';
+import { jwt } from '../utils/jwt.js';
 
 /**
  * Socket.IO setup for real-time chat rooms.
@@ -11,19 +12,14 @@ import { config } from '../config/index.js';
  */
 export function initSocketIO(io: IOServer): void {
   // Authentication middleware for Socket.IO connections
-  io.use(async (socket, next) => {
+  io.use((socket, next) => {
     try {
       const token = socket.handshake.auth.token;
       if (!token) {
         return next(new Error('Authentication required'));
       }
 
-      const { verify } = jwt;
-      const payload: any = verify(
-        token,
-        config.JWT_SECRET,
-        { complete: true },
-      );
+      const payload = jwt.verifyToken(token) as { payload: { sub: string; org: string; kind: string } };
 
       const userId = payload.payload.sub;
       const organizationId = payload.payload.org;
@@ -47,27 +43,27 @@ export function initSocketIO(io: IOServer): void {
     // Join an order chat room
     socket.on('join:order', (orderId: string) => {
       const room = `order:${orderId}`;
-      socket.join(room);
+      void socket.join(room);
       logger.info({
         event: 'socket.join_order',
         userId: socket.data.userId,
         orderId,
         room,
       }, 'User joined order chat room');
-      socket.emit('joined:order', { orderId, room });
+      void socket.emit('joined:order', { orderId, room });
     });
 
     // Leave an order chat room
     socket.on('leave:order', (orderId: string) => {
       const room = `order:${orderId}`;
-      socket.leave(room);
+      void socket.leave(room);
       logger.info({
         event: 'socket.leave_order',
         userId: socket.data.userId,
         orderId,
         room,
       }, 'User left order chat room');
-      socket.emit('left:order', { orderId });
+      void socket.emit('left:order', { orderId });
     });
 
     // Join an organization room (for org-wide notifications)
@@ -75,14 +71,14 @@ export function initSocketIO(io: IOServer): void {
       const orgId = socket.data.organizationId;
       if (orgId) {
         const room = `org:${orgId}`;
-        socket.join(room);
+        void socket.join(room);
         logger.info({
           event: 'socket.join_org',
           userId: socket.data.userId,
           organizationId: orgId,
           room,
         }, 'User joined organization room');
-        socket.emit('joined:org', { organizationId: orgId, room });
+        void socket.emit('joined:org', { organizationId: orgId, room });
       }
     });
 
@@ -91,14 +87,14 @@ export function initSocketIO(io: IOServer): void {
       const orgId = socket.data.organizationId;
       if (orgId) {
         const room = `org:${orgId}`;
-        socket.leave(room);
+        void socket.leave(room);
         logger.info({
           event: 'socket.leave_org',
           userId: socket.data.userId,
           organizationId: orgId,
           room,
         }, 'User left organization room');
-        socket.emit('left:org', { organizationId: orgId });
+        void socket.emit('left:org', { organizationId: orgId });
       }
     });
 
@@ -126,18 +122,18 @@ export function initSocketIO(io: IOServer): void {
 
         // Broadcast to order room if orderId exists
         if (data.orderId) {
-          io.to(`order:${data.orderId}`).emit('chat:message', doc);
+          void io.to(`order:${data.orderId}`).emit('chat:message', doc);
         }
 
         // Broadcast to organization room
         if (socket.data.organizationId) {
-          io.to(`org:${socket.data.organizationId}`).emit('chat:message', doc);
+          void io.to(`org:${socket.data.organizationId}`).emit('chat:message', doc);
         }
 
-        socket.emit('chat:message:ack', { id, status: 'sent' });
+        void socket.emit('chat:message:ack', { id, status: 'sent' });
       } catch (err) {
         logger.error({ event: 'socket.chat_message_error', error: String(err) }, 'Failed to save chat message');
-        socket.emit('chat:message:error', { error: 'Failed to send message' });
+        void socket.emit('chat:message:error', { error: 'Failed to send message' });
       }
     });
 
@@ -150,3 +146,4 @@ export function initSocketIO(io: IOServer): void {
     });
   });
 }
+

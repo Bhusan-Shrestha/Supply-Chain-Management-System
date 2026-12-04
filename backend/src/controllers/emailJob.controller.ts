@@ -1,3 +1,5 @@
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+
 import type { Request, Response } from 'express';
 import { getMongo } from '../db/mongo.js';
 import { emailJobModel, processEmailJob } from '../models/emailJob.model.js';
@@ -48,3 +50,4 @@ export const emailJobController = {
     res.json({ id: req.params.id, status: 'pending' });
   },
 };
+

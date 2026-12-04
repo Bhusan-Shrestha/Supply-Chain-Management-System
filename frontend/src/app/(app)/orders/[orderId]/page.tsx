@@ -83,7 +83,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
     setWorkingId(orderId);
     setFailure(null);
     try {
-      await api.post(`/orders/${orderId}/${action}`, body ?? {});
+      await api.post(`/orders/${orderId}/${action}`, body);
       const res = await api.get(`/orders/${orderId}`, orderSchema);
       setOrder(res);
     } catch (err) {

@@ -7,10 +7,10 @@ let transporter: Transporter | null = null;
 function getTransporter(): Transporter {
   if (!transporter) {
     transporter = nodemailer.createTransport({
-      host: config.MAIL_HOST,
-      port: config.MAIL_PORT,
+      host: config.MAIL_HOST ?? 'localhost',
+      port: config.MAIL_PORT ?? 1025,
       secure: false, // Mailpit uses plain SMTP on port 1025
-    } as any);
+    });
     logger.info({ event: 'mail.transporter.created', host: config.MAIL_HOST, port: config.MAIL_PORT }, 'Mailpit SMTP transporter created');
   }
   return transporter;

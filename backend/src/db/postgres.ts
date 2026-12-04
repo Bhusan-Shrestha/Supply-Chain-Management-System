@@ -1,3 +1,5 @@
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+
 import { Pool, type PoolClient } from 'pg';
 
 const connectionString =
@@ -33,3 +35,4 @@ export async function getClient(): Promise<PoolClient> {
 export async function closePostgres(): Promise<void> {
   await pool.end();
 }
+

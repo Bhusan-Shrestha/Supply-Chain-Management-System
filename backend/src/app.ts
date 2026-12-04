@@ -37,7 +37,6 @@ import emailJobRoutes from './routes/emailJobs.js';
 import auditRoutes from './routes/audit.js';
 // New domain modules (app/modules/ structure per ADR-002)
 import healthModuleRouter from './app/modules/health/index.js';
-import inventoryModuleRouter from './app/modules/inventory/index.js';
 import twoFactorRoutes from './routes/twoFactor.js';
 
 export async function buildApp(): Promise<express.Application> {
@@ -118,7 +117,6 @@ export async function buildApp(): Promise<express.Application> {
   // New domain modules (app/modules/ structure per ADR-002) — mounted before flat routes
   // so they take precedence for overlapping paths during migration
   app.use('/api/v1', healthModuleRouter);
-  app.use('/api/v1', inventoryModuleRouter);
 
   app.use('/api/v1', authRoutes);
   app.use('/api/v1', organizationRoutes);
@@ -154,14 +152,17 @@ export async function startServer() {
   const app = await buildApp();
   const server = createServer(app);
 
-  const port = parseInt(process.env.PORT ?? '4000', 10);
+  const port = config.PORT;
   server.listen(port, () => {
     logger.info({ event: 'server.started', port }, `SCMS backend running on port ${port}`);
   });
 
-  process.on('SIGTERM', async () => {
-    logger.info({ event: 'server.shutdown' }, 'SIGTERM received');
-    server.close(() => { pool.end(); process.exit(0); });
+  process.on('SIGTERM', () => {
+    void logger.info({ event: 'server.shutdown' }, 'SIGTERM received');
+    void server.close(() => {
+      void pool.end();
+      process.exit(0);
+    });
   });
 
   return { app, server };
