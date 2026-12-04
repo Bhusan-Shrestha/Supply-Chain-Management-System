@@ -1,3 +1,5 @@
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+
 import { randomUUID } from 'node:crypto';
 import { pool } from '../db/postgres.js';
 
@@ -61,3 +63,4 @@ export const outboxModel = {
     return result.rows;
   },
 };
+

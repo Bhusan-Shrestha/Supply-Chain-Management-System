@@ -21,6 +21,7 @@ describe('production JWT configuration', () => {
   it('rejects the built-in JWT secret in production', async () => {
     process.env.NODE_ENV = 'production';
     process.env.JWT_SECRET = 'change_this_jwt_secret_in_production';
+    delete process.env.SEED_DEMO_USERS;
     vi.resetModules();
 
     await expect(import('./index.js')).rejects.toThrow('JWT_SECRET must be explicitly configured');

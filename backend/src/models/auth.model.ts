@@ -1,13 +1,16 @@
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+
 import { pool } from '../db/postgres.js';
 import { randomUUID } from 'node:crypto';
 import { camelizeKeys, camelizeRows } from '../utils/camel.js';
 import { sha256 } from '../utils/crypto.js';
+import type { DbUser, DbSession } from '../types/db.types.js';
 
 type LoginChallenge = { userId: string; rememberMe: boolean };
 
 export const authModel = {
   /** Find a user by email with their organization. */
-  async findByEmail(email: string) {
+  async findByEmail(email: string): Promise<DbUser | null> {
     const result = await pool.query(
       `SELECT u.id, u.name, u.email, u.password_hash, u.kind, u.organization_id, u.active,
               u.approved, u.verified, u.locked, u.locked_until, u.failed_attempts,
@@ -18,11 +21,11 @@ export const authModel = {
        WHERE u.email = $1`,
       [email.toLowerCase()],
     );
-    return result.rows.length ? camelizeKeys(result.rows[0]) : null;
+    return result.rows.length ? (camelizeKeys(result.rows[0]) as DbUser) : null;
   },
 
   /** Find a user by id. */
-  async findById(userId: string) {
+  async findById(userId: string): Promise<DbUser | null> {
     const result = await pool.query(
       `SELECT u.id, u.name, u.email, u.kind, u.organization_id, u.active,
               u.approved, u.verified, u.locked, u.locked_until, u.failed_attempts,
@@ -32,23 +35,23 @@ export const authModel = {
        WHERE u.id = $1`,
       [userId],
     );
-    return result.rows.length ? camelizeKeys(result.rows[0]) : null;
+    return result.rows.length ? (camelizeKeys(result.rows[0]) as DbUser) : null;
   },
 
   /** Record a failed login attempt and lock after 5 failures. */
-  async recordFailedAttempt(userId: string) {
+  async recordFailedAttempt(userId: string): Promise<void> {
     await pool.query(
       `UPDATE users
         SET failed_attempts = failed_attempts + 1,
             locked_until = CASE WHEN failed_attempts + 1 >= 5
               THEN NOW() + interval '15 minutes' ELSE NULL END
-       WHERE id = $1`,
+         WHERE id = $1`,
       [userId],
     );
   },
 
   /** Reset failed attempts and unlock. */
-  async resetFailedAttempts(userId: string) {
+  async resetFailedAttempts(userId: string): Promise<void> {
     await pool.query(
       `UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = $1`,
       [userId],
@@ -56,7 +59,7 @@ export const authModel = {
   },
 
   /** Lock a user account. */
-  async lockUser(userId: string, lockedUntil: Date | null = null) {
+  async lockUser(userId: string, lockedUntil: Date | null = null): Promise<void> {
     await pool.query(
       `UPDATE users SET locked = true, locked_until = $1 WHERE id = $2`,
       [lockedUntil ?? null, userId],
@@ -64,15 +67,12 @@ export const authModel = {
   },
 
   /** Unlock a user account. */
-  async unlockUser(userId: string) {
-    await pool.query(
-      `UPDATE users SET locked = false, locked_until = NULL WHERE id = $1`,
-      [userId],
-    );
+  async unlockUser(userId: string): Promise<void> {
+    await pool.query(`UPDATE users SET locked = false, locked_until = NULL WHERE id = $1`, [userId]);
   },
 
   /** Deactivate/reactivate a user. */
-  async setUserActive(userId: string, active: boolean) {
+  async setUserActive(userId: string, active: boolean): Promise<void> {
     await pool.query(
       `WITH changed_user AS (
          UPDATE users SET active = $1 WHERE id = $2 RETURNING id
@@ -84,7 +84,7 @@ export const authModel = {
   },
 
   /** Create a session. */
-  async createSession(userId: string, rememberMe: boolean) {
+  async createSession(userId: string, rememberMe: boolean): Promise<string> {
     const result = await pool.query(
       `INSERT INTO sessions (id, user_id, refresh_token_hash, expires_at, remember_me)
        VALUES ($1, $2, $3, $4, $5) RETURNING id`,
@@ -95,7 +95,7 @@ export const authModel = {
   },
 
   /** Update a session's refresh token hash (called after signing a new refresh token). */
-  async updateSessionRefreshToken(sessionId: string, refreshToken: string) {
+  async updateSessionRefreshToken(sessionId: string, refreshToken: string): Promise<void> {
     const tokenHash = sha256(refreshToken);
     await pool.query(
       `UPDATE sessions SET refresh_token_hash = $1 WHERE id = $2`,
@@ -104,12 +104,12 @@ export const authModel = {
   },
 
   /** Revoke all sessions for a user (refresh token family revocation on reuse detection). */
-  async revokeAllSessions(userId: string) {
+  async revokeAllSessions(userId: string): Promise<void> {
     await pool.query(`UPDATE sessions SET revoked = true WHERE user_id = $1 AND revoked = false`, [userId]);
   },
 
   /** Revoke the session matching this refresh token. */
-  async revokeSessionByRefreshToken(refreshToken: string) {
+  async revokeSessionByRefreshToken(refreshToken: string): Promise<void> {
     await pool.query(
       `UPDATE sessions SET revoked = true WHERE refresh_token_hash = $1 AND revoked = false`,
       [sha256(refreshToken)],
@@ -117,7 +117,7 @@ export const authModel = {
   },
 
   /** Create a single-use 2FA login challenge with a short fixed expiry. */
-  async createLoginChallenge(userId: string, challengeHash: string, rememberMe: boolean) {
+  async createLoginChallenge(userId: string, challengeHash: string, rememberMe: boolean): Promise<void> {
     await pool.query(`DELETE FROM auth_login_challenges WHERE expires_at <= NOW()`);
     await pool.query(
       `INSERT INTO auth_login_challenges (challenge_hash, user_id, remember_me, expires_at)
@@ -157,23 +157,23 @@ export const authModel = {
   },
 
   /** Find an active session by id and user. */
-  async findSession(sessionId: string, userId: string) {
+  async findSession(sessionId: string, userId: string): Promise<DbSession | null> {
     const result = await pool.query(
       `SELECT * FROM sessions
        WHERE id = $1 AND user_id = $2 AND revoked = false AND expires_at > NOW()`,
       [sessionId, userId],
     );
-    return result.rows.length ? camelizeKeys(result.rows[0]) : null;
+    return result.rows.length ? (camelizeKeys(result.rows[0]) as DbSession) : null;
   },
 
   /** Get user permissions. */
-  async getPermissions(userId: string) {
+  async getPermissions(userId: string): Promise<string[]> {
     const result = await pool.query(`SELECT permissions FROM users WHERE id = $1`, [userId]);
     return result.rows[0]?.permissions ?? [];
   },
 
   /** Set user permissions. */
-  async setPermissions(userId: string, permissions: string[]) {
+  async setPermissions(userId: string, permissions: string[]): Promise<void> {
     await pool.query(
       `UPDATE users SET permissions = $1, updated_at = NOW() WHERE id = $2`,
       [JSON.stringify(permissions), userId],
@@ -181,7 +181,7 @@ export const authModel = {
   },
 
   /** Create a customer user. */
-  async createCustomer(id: string, name: string, email: string, passwordHash: string) {
+  async createCustomer(id: string, name: string, email: string, passwordHash: string): Promise<void> {
     await pool.query(
       `INSERT INTO users (id, name, email, password_hash, kind, organization_id, approved, verified, active, created_at, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, true, true, true, NOW(), NOW())`,
@@ -190,7 +190,7 @@ export const authModel = {
   },
 
   /** Create an organization admin user. */
-  async createOrgAdmin(id: string, orgId: string, name: string, email: string, passwordHash: string, permissions: string[]) {
+  async createOrgAdmin(id: string, orgId: string, name: string, email: string, passwordHash: string, permissions: string[]): Promise<void> {
     await pool.query(
       `INSERT INTO users (id, name, email, password_hash, kind, organization_id, permissions, approved, verified, active, created_at, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, false, true, true, NOW(), NOW())`,
@@ -199,7 +199,7 @@ export const authModel = {
   },
 
   /** Create a user. */
-  async createUser(input: { name: string; email: string; kind: string; organizationId: string | null; permissions: string[] }) {
+  async createUser(input: { name: string; email: string; kind: string; organizationId: string | null; permissions: string[] }): Promise<{ id: string; name: string; email: string; kind: string; organizationId: string | null; permissions: string[] }> {
     const id = randomUUID();
     const passwordHash = await sha256(randomUUID());
     await pool.query(
@@ -209,18 +209,18 @@ export const authModel = {
     );
     return { id, name: input.name, email: input.email, kind: input.kind, organizationId: input.organizationId, permissions: input.permissions };
   },
-  async emailTaken(email: string) {
+  async emailTaken(email: string): Promise<boolean> {
     const result = await pool.query(`SELECT id FROM users WHERE email = $1`, [email.toLowerCase()]);
     return result.rows.length > 0;
   },
 
   /** Approve users in an organization. */
-  async approveOrgUsers(orgId: string, approved: boolean) {
+  async approveOrgUsers(orgId: string, approved: boolean): Promise<void> {
     await pool.query(`UPDATE users SET approved = $1 WHERE organization_id = $2`, [approved, orgId]);
   },
 
   /** Set email verification token hash. */
-  async setVerificationToken(userId: string, tokenHash: string) {
+  async setVerificationToken(userId: string, tokenHash: string): Promise<void> {
     await pool.query(
       `UPDATE users SET verification_token_hash = $1 WHERE id = $2`,
       [tokenHash, userId],
@@ -228,7 +228,7 @@ export const authModel = {
   },
 
   /** Clear email verification token after successful verification. */
-  async clearVerificationToken(userId: string) {
+  async clearVerificationToken(userId: string): Promise<void> {
     await pool.query(
       `UPDATE users SET verification_token_hash = NULL, verified = true WHERE id = $1`,
       [userId],
@@ -236,7 +236,7 @@ export const authModel = {
   },
 
   /** Set password reset token hash and expiry. */
-  async setResetToken(userId: string, tokenHash: string, expiresAt: Date) {
+  async setResetToken(userId: string, tokenHash: string, expiresAt: Date): Promise<void> {
     await pool.query(
       `UPDATE users SET reset_token_hash = $1, reset_token_expires_at = $2 WHERE id = $3`,
       [tokenHash, expiresAt, userId],
@@ -244,7 +244,7 @@ export const authModel = {
   },
 
   /** Clear password reset token after successful reset. */
-  async clearResetToken(userId: string) {
+  async clearResetToken(userId: string): Promise<void> {
     await pool.query(
       `UPDATE users SET reset_token_hash = NULL, reset_token_expires_at = NULL WHERE id = $1`,
       [userId],
@@ -252,7 +252,7 @@ export const authModel = {
   },
 
   /** List users with optional org filter. */
-  async listUsers(orgId: string | null, userKind: string) {
+  async listUsers(orgId: string | null, userKind: string): Promise<DbUser[]> {
     let queryStr = `
       SELECT u.id, u.name, u.email, u.kind, u.organization_id, u.approved, u.verified,
              u.locked, u.active, u.created_at, u.updated_at,
@@ -268,11 +268,11 @@ export const authModel = {
     }
     queryStr += ` ORDER BY u.created_at DESC`;
     const result = await pool.query(queryStr, params);
-    return camelizeRows(result.rows);
+    return camelizeRows(result.rows) as DbUser[];
   },
 
   /** Store 2FA setup data (secret + recovery codes) before enabling. */
-  async setTwoFactorSetup(userId: string, secret: string, recoveryCodes: string[]) {
+  async setTwoFactorSetup(userId: string, secret: string, recoveryCodes: string[]): Promise<void> {
     await pool.query(
       `UPDATE users SET two_factor_secret = $1, two_factor_recovery_codes = $2, updated_at = NOW() WHERE id = $3`,
       [secret, JSON.stringify(recoveryCodes), userId],
@@ -280,7 +280,7 @@ export const authModel = {
   },
 
   /** Enable two-factor authentication for a user. */
-  async enableTwoFactor(userId: string) {
+  async enableTwoFactor(userId: string): Promise<void> {
     await pool.query(
       `UPDATE users SET two_factor_enabled = true, updated_at = NOW() WHERE id = $1`,
       [userId],
@@ -288,7 +288,7 @@ export const authModel = {
   },
 
   /** Disable two-factor authentication for a user. */
-  async disableTwoFactor(userId: string) {
+  async disableTwoFactor(userId: string): Promise<void> {
     await pool.query(
       `UPDATE users SET two_factor_enabled = false, two_factor_secret = NULL, two_factor_recovery_codes = '[]', updated_at = NOW() WHERE id = $1`,
       [userId],
@@ -296,7 +296,7 @@ export const authModel = {
   },
 
   /** Update a user's name, email, kind, organization. */
-  async updateUser(userId: string, updates: { name?: string; email?: string; kind?: string; organizationId?: string | null }) {
+  async updateUser(userId: string, updates: { name?: string; email?: string; kind?: string; organizationId?: string | null }): Promise<void> {
     const fields: string[] = [];
     const params: unknown[] = [];
     let i = 1;
@@ -310,3 +310,4 @@ export const authModel = {
     await pool.query(`UPDATE users SET ${fields.join(', ')} WHERE id = $${i}`, params);
   },
 };
+

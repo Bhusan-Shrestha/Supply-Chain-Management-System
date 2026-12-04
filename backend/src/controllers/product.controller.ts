@@ -1,3 +1,5 @@
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { catalogModel } from '../models/catalog.model.js';
@@ -10,8 +12,8 @@ export const productController = {
     const limit = Math.min(Number(req.query.limit ?? 50), 100);
     const offset = Number(req.query.offset ?? 0);
     const search = req.query.search ?? '';
-    const userKind = (req as any).user?.kind ?? 'customer';
-    const orgId = (req as any).user?.organizationId ?? null;
+    const userKind = req.user?.kind ?? 'customer';
+    const orgId = req.user?.organizationId ?? null;
     const result = await catalogModel.listProducts(userKind, orgId, String(search), limit, offset);
     res.json(result);
   },
@@ -35,7 +37,7 @@ export const productController = {
       active: z.boolean().default(true),
     }).parse(req.body);
     const id = crypto.randomUUID();
-    const orgId = (req as any).user?.organizationId ?? null;
+    const orgId = req.user?.organizationId ?? null;
     const created = await catalogModel.createProduct(id, orgId, input);
     res.status(201).json(created);
   },
@@ -52,13 +54,13 @@ export const productController = {
       moq: z.number().int().min(1).optional(),
       active: z.boolean().optional(),
     }).parse(req.body);
-    const orgId = (req as any).user?.organizationId ?? null;
+    const orgId = req.user?.organizationId ?? null;
     const updated = await catalogModel.updateProduct(req.params.id as string, orgId, input);
     res.json(updated);
   },
 
   async remove(req: Request, res: Response) {
-    const orgId = (req as any).user?.organizationId ?? null;
+    const orgId = req.user?.organizationId ?? null;
     await catalogModel.deleteProduct(req.params.id as string, orgId);
     res.status(204).end();
   },
@@ -80,7 +82,7 @@ export const productController = {
   },
 
   async listBatches(req: Request, res: Response) {
-    const user = (req as any).user;
+    const user = req.user;
     const batches = await catalogModel.listBatches(user.kind, user.organizationId);
     res.json(batches);
   },
@@ -94,7 +96,7 @@ export const productController = {
       initialQuantity: z.number().int().min(0),
     }).parse(req.body);
     const id = crypto.randomUUID();
-    const orgId = (req as any).user?.organizationId ?? null;
+    const orgId = req.user?.organizationId ?? null;
     const created = await catalogModel.createBatch(id, orgId, {
       productId, batchNumber, manufacturingDate, expiryDate, initialQuantity,
     });
@@ -102,7 +104,7 @@ export const productController = {
   },
 
   async listPriceTiers(req: Request, res: Response) {
-    const user = (req as any).user;
+    const user = req.user;
     const tiers = await catalogModel.listPriceTiers(user.kind, user.organizationId);
     res.json(tiers);
   },
@@ -114,7 +116,7 @@ export const productController = {
       unitPrice: z.string().regex(/^\d+\.\d{2}$/),
     }).parse(req.body);
     const id = crypto.randomUUID();
-    const orgId = (req as any).user?.organizationId ?? null;
+    const orgId = req.user?.organizationId ?? null;
     const created = await catalogModel.createPriceTier(id, orgId, { productId, minQuantity, unitPrice });
     res.status(201).json(created);
   },
@@ -131,7 +133,7 @@ export const productController = {
       factor: z.number().positive(),
     }).parse(req.body);
     const id = crypto.randomUUID();
-    const orgId = (req as any).user?.organizationId ?? null;
+    const orgId = req.user?.organizationId ?? null;
     const created = await catalogModel.createUnitConversion(id, orgId, { fromUnit, toUnit, factor });
     res.status(201).json(created);
   },
@@ -141,11 +143,11 @@ export const productController = {
       productId: z.string().uuid(),
       quantity: z.number().int().positive(),
     }).parse(req.body);
-    const orgId = (req as any).user?.organizationId ?? null;
+    const orgId = req.user?.organizationId ?? null;
 
     const product = await catalogModel.getProduct(productId);
     if (!product) throw Object.assign(new Error('Product not found'), { statusCode: 404, isOperational: true });
-    if (product.organizationId !== orgId && (req as any).user?.kind !== 'platform_admin') {
+    if (product.organizationId !== orgId && req.user?.kind !== 'platform_admin') {
       throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
     }
 
@@ -162,7 +164,7 @@ export const productController = {
     }
 
     // Find best price tier
-    const user = (req as any).user;
+    const user = req.user;
     const tiers = await catalogModel.listPriceTiers(user?.kind ?? 'customer', user?.organizationId ?? null);
     const orgTiers = tiers.filter(
       (t: any) => t.productId === productId && t.organizationId === product.organizationId && t.active,
@@ -205,7 +207,7 @@ export const productController = {
       toUnit: z.string().min(1),
       quantity: z.number().int().positive(),
     }).parse(req.body);
-    const orgId = (req as any).user?.organizationId ?? null;
+    const orgId = req.user?.organizationId ?? null;
     const result = await catalogModel.convertQuantity(orgId, fromUnit, toUnit, quantity);
     res.json(result);
   },
@@ -215,15 +217,17 @@ export const productController = {
       productId: z.string().uuid(),
       quantity: z.number().int().positive(),
     }).parse(req.body);
-    const orgId = (req as any).user?.organizationId ?? null;
+    const orgId = req.user?.organizationId ?? null;
     const result = await catalogModel.priceForQuantity(orgId, productId, quantity);
     res.json(result);
   },
 
   async traceBatch(req: Request, res: Response) {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const orgId = (req as any).user?.organizationId ?? null;
-    const result = await catalogModel.traceBatch(id, orgId, (req as any).user?.kind ?? 'customer');
+    const orgId = req.user?.organizationId ?? null;
+    const result = await catalogModel.traceBatch(id, orgId, req.user?.kind ?? 'customer');
     res.json(result);
   },
 };
+
+

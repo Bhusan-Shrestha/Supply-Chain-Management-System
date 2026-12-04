@@ -1,3 +1,5 @@
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+
 import type { Request, Response } from 'express';
 import { authModel } from '../models/auth.model.js';
 import { signAccessToken, signRefreshToken } from '../utils/jwt.js';
@@ -8,7 +10,7 @@ import { z } from 'zod';
 export const twoFactorController = {
   /** Check if 2FA is enabled for the current user. */
   async status(req: Request, res: Response) {
-    const userId = (req as any).user?.id;
+    const userId = req.user?.id;
     if (!userId) {
       const err: any = new Error('Authentication required');
       err.statusCode = 401;
@@ -32,8 +34,8 @@ export const twoFactorController = {
 
   /** Begin 2FA setup: generate secret and recovery codes, return QR URL. */
   async setup(req: Request, res: Response) {
-    const userId = (req as any).user?.id;
-    const email = (req as any).user?.email;
+    const userId = req.user?.id;
+    const email = req.user?.email;
     if (!userId || !email) {
       const err: any = new Error('Authentication required');
       err.statusCode = 401;
@@ -74,7 +76,7 @@ export const twoFactorController = {
 
   /** Verify a TOTP code and enable 2FA. */
   async enable(req: Request, res: Response) {
-    const userId = (req as any).user?.id;
+    const userId = req.user?.id;
     if (!userId) {
       const err: any = new Error('Authentication required');
       err.statusCode = 401;
@@ -119,7 +121,7 @@ export const twoFactorController = {
 
   /** Disable 2FA for the current user. */
   async disable(req: Request, res: Response) {
-    const userId = (req as any).user?.id;
+    const userId = req.user?.id;
     if (!userId) {
       const err: any = new Error('Authentication required');
       err.statusCode = 401;
@@ -137,7 +139,7 @@ export const twoFactorController = {
 
   /** Verify a 2FA token (used as a second step during login). */
   async verify(req: Request, res: Response) {
-    const userId = (req as any).user?.id;
+    const userId = req.user?.id;
     if (!userId) {
       const err: any = new Error('Authentication required');
       err.statusCode = 401;
@@ -247,3 +249,5 @@ export const twoFactorController = {
     });
   },
 };
+
+

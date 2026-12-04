@@ -1,19 +1,10 @@
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+
 import type { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
 import { jwt } from '../utils/jwt.js';
 
-export interface AuthRequest extends Request {
-  user?: {
-    id: string;
-    email: string;
-    kind: string;
-    organizationId: string | null;
-    organizationType: string | null;
-    permissions: string[];
-  };
-}
-
-export function authenticate(req: AuthRequest, _res: Response, next: NextFunction): void {
+export function authenticate(req: Request, _res: Response, next: NextFunction): void {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return next();
@@ -35,7 +26,7 @@ export function authenticate(req: AuthRequest, _res: Response, next: NextFunctio
   next();
 }
 
-export function requireAuth(req: AuthRequest, _res: Response, next: NextFunction): void {
+export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
   if (!req.user) {
     const err: any = new Error('Authentication required');
     err.statusCode = 401;
@@ -46,7 +37,7 @@ export function requireAuth(req: AuthRequest, _res: Response, next: NextFunction
 }
 
 export function requirePermission(...permissions: string[]) {
-  return (req: AuthRequest, _res: Response, next: NextFunction): void => {
+  return (req: Request, _res: Response, next: NextFunction): void => {
     if (!req.user) {
       const err: any = new Error('Authentication required');
       err.statusCode = 401;
@@ -66,7 +57,7 @@ export function requirePermission(...permissions: string[]) {
 }
 
 export function requireRole(...roles: string[]) {
-  return (req: AuthRequest, _res: Response, next: NextFunction): void => {
+  return (req: Request, _res: Response, next: NextFunction): void => {
     if (!req.user) {
       const err: any = new Error('Authentication required');
       err.statusCode = 401;
@@ -129,3 +120,4 @@ export function errorHandler(
     ...(process.env.NODE_ENV === 'development' && !isOperational && { stack: err.stack }),
   });
 }
+

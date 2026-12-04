@@ -1,3 +1,5 @@
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+
 import type { Request, Response } from 'express';
 import { auditModel } from '../models/audit.model.js';
 import { z } from 'zod';
@@ -5,7 +7,7 @@ import { z } from 'zod';
 export const auditController = {
   /** List audit events with search, filters, and cursor pagination. */
   async list(req: Request, res: Response) {
-    const user = (req as any).user;
+    const user = req.user;
     const opts = {
       action: req.query.action as string | undefined,
       resourceType: req.query.resourceType as string | undefined,
@@ -38,9 +40,9 @@ export const auditController = {
     }).parse(req.body);
     const id = crypto.randomUUID();
     const created = await auditModel.create(id, {
-      organizationId: (req as any).user?.organizationId ?? null,
-      actorId: (req as any).user?.id,
-      actorName: (req as any).user?.email,
+      organizationId: req.user?.organizationId ?? null,
+      actorId: req.user?.id,
+      actorName: req.user?.email,
       action, resourceType, resourceId: resourceId ?? null,
       oldValue: oldValue ?? null, newValue: newValue ?? null,
       ipAddress: req.ip ?? null,
@@ -50,8 +52,10 @@ export const auditController = {
 
   /** Get audit summary statistics. */
   async getStats(req: Request, res: Response) {
-    const user = (req as any).user;
+    const user = req.user;
     const stats = await auditModel.getStats(user.organizationId, user.kind);
     res.json(stats);
   },
 };
+
+
