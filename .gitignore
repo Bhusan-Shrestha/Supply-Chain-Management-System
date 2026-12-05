@@ -19,5 +19,3 @@ frontend/.env.local
 frontend/.next/
 frontend/next-env.d.ts
 *.tsbuildinfo
-
-.opencode/
