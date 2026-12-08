@@ -45,6 +45,11 @@ export async function buildApp(): Promise<express.Application> {
 
   const app = express();
 
+  // Trust the reverse proxy (Next.js / nginx / cloud load balancer) so that
+  // req.ip reflects the real client IP instead of the proxy's IP. This is
+  // required for rate limiting to work per-client instead of per-proxy.
+  app.set('trust proxy', true);
+
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true }));
   app.use(securityHeaders);

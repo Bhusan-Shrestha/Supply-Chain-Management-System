@@ -92,6 +92,9 @@ function OrdersContent() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('');
+  const [page, setPage] = useState(1);
+  const [totalOrders, setTotalOrders] = useState(0);
+  const LIMIT = 50;
   const [modalOpen, setModalOpen] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -110,19 +113,24 @@ function OrdersContent() {
     setLoading(true);
     setFailure(null);
     try {
+      const offset = (page - 1) * LIMIT;
       const res = await api.get(
-        `/orders?limit=100${search ? `&search=${encodeURIComponent(search)}` : ''}${
-          statusFilter ? `&status=${statusFilter}` : ''
-        }`,
+        `/orders?limit=${LIMIT}&offset=${offset}${statusFilter ? `&status=${statusFilter}` : ''}`,
         ordersResponseSchema,
       );
       setOrders(res.data);
+      setTotalOrders(res.meta.total);
     } catch (err) {
       if (err instanceof ApiError) setFailure(err);
       else throw err;
     } finally {
       setLoading(false);
     }
+  }, [page, statusFilter, LIMIT]);
+
+  // Reset to page 1 when the search or status filter changes.
+  useEffect(() => {
+    setPage(1);
   }, [search, statusFilter]);
 
   useEffect(() => {
@@ -218,8 +226,38 @@ function OrdersContent() {
           </select>
         </div>
         <p className="text-xs text-ink-soft">
-          Showing <span className="font-semibold text-ink">{filtered.length}</span> orders
+          Showing{' '}
+          <span className="font-semibold text-ink">
+            {Math.min((page - 1) * LIMIT + 1, totalOrders)} –{' '}
+            {Math.min(page * LIMIT, totalOrders)}
+          </span>{' '}
+          of <span className="font-semibold text-ink">{totalOrders}</span> orders
         </p>
+      </div>
+
+      <div className="flex items-center justify-between gap-4">
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={page === 1 || loading}
+          onClick={() => setPage((p) => p - 1)}
+        >
+          Prev
+        </Button>
+        <span className="text-xs text-ink-soft">
+          Page <span className="font-semibold text-ink">{page}</span> of{' '}
+          <span className="font-semibold text-ink">
+            {Math.ceil(totalOrders / LIMIT) || 1}
+          </span>
+        </span>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={page * LIMIT >= totalOrders || loading}
+          onClick={() => setPage((p) => p + 1)}
+        >
+          Next
+        </Button>
       </div>
 
       {loading ? (

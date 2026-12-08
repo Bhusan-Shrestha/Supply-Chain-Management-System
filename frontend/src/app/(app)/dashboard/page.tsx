@@ -5,8 +5,6 @@ import type { RoleKind } from '@scms/schemas';
 import { useEffect, useState, type ReactNode } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
-import { RouteStepper, type RouteStop } from '@/components/ui/route-stepper';
-import { Sheet, SheetBody, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useUser } from '@/providers/auth';
 import { toast } from '@/components/ui/use-toast';
 import {
@@ -25,45 +23,6 @@ import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { ApiError } from '@/lib/problem';
 import { z } from 'zod';
-
-const MODULES: RouteStop[] = [
-  {
-    id: 'foundation',
-    label: 'Foundation',
-    description: 'Sign-in, navigation by permission, light and dark themes.',
-    state: 'done',
-  },
-  {
-    id: 'accounts',
-    label: 'Accounts and organizations',
-    description: 'Registration and approval, people, groups and permissions.',
-    state: 'done',
-  },
-  {
-    id: 'catalog',
-    label: 'Catalog and stock',
-    description: 'Products, batches, warehouses, expiry and production.',
-    state: 'done',
-  },
-  {
-    id: 'orders',
-    label: 'Orders and shipments',
-    description: 'Ordering along the chain, payments, credit, returns and delivery.',
-    state: 'done',
-  },
-  {
-    id: 'chat',
-    label: 'Chat and notifications',
-    description: 'Order chat, payment proof and alerts.',
-    state: 'done',
-  },
-  {
-    id: 'reports',
-    label: 'Dashboards and reports',
-    description: 'Sales, purchases, stock and exports.',
-    state: 'done',
-  },
-];
 
 const EMPTY: Record<RoleKind, { title: string; body: string }> = {
   platform_admin: {
@@ -113,8 +72,35 @@ const dashboardPlatformSchema = z.object({
   products: z.object({ product_count: z.number() }),
 });
 
+const customerDashboardSchema = z.object({
+  totalOrders: z.number(),
+  totalSpent: z.string(),
+  ordersByStatus: z.record(z.string(), z.object({ count: z.number(), total_amount: z.string() })),
+  orders: z.array(
+    z.object({
+      id: z.string(),
+      orderNumber: z.string(),
+      status: z.string(),
+      total: z.string(),
+      createdAt: z.string(),
+    }),
+  ),
+});
+
 type OrgDashboard = z.infer<typeof dashboardOrgSchema>;
 type PlatformDashboard = z.infer<typeof dashboardPlatformSchema>;
+type CustomerDashboard = z.infer<typeof customerDashboardSchema>;
+
+const STATUS_BADGE: Record<string, 'ok' | 'warn' | 'danger' | 'info' | 'signal' | 'neutral'> = {
+  Pending: 'neutral',
+  Approved: 'info',
+  Rejected: 'danger',
+  Cancelled: 'danger',
+  Processing: 'info',
+  Shipped: 'ok',
+  Received: 'ok',
+  Completed: 'ok',
+};
 
 function KpiCard({
   title,
@@ -149,35 +135,17 @@ function KpiCard({
   );
 }
 
-function RecentActivityRow({ name, action, time, status }: { name: string; action: string; time: string; status: string }) {
-  const toneMap: Record<string, 'ok' | 'warn' | 'danger' | 'info' | 'signal'> = {
-    approved: 'ok',
-    pending: 'warn',
-    rejected: 'danger',
-    created: 'signal',
-    shipped: 'ok',
-  };
-  return (
-    <TableRow>
-      <TableCell className="font-medium text-ink">{name}</TableCell>
-      <TableCell className="text-ink-soft">{action}</TableCell>
-      <TableCell className="text-ink-faint font-mono">{time}</TableCell>
-      <TableCell className="text-right">
-        <Badge tone={toneMap[status] ?? 'info'}>{status}</Badge>
-      </TableCell>
-    </TableRow>
-  );
-}
-
 export default function DashboardPage() {
   const user = useUser();
   const firstName = user.name.split(' ')[0] ?? user.name;
   const empty = EMPTY[user.kind];
   const isPlatformAdmin = user.kind === 'platform_admin';
+  const isCustomer = user.kind === 'customer';
 
   const [loading, setLoading] = useState(true);
   const [orgDashboard, setOrgDashboard] = useState<OrgDashboard | null>(null);
   const [platformDashboard, setPlatformDashboard] = useState<PlatformDashboard | null>(null);
+  const [customerDashboard, setCustomerDashboard] = useState<CustomerDashboard | null>(null);
   const [failure, setFailure] = useState<ApiError | null>(null);
 
   const loadDashboard = async () => {
@@ -191,6 +159,9 @@ export default function DashboardPage() {
         ]);
         setPlatformDashboard(plat);
         setOrgDashboard(org);
+      } else if (isCustomer) {
+        const data = await api.get('/dashboards/customer', customerDashboardSchema);
+        setCustomerDashboard(data);
       } else {
         const data = await api.get('/dashboards/organization', dashboardOrgSchema);
         setOrgDashboard(data);
@@ -205,7 +176,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     void loadDashboard();
-  }, [user.kind, isPlatformAdmin]);
+  }, [user.kind, isPlatformAdmin, isCustomer]);
 
   const totalOrders = orgDashboard
     ? Object.values(orgDashboard.ordersByStatus).reduce<number>((sum, s) => sum + (s as { count: number }).count, 0)
@@ -218,6 +189,183 @@ export default function DashboardPage() {
   const totalStock = orgDashboard ? orgDashboard.stock.total_stock : 0;
   const totalReserved = orgDashboard ? orgDashboard.stock.total_reserved : 0;
   const totalCustomers = orgDashboard ? orgDashboard.customers.customer_count : 0;
+
+  const kpiCards = loading ? (
+    <>
+      <SkeletonCard className="h-24" />
+      <SkeletonCard className="h-24" />
+      <SkeletonCard className="h-24" />
+      <SkeletonCard className="h-24" />
+    </>
+  ) : isCustomer ? (
+    <>
+      <KpiCard
+        title="Your Orders"
+        value={customerDashboard?.totalOrders ?? 0}
+        delta={customerDashboard?.totalOrders ?? 0 > 0 ? 'Orders you placed' : 'No orders yet'}
+        icon={<Package />}
+        tone="info"
+      />
+      <KpiCard
+        title="Total Spent"
+        value={`NPR ${customerDashboard?.totalSpent ?? '0.00'}`}
+        delta={customerDashboard?.totalOrders ?? 0 > 0 ? 'Across all your orders' : 'Place your first order'}
+        icon={<CreditCard />}
+        tone={customerDashboard?.totalOrders ?? 0 > 0 ? 'ok' : 'warn'}
+      />
+      <SkeletonCard className="h-24" />
+      <SkeletonCard className="h-24" />
+    </>
+  ) : (
+    <>
+      <KpiCard
+        title="Organizations"
+        value={platformDashboard?.organizations.length ?? 0}
+        delta={isPlatformAdmin ? `${platformDashboard?.organizations.length ?? 0} registered` : 'Pending first registration'}
+        icon={<User />}
+        tone="signal"
+      />
+      <KpiCard
+        title="Active Orders"
+        value={totalOrders}
+        delta={totalOrders > 0 ? 'Orders across all statuses' : 'No activity yet'}
+        icon={<Package />}
+        tone="info"
+      />
+      <KpiCard
+        title="Stock Value"
+        value={totalStock}
+        delta={totalReserved > 0 ? `${totalReserved} reserved` : 'Pending catalog data'}
+        icon={<CreditCard />}
+        tone={totalStock > 0 ? 'ok' : 'warn'}
+      />
+      <KpiCard
+        title="Customers"
+        value={totalCustomers}
+        delta={totalCustomers > 0 ? 'Registered customers' : 'Awaiting first customer'}
+        icon={<Truck />}
+        tone="info"
+      />
+    </>
+  );
+
+  const mainCard = loading ? (
+    <div className="space-y-3 p-4">
+      <SkeletonLine className="w-3/4" />
+      <SkeletonLine className="w-full" />
+      <SkeletonLine className="w-1/2" />
+      <SkeletonLine className="w-full" />
+    </div>
+  ) : isCustomer ? (
+    <Card className="flex flex-col">
+      <CardHeader className="pb-3">
+        <CardTitle>Your Orders</CardTitle>
+        <CardDescription>Orders you placed, from most recent to oldest.</CardDescription>
+      </CardHeader>
+      <CardContent className="pt-0 overflow-auto">
+        {customerDashboard?.orders.length ? (
+          <div className="rounded-sm border border-rail bg-surface shadow-sm">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Order #</TableHead>
+                  <TableHead className="text-right">Status</TableHead>
+                  <TableHead className="text-right">Total (NPR)</TableHead>
+                  <TableHead className="text-right">Placed</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {customerDashboard.orders.map((o) => (
+                  <TableRow key={o.id} className="transition-colors hover:bg-sunken/20">
+                    <TableCell className="font-medium text-ink">{o.orderNumber}</TableCell>
+                    <TableCell className="text-right text-ink-soft">
+                      <Badge tone={STATUS_BADGE[o.status] ?? 'info'}>{o.status}</Badge>
+                    </TableCell>
+                    <TableCell className="text-right text-ink-soft">{o.total}</TableCell>
+                    <TableCell className="text-right text-ink-soft text-xs">{o.createdAt}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        ) : (
+          <EmptyState icon={Package} title="No orders yet">
+            Once you place an order you can follow it from the shop to your door.
+          </EmptyState>
+        )}
+      </CardContent>
+      <CardFooter>
+        <Button variant="secondary" size="sm" asChild>
+          <a href="/orders">View all orders</a>
+        </Button>
+      </CardFooter>
+    </Card>
+  ) : (
+    <Card className="flex flex-col">
+      <CardHeader className="pb-3">
+        <CardTitle>Orders by status</CardTitle>
+        <CardDescription>{isPlatformAdmin ? 'Platform-wide order counts' : 'Your organization orders by status'}</CardDescription>
+      </CardHeader>
+      <CardContent className="pt-0 overflow-auto">
+        {orgDashboard ? (
+          <div className="rounded-sm border border-rail bg-surface shadow-sm">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Count</TableHead>
+                  <TableHead className="text-right">Total (NPR)</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {Object.entries(orgDashboard?.ordersByStatus ?? {}).map(([status, info]) => (
+                  <TableRow key={status} className="transition-colors hover:bg-sunken/20">
+                    <TableCell className="font-medium text-ink">{status}</TableCell>
+                    <TableCell className="text-right text-ink-soft">{(info as { count: number }).count}</TableCell>
+                    <TableCell className="text-right text-ink-soft">{(info as { total_amount: string }).total_amount}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        ) : (
+          <EmptyState icon={Package} title="No orders yet">
+            Orders will appear here once your organization creates them.
+          </EmptyState>
+        )}
+      </CardContent>
+      <CardFooter>
+        <Button variant="secondary" size="sm" asChild>
+          <a href="/orders">View all orders</a>
+        </Button>
+      </CardFooter>
+    </Card>
+  );
+
+  const sideCard = isPlatformAdmin && platformDashboard ? (
+    <Card className="flex flex-col">
+      <CardHeader className="pb-3">
+        <CardTitle>Platform overview</CardTitle>
+        <CardDescription>Organizations, users, and products across the platform.</CardDescription>
+      </CardHeader>
+      <CardContent className="pt-0 overflow-auto">
+        <div className="rounded-sm border border-rail bg-surface shadow-sm p-4">
+          <dl className="grid gap-4 md:grid-cols-2">
+            <dt className="text-ink-soft text-sm">Organizations</dt>
+            <dd className="text-ink font-medium">{platformDashboard.organizations.reduce((sum, o) => sum + o.count, 0)}</dd>
+            <dt className="text-ink-soft text-sm">Users</dt>
+            <dd className="text-ink font-medium">{platformDashboard.usersByKind.reduce((sum, u) => sum + u.count, 0)}</dd>
+            <dt className="text-ink-soft text-sm">Products</dt>
+            <dd className="text-ink font-medium">{platformDashboard.products.product_count}</dd>
+            <dt className="text-ink-soft text-sm">Platform orders</dt>
+            <dd className="text-ink font-medium">
+              {platformDashboard.ordersByStatus.reduce((sum, o) => sum + o.count, 0)}
+            </dd>
+          </dl>
+        </div>
+      </CardContent>
+    </Card>
+  ) : null;
 
   return (
     <>
@@ -233,142 +381,12 @@ export default function DashboardPage() {
 
       {failure && <div className="mb-6"><Alert tone="danger">{failure.userMessage}</Alert></div>}
 
-      {/* KPI cards row */}
-      <div className="grid gap-4 md:grid-cols-4">
-        {loading ? (
-          <>
-            <SkeletonCard className="h-24" />
-            <SkeletonCard className="h-24" />
-            <SkeletonCard className="h-24" />
-            <SkeletonCard className="h-24" />
-          </>
-        ) : (
-          <>
-            <KpiCard
-              title="Organizations"
-              value={platformDashboard?.organizations.length ?? 0}
-              delta={isPlatformAdmin ? `${platformDashboard?.organizations.length ?? 0} registered` : 'Pending first registration'}
-              icon={<User />}
-              tone="signal"
-            />
-            <KpiCard
-              title="Active Orders"
-              value={totalOrders}
-              delta={totalOrders > 0 ? 'Orders across all statuses' : 'No activity yet'}
-              icon={<Package />}
-              tone="info"
-            />
-            <KpiCard
-              title="Stock Value"
-              value={totalStock}
-              delta={totalReserved > 0 ? `${totalReserved} reserved` : 'Pending catalog data'}
-              icon={<CreditCard />}
-              tone={totalStock > 0 ? 'ok' : 'warn'}
-            />
-            <KpiCard
-              title="Customers"
-              value={totalCustomers}
-              delta={totalCustomers > 0 ? 'Registered customers' : 'Awaiting first customer'}
-              icon={<Truck />}
-              tone="info"
-            />
-          </>
-        )}
-      </div>
+      <div className="grid gap-4 md:grid-cols-4">{kpiCards}</div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
-        {/* Orders by status panel */}
-        <Card className="flex flex-col">
-          <CardHeader className="pb-3">
-            <CardTitle>Orders by status</CardTitle>
-            <CardDescription>{isPlatformAdmin ? 'Platform-wide order counts' : 'Your organization orders by status'}</CardDescription>
-          </CardHeader>
-          <CardContent className="pt-0 overflow-auto">
-            {loading ? (
-              <div className="space-y-3 p-4">
-                <SkeletonLine className="w-3/4" />
-                <SkeletonLine className="w-full" />
-                <SkeletonLine className="w-1/2" />
-                <SkeletonLine className="w-full" />
-                <SkeletonLine className="w-3/4" />
-                <SkeletonLine className="w-full" />
-              </div>
-            ) : orgDashboard ? (
-              <div className="rounded-sm border border-rail bg-surface shadow-sm">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Count</TableHead>
-                      <TableHead className="text-right">Total (NPR)</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {Object.entries(orgDashboard?.ordersByStatus ?? {}).map(([status, info]) => (
-                      <TableRow key={status} className="transition-colors hover:bg-sunken/20">
-                        <TableCell className="font-medium text-ink">{status}</TableCell>
-                        <TableCell className="text-right text-ink-soft">{(info as { count: number }).count}</TableCell>
-                        <TableCell className="text-right text-ink-soft">{(info as { total_amount: string }).total_amount}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            ) : (
-              <EmptyState icon={Package} title="No orders yet">
-                Orders will appear here once your organization creates them.
-              </EmptyState>
-            )}
-          </CardContent>
-          <CardFooter>
-            <Button variant="secondary" size="sm" asChild>
-              <a href="/orders">View all orders</a>
-            </Button>
-          </CardFooter>
-        </Card>
-
-        {/* Platform metrics panel (platform admin only) */}
-        {isPlatformAdmin && platformDashboard ? (
-          <Card className="flex flex-col">
-            <CardHeader className="pb-3">
-              <CardTitle>Platform overview</CardTitle>
-              <CardDescription>Organizations, users, and products across the platform.</CardDescription>
-            </CardHeader>
-            <CardContent className="pt-0 overflow-auto">
-              <div className="rounded-sm border border-rail bg-surface shadow-sm p-4">
-                <dl className="grid gap-4 md:grid-cols-2">
-                  <dt className="text-ink-soft text-sm">Organizations</dt>
-                  <dd className="text-ink font-medium">{platformDashboard.organizations.reduce((sum, o) => sum + o.count, 0)}</dd>
-                  <dt className="text-ink-soft text-sm">Users</dt>
-                  <dd className="text-ink font-medium">{platformDashboard.usersByKind.reduce((sum, u) => sum + u.count, 0)}</dd>
-                  <dt className="text-ink-soft text-sm">Products</dt>
-                  <dd className="text-ink font-medium">{platformDashboard.products.product_count}</dd>
-                  <dt className="text-ink-soft text-sm">Platform orders</dt>
-                  <dd className="text-ink font-medium">
-                    {platformDashboard.ordersByStatus.reduce((sum, o) => sum + o.count, 0)}
-                  </dd>
-                </dl>
-              </div>
-            </CardContent>
-          </Card>
-        ) : null}
-
-        {!isPlatformAdmin ? (
-          <Card className="flex flex-col">
-            <Sheet aria-labelledby="coming-title">
-              <SheetHeader>
-                <SheetTitle id="coming-title">What is coming</SheetTitle>
-                <SheetDescription>Parts of the system are switched on one at a time.</SheetDescription>
-              </SheetHeader>
-              <SheetBody>
-                <RouteStepper stops={MODULES} aria-label="Build progress" />
-              </SheetBody>
-            </Sheet>
-          </Card>
-        ) : null}
+        {mainCard}
+        {sideCard}
       </div>
     </>
   );
 }
-
-

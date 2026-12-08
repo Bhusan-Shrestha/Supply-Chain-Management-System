@@ -32,7 +32,8 @@ export const approvalController = {
   async listRequests(req: Request, res: Response) {
     const user = req.user;
     const requests = await approvalModel.listRequests(user.organizationId, user.kind);
-    res.json(requests);
+    const rows = Array.isArray(requests) ? requests : (requests as any).data ?? (requests as any).items ?? [];
+    res.json({ items: rows });
   },
 
   async getById(req: Request, res: Response) {

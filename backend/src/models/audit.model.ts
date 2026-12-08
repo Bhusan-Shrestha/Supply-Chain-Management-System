@@ -54,10 +54,7 @@ export const auditModel = {
     const rows = hasMore ? result.rows.slice(0, -1) : result.rows;
     const nextCursor = rows.length > 0 ? rows[rows.length - 1].created_at : undefined;
 
-    return {
-      items: camelizeRows(rows),
-      meta: { total: rows.length, hasMore, nextCursor },
-    };
+    return { data: camelizeRows(rows), items: camelizeRows(rows), meta: { total: rows.length, hasMore, nextCursor } };
   },
 
   /** Get one audit event by id. */

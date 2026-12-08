@@ -28,11 +28,11 @@ export const notificationController = {
 
     const hasMore = messages.length > limit;
     const items = hasMore ? messages.slice(0, -1) : messages;
-    const nextCursor = items.length > 0 ? items[items.length - 1]?.createdAt : undefined;
 
     res.json({
+      data: items,
       items,
-      meta: { total: items.length, hasMore, nextCursor },
+      meta: { total: items.length, page: 1, limit: limit },
     });
   },
 

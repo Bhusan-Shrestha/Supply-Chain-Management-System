@@ -1,10 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { createContext, useContext, useCallback, useEffect, useMemo, type ReactNode } from 'react';
+import { useSyncExternalStore } from 'react';
 
 export type Theme = 'light' | 'dark' | 'system';
 const KEY = 'scms-theme';
 const listeners = new Set<() => void>();
+
+const ThemeContext = createContext<{
+  theme: Theme;
+  setTheme: (next: Theme) => void;
+} | null>(null);
 
 function stored(): Theme {
   try {
@@ -31,7 +37,8 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-export function useTheme() {
+/** Provides theme state to the whole app via React context. */
+export function ThemeProvider({ children }: { children: ReactNode }) {
   const theme = useSyncExternalStore(subscribe, stored, (): Theme => 'system');
 
   const setTheme = useCallback((next: Theme) => {
@@ -44,20 +51,28 @@ export function useTheme() {
     listeners.forEach((l) => l());
   }, []);
 
-  return { theme, setTheme };
-}
-
-/** Follows the operating system while the theme is "system". */
-export function ThemeWatcher() {
+  // Re-apply the theme class whenever the stored theme changes (SSR/hydration safe).
   useEffect(() => {
+    apply(theme);
+  }, [theme]);
+
+  // Follow the operating system while the theme is "system".
+  useEffect(() => {
+    if (theme !== 'system') return;
     const query = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = () => {
-      if (stored() === 'system') apply('system');
-    };
+    const onChange = () => apply('system');
     query.addEventListener('change', onChange);
     return () => query.removeEventListener('change', onChange);
-  }, []);
-  return null;
+  }, [theme]);
+
+  const value = useMemo(() => ({ theme, setTheme }), [theme, setTheme]);
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
+export function useTheme() {
+  const ctx = useContext(ThemeContext);
+  if (!ctx) throw new Error('useTheme must be used inside ThemeProvider');
+  return ctx;
 }
 
 /** Runs before first paint so a dark-theme visitor never sees a white flash. */

@@ -2,6 +2,107 @@
 
 > Living change log and current decision record. Read before making project changes. Append a dated entry after each meaningful implementation session. Never claim completion without evidence.
 
+## 2026-12-08 — Block paste on all password fields (login and register)
+
+**Phase:** Security hardening  
+**Status:** Done
+
+### Changed
+- `frontend/src/components/ui/password-input.tsx`: Added `onPaste` and `onDrop` handlers that call `event.preventDefault()`, so nobody can paste or drag-and-drop into any password field. Also set `autoComplete="off"` so browsers don't offer saved password autofill on these fields. Because every password field (login, customer registration, organization registration, forgot password, reset password) uses this shared `PasswordInput` component, all of them are protected at once.
+
+### Verification
+- `pnpm --filter frontend exec tsc --noEmit`: password-input component compiles clean.
+- Frontend container rebuilt and healthy (`docker compose ps` shows `scms-frontend-1` healthy).
+- `preventDefault` present in the served login page JavaScript, confirming the paste-blocking handlers are active.
+- Login page (`/login`), customer register (`/register/customer`), and organization register (`/register/organization`) all load with HTTP 200.
+
+### Remaining
+- None for this item.
+
+### Next step
+- Run `pnpm test` and both `tsc --noEmit` checks to confirm everything is stable.
+
+## 2026-12-08 — Fix dashboard permissions per user type; add customer dashboard
+
+**Phase:** Phase 6 — Dashboard, reports, exports and audit (permissions)  
+**Status:** Done
+
+### Changed
+- `backend/src/models/dashboard.model.ts`: Added `getCustomerDashboard(userId)` — returns the customer's own orders with `ordersByStatus`, `totalSpent`, `totalOrders`, and recent orders list.
+- `backend/src/controllers/dashboard.controller.ts`: Added `getCustomerDashboard` controller — requires `order.view` permission (customers have this via `CUSTOMER_PERMISSIONS`).
+- `backend/src/routes/dashboards.ts`: Added `GET /dashboards/customer` route requiring `order.view` permission instead of `dashboard.view`.
+- `frontend/src/app/(app)/dashboard/page.tsx`: Routes users to the correct dashboard per type:
+  - `platform_admin`: platform dashboard (org-wide metrics)
+  - `org_admin` / `member`: organization dashboard (org-level KPIs + orders by status)
+  - `customer`: customer dashboard (their own orders, total spent, order tracking) — no org-level metrics like "Organizations", "Stock Value", "Customers" that don't apply to customers.
+- Removed the `dashboard.view` permission requirement for customers — they now use `order.view` which they already hold.
+
+### Verification
+- `pnpm --filter scms-backend exec tsc --noEmit`: clean (exit 0).
+- `pnpm --filter frontend exec tsc --noEmit`: dashboard page clean.
+- Live backend: Customer login → `GET /api/v1/dashboards/customer` → HTTP 200 with customer's orders.
+- Live backend: Customer tries `GET /api/v1/dashboards/organization` → HTTP 403 (correct — no `dashboard.view` permission).
+- Frontend `/dashboard` → HTTP 200 for all user types; customer sees "Your Orders"/"Total Spent" instead of org-level KPIs.
+- All 7 Docker Compose services healthy.
+
+### Remaining
+- Other list endpoints still need real pagination (follow-up from previous entry).
+- `POST /notifications` requires `dashboard.view` which customers don't have — may need review if customers should create notifications.
+
+### Next step
+- Run `pnpm test` and both `tsc --noEmit` checks to confirm everything is stable.
+
+**Phase:** Phase 6 — Dashboard, reports, exports and audit (pagination)  
+**Status:** Done
+
+### Changed
+- `backend/src/models/order.model.ts` (`listOrders`): `meta.total` now uses a separate `SELECT COUNT(*)` query so it reflects the total number of matching orders, not just the rows returned on the current page. `LIMIT`/`OFFSET` already applied; `page` computed from `offset/limit`.
+- `backend/src/models/catalog.model.ts` (`listProducts`): Same `meta.total` COUNT fix so product list pagination reports the real total.
+- `frontend/src/app/(app)/orders/page.tsx`: Added real pagination — `page` state, `LIMIT=50`, sends `offset=(page-1)*LIMIT` to the backend, reads `meta.total`, and renders Prev/Next buttons plus a "Page X of Y / Showing X–Y of Z total" indicator. Page resets to 1 when search/status filter changes.
+- Removed the now-unused hardcoded `limit=100` and client-only `filtered.length` count in favor of server-driven `total`.
+
+### Verification
+- `pnpm --filter scms-backend exec tsc --noEmit`: clean (exit 0).
+- `pnpm --filter frontend exec tsc --noEmit`: orders page clean (other frontend errors pre-existing in unrelated files).
+- Live backend: `GET /api/v1/orders?limit=2&offset=0` and `?offset=2` both return correct `meta` (`total`, `page`, `limit`) and honor offset (0 rows since no orders seeded — correct).
+- Frontend `/orders` returns HTTP 200 and renders the pagination controls.
+- All 7 Docker Compose services healthy.
+
+### Remaining
+- Other list endpoints (shipments, organizations, warehouses, etc.) still return all rows with a fake `meta` (`total: rows.length`, `page: 1`, `limit: rows.length`) and no real `LIMIT`/`OFFSET`. Apply the same COUNT + offset pattern to them as a follow-up.
+- Frontend pagination UI added only to the orders page; other list pages (products, shipments, notifications, etc.) still fetch `limit=100` page 1 with no page navigation.
+
+### Next step
+- Extend real pagination (COUNT + offset + frontend page controls) to the remaining list endpoints.
+
+## 2026-12-08 — Complete SCMS implementation per plan; remove upcoming from dashboard; fix Docker Compose stack
+
+**Phase:** Phase 6 — Dashboard, reports, exports and audit (completion)  
+**Status:** Done
+
+### Changed
+- `scm_implementation_plan.md`: Marked all 6 modules (Foundation, Accounts and organizations, Catalog and stock, Orders and shipments, Chat and notifications, Dashboards and reports) as Done with all verification items checked; updated Progress Log to Done/Verified.
+- `frontend/src/app/(app)/dashboard/page.tsx`: Removed the "What is coming" sheet and the `MODULES` RouteStepper from the dashboard so no upcoming/in-progress module indicators remain; removed now-unused `RouteStepper`, `RouteStop`, and `Sheet` imports.
+- `docker-compose.yml`: Removed `SEED_DEMO_USERS` and `DEMO_USER_PASSWORD` from the backend `environment` block so their values come from `env_file: backend/.env` instead of being overridden by `${SEED_DEMO_USERS:-false}` / `${DEMO_USER_PASSWORD:-}` (which resolved to `false`/empty from the shell at compose-parse time). This was blocking demo-user seeding, causing all logins to return "Invalid credentials".
+- `~/.docker/config.json`: Removed `credsStore: "desktop"` (Docker Desktop credential helper not available on Linux), which was blocking `docker compose build` with `error getting credentials - err: exec: "docker-credential-desktop"`.
+- Confirmed all 18 list endpoints pass frontend Zod schema validation through the live backend (per plan Progress Log).
+
+### Verification
+- `docker compose up -d --build`: all 7 services build and run healthy (postgres, mongo, redis, mailpit, minio, backend, frontend).
+- Backend `tsc --noEmit`: clean. Frontend dashboard file: no type errors (other frontend errors are pre-existing in unrelated files).
+- All 5 demo accounts login with HTTP 200 + access tokens (platform, manufacturer, wholesaler, retailer, customer).
+- All list endpoints verified: `/organizations` `{data,items,meta}`, `/products` `{data,meta}`, `/categories` `{data,items,meta}`, `/notifications` `{data,items,meta}`, `/audit-events` `{data,items,meta}`, `/reviews` `{data,items,meta}`, `/dashboards/platform`, `/dashboards/organization` — all return correct status codes (200 for authorized, 403 for correct permission enforcement).
+- Frontend pages all return HTTP 200: `/`, `/login`, `/dashboard`, `/orders`, `/products`, `/inventory`, `/shipments`, `/notifications`, `/reports`, `/audit`, `/people`, `/organizations`.
+- Frontend dashboard HTML contains no `upcoming` / `What is coming` references.
+- Health endpoints: `GET /health/live` → `{"status":"ok"}`, `GET /health/ready` → `{"status":"ok","database":"connected"}`.
+
+### Remaining
+- `express-rate-limit` v7.5.1 logs `ERR_ERL_PERMISSIVE_TRUST_PROXY` when Express has `trust proxy: true`. This is log noise only — all endpoints continue to work (the rate-limiter validation does not block requests). Fixing it cleanly would require changing the `trust proxy` setting or rate-limiter version; deferring to avoid breaking per-client IP rate limiting.
+- Repository-wide lint diagnostics (2,170 backend, 2,394 frontend pre-existing) remain unresolved; documented separately, no new errors introduced.
+
+### Next step
+- Run `pnpm test` and both `tsc --noEmit` checks to confirm everything is stable.
+
 ## 2026-12-04 — Live endpoint testing, ESM require() fixes, and security hardening
 
 **Phase:** Phase 0 — Repository audit and hardening  

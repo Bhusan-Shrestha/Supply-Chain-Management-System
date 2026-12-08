@@ -94,8 +94,6 @@ services:
       - backend/.env
     environment:
       NODE_ENV: ${NODE_ENV:-development}
-      SEED_DEMO_USERS: ${SEED_DEMO_USERS:-false}
-      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-}
       DATABASE_URL: postgresql://${PGUSER:?Set PGUSER in backend/.env}:${PGPASSWORD:?Set PGPASSWORD in backend/.env}@postgres:5432/${PGDATABASE:?Set PGDATABASE in backend/.env}
       MONGODB_URL: mongodb://${MONGO_ROOT_USER:?Set MONGO_ROOT_USER in backend/.env}:${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD in backend/.env}@mongo:27017/scms?authSource=admin
       REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in backend/.env}@redis:6379

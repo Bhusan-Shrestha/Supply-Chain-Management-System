@@ -252,10 +252,10 @@ export const authModel = {
   },
 
   /** List users with optional org filter. */
-  async listUsers(orgId: string | null, userKind: string): Promise<DbUser[]> {
+  async listUsers(orgId: string | null, userKind: string): Promise<{ items: DbUser[] }> {
     let queryStr = `
       SELECT u.id, u.name, u.email, u.kind, u.organization_id, u.approved, u.verified,
-             u.locked, u.active, u.created_at, u.updated_at,
+             u.locked, u.active, u.created_at, u.updated_at, u.permissions,
              o.type AS organization_type
       FROM users u
       LEFT JOIN organizations o ON u.organization_id = o.id
@@ -268,7 +268,8 @@ export const authModel = {
     }
     queryStr += ` ORDER BY u.created_at DESC`;
     const result = await pool.query(queryStr, params);
-    return camelizeRows(result.rows) as DbUser[];
+    const rows = camelizeRows(result.rows) as DbUser[];
+    return { items: rows };
   },
 
   /** Store 2FA setup data (secret + recovery codes) before enabling. */

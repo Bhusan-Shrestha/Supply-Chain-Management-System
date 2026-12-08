@@ -7,6 +7,17 @@ import { controlClasses } from './field';
 
 export function PasswordInput({ className, ...props }: Omit<ComponentProps<'input'>, 'type'>) {
   const [visible, setVisible] = useState(false);
+
+  /** Block pasting into the password field so the person must type it manually. */
+  function handlePaste(event: React.ClipboardEvent<HTMLInputElement>) {
+    event.preventDefault();
+  }
+
+  /** Also block drag-and-drop pasting. */
+  function handleDrop(event: React.DragEvent<HTMLInputElement>) {
+    event.preventDefault();
+  }
+
   return (
     <div className="relative">
       <input
@@ -14,6 +25,9 @@ export function PasswordInput({ className, ...props }: Omit<ComponentProps<'inpu
         className={cn(controlClasses, 'pr-11', className)}
         autoCapitalize="none"
         spellCheck={false}
+        autoComplete="off"
+        onPaste={handlePaste}
+        onDrop={handleDrop}
         {...props}
       />
       <button

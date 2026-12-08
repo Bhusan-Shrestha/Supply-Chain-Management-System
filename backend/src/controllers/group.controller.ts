@@ -16,7 +16,8 @@ export const groupController = {
     }
     queryStr += ` ORDER BY name`;
     const result = await pool.query(queryStr, params);
-    res.json(camelizeRows(result.rows));
+    const rows = camelizeRows(result.rows);
+    res.json({ items: rows });
   },
 
   async getById(req: Request, res: Response) {
