@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { env } from '@/lib/env';
 import { MOCK_ACCOUNTS, MOCK_PASSWORD } from '@/lib/mock-accounts';
+import { publicApi } from '@/lib/api';
 import { ApiError } from '@/lib/problem';
 import { safeNextPath } from '@/lib/safe-next';
 import { useAuth } from '@/providers/auth';
@@ -24,6 +25,9 @@ export function LoginForm() {
   const { login } = useAuth();
   const router = useRouter();
   const [failure, setFailure] = useState<ApiError | null>(null);
+  const [resending, setResending] = useState(false);
+  const [resendSent, setResendSent] = useState(false);
+  const [resendError, setResendError] = useState<string | null>(null);
   const nextPath =
     typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('next');
   const signingInForMasterAdministration = nextPath === '/master-administrator';
@@ -62,6 +66,25 @@ export function LoginForm() {
     }
   }, [setValue]);
 
+  const onResendVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResendError(null);
+    const email = getValues('email');
+    if (!email) {
+      setResendError('Please enter your email address.');
+      return;
+    }
+    setResending(true);
+    try {
+      await publicApi.post('/auth/request-verify-email', { email });
+      setResendSent(true);
+    } catch (err) {
+      setResendError(err instanceof ApiError ? err.userMessage : 'Unable to resend verification email.');
+    } finally {
+      setResending(false);
+    }
+  };
+
   const onSubmit = handleSubmit(async (values) => {
     setFailure(null);
     try {
@@ -72,6 +95,8 @@ export function LoginForm() {
       setFailure(err);
     }
   });
+
+  const isEmailNotVerified = failure?.code === 'email_not_verified';
 
   return (
     <div>
@@ -85,7 +110,7 @@ export function LoginForm() {
         </Alert>
       )}
 
-      {failure && (
+      {failure && !isEmailNotVerified && (
         <Alert
           tone="danger"
           className="mt-6"
@@ -94,6 +119,45 @@ export function LoginForm() {
           {failure.userMessage}
         </Alert>
       )}
+
+      {isEmailNotVerified && (
+        <>
+          <Alert tone="warning" className="mt-6">
+            {failure?.userMessage}
+          </Alert>
+          {resendSent ? (
+            <p className="mt-4 text-sm text-ok">
+              A new verification email has been sent to{' '}
+              <strong className="text-ink">{getValues('email')}</strong>. Check your inbox.
+            </p>
+          ) : (
+            <form onSubmit={onResendVerify} noValidate className="mt-4 space-y-2">
+              <Field label="Email address" error={!getValues('email') ? 'Required to resend.' : undefined}>
+                {({ id }) => (
+                  <Input
+                    id={id}
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    value={getValues('email')}
+                    onChange={(e) => setValue('email', e.target.value)}
+                    placeholder="you@example.com"
+                  />
+                )}
+              </Field>
+              {resendError && (
+                <Alert tone="danger" className="mt-2">
+                  {resendError}
+                </Alert>
+              )}
+              <Button type="submit" size="sm" loading={resending} disabled={resending || !getValues('email')}>
+                {resending ? 'Sending…' : 'Resend verification email'}
+              </Button>
+            </form>
+          )}
+        </>
+      )}
+
       <form onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
           <Field label="Email" error={errors.email?.message}>
             {(c) => (
