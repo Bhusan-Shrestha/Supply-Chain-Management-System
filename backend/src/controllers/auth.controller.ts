@@ -74,7 +74,23 @@ export const authController = {
       throw Object.assign(new Error('Account locked'), { statusCode: 401, isOperational: true });
     }
     if (!user.approved) throw Object.assign(new Error('Account not approved'), { statusCode: 401, isOperational: true });
-    if (!user.verified) throw Object.assign(new Error('Email not verified'), { statusCode: 401, isOperational: true });
+    if (!user.verified) {
+      // Auto-resend verification email on login attempt so the user gets a fresh link
+      // without having to navigate away from the sign-in page.
+      const token = signEmailVerificationToken(user.id, user.email);
+      const tokenHash = createHash('sha256').update(token).digest('hex');
+      await authModel.setVerificationToken(user.id, tokenHash);
+      try {
+        await sendVerifyEmail(user.email, token, user.name);
+      } catch {
+        // Email delivery failure should not block the error response; the user can retry.
+      }
+      const err: any = new Error('Email not verified. A new verification email has been sent to your inbox.');
+      err.statusCode = 401;
+      err.isOperational = true;
+      err.code = 'email_not_verified';
+      throw err;
+    }
 
     const valid = await comparePassword(password, user.passwordHash);
     if (!valid) {
