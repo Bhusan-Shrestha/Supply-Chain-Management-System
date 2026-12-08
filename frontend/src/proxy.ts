@@ -18,6 +18,11 @@ export function proxy(request: NextRequest): NextResponse {
     if (clientIp) {
       requestHeaders.set('x-forwarded-for', clientIp);
     }
+    // Forward cookies (e.g. scms_refresh) to the backend so session refresh works.
+    const cookieHeader = request.headers.get('cookie');
+    if (cookieHeader) {
+      requestHeaders.set('cookie', cookieHeader);
+    }
     return NextResponse.next({ request: { headers: requestHeaders } });
   }
 

@@ -18,20 +18,17 @@ import { api } from '@/lib/api';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
 
-const approvalRulesResponseSchema = z.object({
-  data: z.array(
-    z.object({
-      id: z.string(),
-      name: z.string(),
-      permission: z.string(),
-      threshold: z.string(),
-      createdAt: z.string(),
-    }),
-  ),
-  meta: z.object({ total: z.number(), page: z.number(), limit: z.number() }),
-});
+const approvalRulesResponseSchema = z.array(
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    permission: z.string(),
+    threshold: z.string(),
+    createdAt: z.string(),
+  }),
+);
 
-type ApprovalRule = z.infer<typeof approvalRulesResponseSchema>['data'][number];
+type ApprovalRule = z.infer<typeof approvalRulesResponseSchema>[number];
 
 const createApprovalRuleSchema = z.object({
   name: z.string().min(2).max(120),
@@ -69,7 +66,7 @@ function ApprovalRulesContent() {
         '/approval-rules',
         approvalRulesResponseSchema,
       );
-      const data = Array.isArray(res) ? res : res.data;
+      const data = res;
       setRules(data);
     } catch (err) {
       if (err instanceof ApiError) setFailure(err);

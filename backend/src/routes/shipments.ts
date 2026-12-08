@@ -17,10 +17,6 @@ router.post('/shipments/:id/dispatch', authenticate, requireAuth, requirePermiss
 router.post('/shipments/:id/deliver', authenticate, requireAuth, requirePermission('shipment.deliver'), asyncHandler(shipmentController.deliverShipment.bind(shipmentController)));
 router.post('/shipments/:id/return', authenticate, requireAuth, requirePermission('shipment.deliver'), asyncHandler(shipmentController.returnShipment.bind(shipmentController)));
 
-router.get('/payments/proofs', authenticate, requireAuth, requirePermission('payment.upload_proof', 'payment.confirm', 'payment.view'), asyncHandler(shipmentController.listPaymentProofs.bind(shipmentController)));
-router.post('/payments/:orderId/proof', authenticate, requireAuth, requirePermission('payment.upload_proof'), asyncHandler(shipmentController.submitPaymentProof.bind(shipmentController)));
-router.post('/payments/:orderId/proof/:proofId/verify', authenticate, requireAuth, requirePermission('payment.confirm'), asyncHandler(shipmentController.verifyPaymentProof.bind(shipmentController)));
-
 export default router;
 
 

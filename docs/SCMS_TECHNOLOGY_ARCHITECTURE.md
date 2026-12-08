@@ -20,18 +20,15 @@ A modular monolith is not a single giant controller. Keep clear domain boundarie
 | ORM | Raw SQL with `pg` pool (parameterized queries; no ORM abstraction) |
 | Primary database | One PostgreSQL database for transactional business data |
 | Document database | MongoDB for chat/message history and selected document-oriented communication data |
-| Cache/ephemeral state | Redis |
 | Background jobs | Worker process from the same codebase; RabbitMQ only if justified by durable workload needs |
-| Realtime | Socket.IO; Redis adapter when multiple app instances run |
 | Email | Nodemailer provider interface; Mailpit locally |
-| Files | MinIO via S3 API; `sharp` and `file-type` added as dependencies for image re-encoding |
 | Security | Argon2id, `jsonwebtoken` JWT (HS256) |
 | API contracts | OpenAPI 3.0.3 spec (`docs/openapi.json`) aligned with Zod schemas |
 | Exports | `exceljs`, `pdfmake` |
 | Observability | `pino`, `prom-client` |
 | Testing | Vitest, Supertest |
 | Package manager | **pnpm v12.18.0**, pnpm workspaces |
-| Frontend | Next.js App Router, TypeScript, Tailwind, shadcn/ui, TanStack Query, React Hook Form + Zod resolver, Socket.IO client |
+| Frontend | Next.js App Router, TypeScript, Tailwind, shadcn/ui, TanStack Query, React Hook Form + Zod resolver |
 
 **Language decision:** the source architecture selected strict TypeScript.
 
@@ -51,8 +48,6 @@ This is the target architecture. The current backend still uses `bcryptjs` for p
 - One frontend application.
 - PostgreSQL is authoritative for transactional business records.
 - MongoDB is for chat/message history and selected document-oriented communication data, not core order/stock/payment truth.
-- Redis is cache and ephemeral coordination, not business-record storage.
-- MinIO stores file objects; PostgreSQL stores metadata, ownership, purpose and object references.
 - Background jobs run from the same codebase using a worker entry point/process, not separate business microservices.
 - Reverse proxy, TLS and deployment topology are documented separately.
 
@@ -105,10 +100,8 @@ Possible modules: `auth`, `organizations`, `users-and-access`, `catalog`, `inven
 | catalog | Categories, products, SKUs, units, pricing, discounts, batches, lineage, reviews and search |
 | inventory | Warehouses, locations, balances, immutable ledger, reservations, FEFO, reorder/expiry, BOM and production |
 | orders | Carts, order creation, lifecycle/state machine, status history and orchestration |
-| payments | Terms, QR records, proof, partial payments, credit limits, ledger and credit notes |
 | shipments | Shipment creation, assignment, dispatch, delivery, tracking and receipt |
-| communication | Chat, notifications, email and Socket.IO |
-| files | Upload policy, signature/type/size checks, image re-encoding and signed URLs |
+| communication | Chat, notifications, email |
 | audit | Immutable audit records and search |
 | dashboard-and-reports | Dashboard queries/read models, exports, invoices and delivery notes |
 
@@ -129,9 +122,6 @@ Use one PostgreSQL database with raw SQL migrations in `migrations/` and clear t
 
 ### MongoDB
 Use for chat/message history and explicitly document-oriented communication data. Do not make it a second source of truth for orders, inventory or payments. Keep authoritative audit records transactionally consistent in PostgreSQL unless an explicitly approved design says otherwise.
-
-### Redis
-Use for cache, rate limiting, ephemeral Socket.IO coordination and short-lived state. Never use Redis alone to record payments, stock movements, order transitions or audit events.
 
 ## 9. Order workflow inside the monolith
 

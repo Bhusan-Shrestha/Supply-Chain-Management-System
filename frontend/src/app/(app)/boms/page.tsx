@@ -28,7 +28,11 @@ const bomSchema = z.object({
   createdAt: z.string(),
 });
 
-const bomsResponseSchema = z.array(bomSchema);
+const bomsResponseSchema = z.object({
+  data: z.array(bomSchema),
+  items: z.array(bomSchema),
+  meta: z.object({ total: z.number(), page: z.number(), limit: z.number() }),
+});
 
 const createBomSchema = z.strictObject({
   finishedProductId: z.string().uuid(),
@@ -50,16 +54,19 @@ export default async function BomPage() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | undefined>(undefined);
   const [finishedProductId, setFinishedProductId] = useState('');
   const [version, setVersion] = useState('');
+  const [lines, setLines] = useState<{ componentProductId: string; quantity: number }[]>([]);
+  const [lineProductId, setLineProductId] = useState('');
+  const [lineQuantity, setLineQuantity] = useState('');
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
       try {
         const res = await api.get('/boms', bomsResponseSchema);
-        if (!cancelled) setBoms(res);
+        if (!cancelled) setBoms(res.data ?? res.items ?? []);
       } catch (err) {
         if (!cancelled) {
           setErrorMsg(err instanceof Error ? err.message : 'Failed to load BOMs');
@@ -72,15 +79,38 @@ export default async function BomPage() {
     return () => { cancelled = true; };
   }, []);
 
+  const addLine = (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(undefined);
+    if (!lineProductId || !lineQuantity) return;
+    const qty = Number(lineQuantity);
+    if (!qty || qty <= 0) {
+      setFormError('Quantity must be a positive number');
+      return;
+    }
+    setLines((prev) => [...prev, { componentProductId: lineProductId, quantity: qty }]);
+    setLineProductId('');
+    setLineQuantity('');
+  };
+
+  const removeLine = (index: number) => {
+    setLines((prev) => prev.filter((_, i) => i !== index));
+  };
+
   const onCreateBom = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFormError(null);
+    setFormError(undefined);
+    if (!finishedProductId || !version || lines.length === 0) {
+      setFormError('Please fill finished product ID, version, and add at least one component line.');
+      return;
+    }
     try {
-      await api.post('/boms', { finishedProductId, version, lines: [] });
+      await api.post('/boms', { finishedProductId, version, lines });
       setFinishedProductId('');
       setVersion('');
+      setLines([]);
       const res = await api.get('/boms', bomsResponseSchema);
-      setBoms(res);
+      setBoms(res.data ?? res.items ?? []);
     } catch (err) {
       setFormError(err instanceof ApiError ? err.userMessage : 'Unable to create BOM');
     }
@@ -144,6 +174,7 @@ export default async function BomPage() {
                   value={finishedProductId}
                   onChange={(e) => setFinishedProductId(e.target.value)}
                   placeholder="Product UUID"
+                  required
                 />
               )}
             </Field>
@@ -154,13 +185,78 @@ export default async function BomPage() {
                   value={version}
                   onChange={(e) => setVersion(e.target.value)}
                   placeholder="e.g. v1.0"
+                  required
                 />
               )}
             </Field>
-            <p className="text-xs text-ink-soft">
-              Component lines can be added after the BOM is created.
-            </p>
-            <Button type="submit" loading={creating} disabled={creating || !finishedProductId || !version}>
+
+            <h4 className="text-xs font-semibold text-ink-soft mb-2 mt-4">Component Lines</h4>
+            <div className="space-y-2">
+              {lines.map((line, index) => (
+                <div key={index} className="flex gap-2">
+                  <Field label={`Component ${index + 1} ID`}>
+                    {({ id }) => (
+                      <Input
+                        id={id}
+                        value={line.componentProductId}
+                        onChange={(e) => {
+                          const next = [...lines];
+                          const current = next[index];
+                          if (current) current.componentProductId = e.target.value;
+                          setLines(next);
+                        }}
+                        placeholder="Component UUID"
+                      />
+                    )}
+                  </Field>
+                  <Field label="Qty">
+                    {({ id }) => (
+                      <Input
+                        id={id}
+                        value={line.quantity}
+                        onChange={(e) => {
+                          const next = [...lines];
+                          const current = next[index];
+                          if (current) current.quantity = Number(e.target.value) || 0;
+                          setLines(next);
+                        }}
+                        type="number"
+                        placeholder="1"
+                      />
+                    )}
+                  </Field>
+                  <Button type="button" size="sm" variant="danger" onClick={() => removeLine(index)}>
+                    Remove
+                  </Button>
+                </div>
+              ))}
+              <form onSubmit={addLine} noValidate className="flex gap-2">
+                <Field label="Component ID">
+                  {({ id }) => (
+                    <Input
+                      id={id}
+                      value={lineProductId}
+                      onChange={(e) => setLineProductId(e.target.value)}
+                      placeholder="Component UUID"
+                    />
+                  )}
+                </Field>
+                <Field label="Qty">
+                  {({ id }) => (
+                    <Input
+                      id={id}
+                      value={lineQuantity}
+                      onChange={(e) => setLineQuantity(e.target.value)}
+                      type="number"
+                      placeholder="1"
+                    />
+                  )}
+                </Field>
+                <Button type="submit" size="sm">+ Add line</Button>
+              </form>
+            </div>
+
+            <Button type="submit" loading={creating} disabled={creating || !finishedProductId || !version || lines.length === 0}>
               Create BOM
             </Button>
           </form>

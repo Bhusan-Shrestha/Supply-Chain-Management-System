@@ -127,13 +127,6 @@ export const createOrderLineSchema = z.strictObject({
 });
 export type CreateOrderLineInput = z.infer<typeof createOrderLineSchema>;
 
-/** Payment terms. */
-export const PAYMENT_TERMS = ['FULL', 'ADVANCE', 'CREDIT'] as const;
-export type PaymentTerm = (typeof PAYMENT_TERMS)[number];
-
-export const PAYMENT_STATUSES = ['pending', 'paid', 'partial', 'overdue', 'refunded'] as const;
-export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
-
 /** Order schema. */
 export const orderSchema = z.strictObject({
   id: uuidSchema,
@@ -144,8 +137,6 @@ export const orderSchema = z.strictObject({
   buyerOrganizationId: uuidSchema.nullable(),
   buyerOrganizationType: z.enum(['manufacturer', 'wholesaler', 'retailer', 'customer']).optional(),
   status: z.enum(ORDER_STATUSES),
-  paymentTerm: z.enum(PAYMENT_TERMS),
-  paymentStatus: z.enum(PAYMENT_STATUSES),
   lines: z.array(orderLineSchema),
   subtotal: z.string().regex(/^\d+\.\d{2}$/),
   vatAmount: z.string().regex(/^\d+\.\d{2}$/),
@@ -159,7 +150,6 @@ export type Order = z.infer<typeof orderSchema>;
 export const createOrderSchema = z.strictObject({
   sellerOrganizationId: uuidSchema,
   buyerOrganizationId: z.union([uuidSchema, z.literal(''), z.null()]).optional(),
-  paymentTerm: z.enum(PAYMENT_TERMS),
   lines: z.array(createOrderLineSchema).min(1),
   idempotencyKey: idempotencyKeySchema,
 });
@@ -167,30 +157,9 @@ export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 
 export const orderListQuery = listQuery(['orderNumber', 'createdAt', 'total'] as const).extend({
   status: z.enum(ORDER_STATUSES).optional(),
-  paymentStatus: z.enum(PAYMENT_STATUSES).optional(),
   search: z.string().max(100).optional(),
 });
 export type OrderListQuery = z.infer<typeof orderListQuery>;
-
-/** Payment record. */
-export const paymentSchema = z.strictObject({
-  id: uuidSchema,
-  orderId: uuidSchema,
-  organizationId: uuidSchema,
-  amount: z.string().regex(/^\d+\.\d{2}$/),
-  paymentMethod: z.enum(['FULL', 'ADVANCE', 'QR', 'CASH', 'CREDIT']),
-  proofSubmitted: z.boolean().default(false),
-  proofVerified: z.boolean().default(false),
-  createdAt: isoDateTimeSchema,
-});
-export type Payment = z.infer<typeof paymentSchema>;
-
-export const createPaymentSchema = z.strictObject({
-  orderId: uuidSchema.optional(),
-  amount: z.string().regex(/^\d+\.\d{2}$/),
-  paymentMethod: z.enum(['FULL', 'ADVANCE', 'QR', 'CASH', 'CREDIT']),
-});
-export type CreatePaymentInput = z.infer<typeof createPaymentSchema>;
 
 /** Return request. */
 export const RETURN_STATUSES = ['pending', 'approved', 'rejected', 'completed'] as const;

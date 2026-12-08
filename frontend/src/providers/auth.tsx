@@ -16,7 +16,6 @@ type Manager = typeof sessions;
 interface AuthContextValue {
   state: AuthState;
   login: Manager['login'];
-  verifyTwoFactorLogin: Manager['verifyTwoFactorLogin'];
   logout: Manager['logout'];
 }
 
@@ -44,7 +43,6 @@ export function AuthProvider({
     () => ({
       state,
       login: (email, password, rememberMe) => manager.login(email, password, rememberMe),
-      verifyTwoFactorLogin: (challenge, token) => manager.verifyTwoFactorLogin(challenge, token),
       logout: () => manager.logout(),
     }),
     [state, manager],

@@ -8,7 +8,9 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { RequireAuth } from '@/features/auth/guards';
 import { api } from '@/lib/api';
 import { ApiError } from '@/lib/problem';
 import { useAuth, useUser } from '@/providers/auth';
@@ -28,7 +30,7 @@ const profileSchema = z.object({
   phone: z.string().max(30, 'Phone number too long').optional().nullable(),
 });
 
-export default function SettingsPage() {
+function SettingsPageContent() {
   const user = useUser();
   const { login } = useAuth();
   const [activeTab, setActiveTab] = useState<'password' | 'profile'>('password');
@@ -138,13 +140,13 @@ export default function SettingsPage() {
                 {failure && <Alert tone="danger">{failure.userMessage}</Alert>}
                 {success && <Alert tone="ok">{success}</Alert>}
                 <Field label="Current Password" error={failure?.code === 'invalid_current_password' ? 'Current password is incorrect' : undefined}>
-                  {(c) => <Input {...c} type="password" name="currentPassword" placeholder="Current password" required />}
+                  {(c) => <PasswordInput {...c} name="currentPassword" placeholder="Current password" required />}
                 </Field>
                 <Field label="New Password">
-                  {(c) => <Input {...c} type="password" name="newPassword" placeholder="At least 10 characters" required />}
+                  {(c) => <PasswordInput {...c} name="newPassword" placeholder="At least 10 characters" required />}
                 </Field>
                 <Field label="Confirm New Password">
-                  {(c) => <Input {...c} type="password" name="confirmPassword" placeholder="Confirm your new password" required />}
+                  {(c) => <PasswordInput {...c} name="confirmPassword" placeholder="Confirm your new password" required />}
                 </Field>
                 <SheetFooter className="border-t border-rail pt-4 flex justify-end gap-3">
                   <Button type="button" variant="secondary">Cancel</Button>
@@ -203,5 +205,13 @@ export default function SettingsPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <RequireAuth>
+      <SettingsPageContent />
+    </RequireAuth>
   );
 }

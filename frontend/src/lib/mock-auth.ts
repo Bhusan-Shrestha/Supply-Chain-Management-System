@@ -38,8 +38,6 @@ const MEMBER_PERMISSIONS: Permission[] = [
   'order.view',
   'order.create',
   'order.receive',
-  'payment.view',
-  'chat.use',
   'dashboard.view',
 ];
 

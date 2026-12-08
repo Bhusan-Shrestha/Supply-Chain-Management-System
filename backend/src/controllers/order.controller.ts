@@ -34,11 +34,10 @@ export const orderController = {
   async create(req: Request, res: Response) {
     const user = req.user;
     const {
-      sellerOrganizationId, buyerOrganizationId, paymentTerm, lines, idempotencyKey,
+      sellerOrganizationId, buyerOrganizationId, lines, idempotencyKey,
     } = z.strictObject({
       sellerOrganizationId: z.string().uuid(),
       buyerOrganizationId: z.string().uuid().nullable().optional(),
-      paymentTerm: z.enum(['FULL', 'ADVANCE', 'CREDIT']),
       lines: z.array(z.strictObject({
         productId: z.string().uuid(), quantity: z.number().int().min(1).max(1_000_000),
       })).min(1).max(100),
@@ -92,7 +91,7 @@ export const orderController = {
       id, orderNumber, orgId, createdBy: user.id,
       sellerOrgId: sellerOrganizationId, sellerOrgType: sellerOrganizationType,
       buyerOrgId, buyerOrgType: buyerOrganizationType,
-      paymentTerm, subtotal: pricedOrder.subtotal, vatAmount: pricedOrder.vatAmount,
+      subtotal: pricedOrder.subtotal, vatAmount: pricedOrder.vatAmount,
       total: pricedOrder.total, idempotencyKey,
     });
     await orderModel.createOrderLines(id, pricedOrder.lines);
@@ -277,38 +276,6 @@ export const orderController = {
     const { orderId } = z.object({ orderId: z.string().uuid() }).parse(req.params);
     const notes = await orderModel.listCreditNotesByOrder(orderId);
     res.json(notes);
-  },
-
-  async recordPayment(req: Request, res: Response) {
-    const { orderId } = z.object({ orderId: z.string().uuid() }).parse(req.params);
-    const { amount, paymentMethod } = z.object({
-      amount: z.string().regex(/^\d+\.\d{2}$/),
-      paymentMethod: z.enum(['FULL', 'ADVANCE', 'CREDIT', 'CASH', 'QR']),
-    }).parse(req.body);
-    const user = req.user;
-    const payment = await orderModel.createPayment(orderId, user.organizationId ?? null, amount, paymentMethod);
-    res.status(201).json(payment);
-  },
-
-  async listPayments(req: Request, res: Response) {
-    const { orderId } = z.object({ orderId: z.string().uuid() }).parse(req.params);
-    const user = req.user;
-    const payments = await orderModel.listPaymentsByOrder(
-      orderId,
-      user.organizationId ?? null,
-      user.id,
-      user.kind === 'platform_admin',
-    );
-    res.json(payments);
-  },
-
-  async verifyPayment(req: Request, res: Response) {
-    const { orderId, paymentId } = z.object({ orderId: z.string().uuid(), paymentId: z.string().uuid() }).parse(req.params);
-    const user = req.user;
-    const payment = await orderModel.verifyPayment(
-      paymentId, orderId, user.organizationId ?? null, user.kind === 'platform_admin',
-    );
-    res.json(payment);
   },
 };
 

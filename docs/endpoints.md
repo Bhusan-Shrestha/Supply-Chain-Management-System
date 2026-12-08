@@ -45,16 +45,6 @@ Complete endpoint reference for the Express 5 modular monolith. API base URL: `h
 |--------|------|------------|-------------|
 | GET | `/api/v1/auth/me` | authenticated | Return current user session |
 
-### Two-factor authentication
-
-| Method | Path | Permission | Description |
-|--------|------|------------|-------------|
-| GET | `/api/v1/2fa/status` | authenticated | Get current user's 2FA status |
-| POST | `/api/v1/2fa/setup` | authenticated | Set up 2FA |
-| POST | `/api/v1/2fa/enable` | authenticated | Enable 2FA |
-| POST | `/api/v1/2fa/disable` | authenticated | Disable 2FA |
-| POST | `/api/v1/2fa/verify` | authenticated | Verify a 2FA code |
-
 ### Email Delivery
 
 All transactional emails (verification links, password reset links) are sent via **Mailpit** SMTP at `localhost:1025`. The Mailpit web UI is available at `http://localhost:8025` for inspecting sent emails during development.
@@ -196,19 +186,10 @@ Address create/update requests use `{ name, type, panVat, mobile, address }`; `a
 | POST | `/api/v1/batches` | `batch.manage` | Create batch |
 | GET | `/api/v1/batches/:id/trace` | `product.view` | Trace a batch through product lineage (organization-scoped) |
 
-### Unit Conversions
-
-| Method | Path | Permission | Description |
-|--------|------|------------|-------------|
-| GET | `/api/v1/unit-conversions` | `product.view` | List unit conversions |
-| POST | `/api/v1/unit-conversions` | `product.create` | Create unit conversion |
-
 ### Utilities
 
 | Method | Path | Permission | Description |
 |--------|------|------------|-------------|
-| POST | `/api/v1/convert-quantity` | `product.view` | Convert quantity between units |
-| POST | `/api/v1/price-for-quantity` | `product.view` | Get price for quantity |
 | POST | `/api/v1/price-quote` | authenticated | Server-calculated price quote (MOQ, tier pricing, VAT) |
 
 The Quotes screen uses `POST /api/v1/price-quote` as a calculator. It does not create or persist quote requests; there is no `/api/v1/quotes` resource.
@@ -363,14 +344,6 @@ Order state changes lock the order row, verify that the caller belongs to the re
 | POST | `/api/v1/claims` | `return.request` | Create a claim |
 | POST | `/api/v1/claims/:id/decide` | `return.decide` | Approve/reject claim |
 
-### Payments
-
-| Method | Path | Permission | Description |
-|--------|------|------------|-------------|
-| POST | `/api/v1/orders/:orderId/payments` | `payment.record` | Record payment only for an order the authenticated buyer or creator can access |
-| GET | `/api/v1/orders/:orderId/payments` | `payment.view` | List payments for order |
-| POST | `/api/v1/orders/:orderId/payments/:paymentId/verify` | `payment.confirm` | Verify payment |
-
 ### Returns
 
 | Method | Path | Permission | Description |
@@ -416,13 +389,6 @@ Order state changes lock the order row, verify that the caller belongs to the re
 
 ## Communication
 
-### Chat Messages
-
-| Method | Path | Permission | Description |
-|--------|------|------------|-------------|
-| GET | `/api/v1/chat/messages` | `chat.use` | List chat messages (cursor pagination with `?cursor=`) |
-| POST | `/api/v1/chat/messages` | `chat.use` | Send chat message |
-
 ### Notifications
 
 | Method | Path | Permission | Description |
@@ -439,18 +405,6 @@ Order state changes lock the order row, verify that the caller belongs to the re
 | POST | `/api/v1/reviews` | `product.view` | Create review |
 | POST | `/api/v1/reviews/:id/reply` | `review.reply` | Reply to review |
 
-### Payment Proof
-
-| Method | Path | Permission | Description |
-|--------|------|------------|-------------|
-| GET | `/api/v1/payments/proofs?search=...` | `payment.upload_proof`, `payment.confirm`, or `payment.view` | List proofs visible to the caller's order parties or personally submitted proofs |
-| POST | `/api/v1/payments/:orderId/proof` | `payment.upload_proof` | Submit proof only for the authenticated buyer or order creator |
-| POST | `/api/v1/payments/:orderId/proof/:proofId/verify` | `payment.confirm` | Verify only for the seller organization or platform admin; optional reason is stored |
-
-Supported proof types are `QR`, `CASH`, and `OTHER`.
-
-Order and payment authorization records use migration `004_order_payment_authorization.sql`.
-
 ### Email Job Queue (Maintenance)
 
 | Method | Path | Permission | Description |
@@ -465,25 +419,7 @@ Order and payment authorization records use migration `004_order_payment_authori
 |--------|------|------------|-------------|
 | POST | `/api/v1/maintenance/cleanup/notifications` | `platform.audit.view` | Delete notifications older than 90 days |
 | POST | `/api/v1/maintenance/cleanup/audit-events` | `platform.audit.view` | Delete audit events older than 1 year |
-| POST | `/api/v1/maintenance/cleanup/chat-messages` | `platform.audit.view` | Delete chat messages older than 1 year |
 | POST | `/api/v1/maintenance/outbox/process` | `platform.audit.view` | Process pending outbox events |
-
-### Socket.IO (Real-time)
-
-| Event | Direction | Description |
-|-------|-----------|-------------|
-| `join:order` | Client → Server | Join an order chat room (`{ orderId }`) |
-| `leave:order` | Client → Server | Leave an order chat room (`{ orderId }`) |
-| `join:org` | Client → Server | Join organization notification room |
-| `leave:org` | Client → Server | Leave organization notification room |
-| `chat:message` | Client → Server | Send a chat message (`{ orderId?, senderName, senderType, message }`) |
-| `chat:message` | Server → Client | Broadcast chat message to order/org rooms |
-| `chat:message:ack` | Server → Client | Message acknowledgment (`{ id, status }`) |
-| `chat:message:error` | Server → Client | Error notification (`{ error }`) |
-| `joined:order` / `left:order` | Server → Client | Room join/leave confirmation |
-| `joined:org` / `left:org` | Server → Client | Org room join/leave confirmation |
-
-Authentication: Socket.IO connections require `auth.token` with a valid JWT.
 
 ---
 
@@ -517,20 +453,6 @@ Authentication: Socket.IO connections require `auth.token` with a valid JWT.
 | GET | `/api/v1/audit-events/stats` | `audit.view` | Audit statistics (by action, resource type, date) |
 
 
-## Files
-
-### Files
-
-| Method | Path | Permission | Description |
-|--------|------|------------|-------------|
-| POST | `/api/v1/files/prepare` | `file.upload` | Prepare file upload (MinIO presigned PUT URL) |
-| POST | `/api/v1/files/:id/verify` | `file.upload` | Verify file upload |
-| GET | `/api/v1/files/:id` | `file.upload` | Get file metadata |
-| GET | `/api/v1/files/:id/download-url` | `file.upload` | Get MinIO presigned download URL |
-| GET | `/api/v1/files/:id/signed-url` | authenticated | Get a signed file URL |
-| GET | `/api/v1/files` | `file.upload` | List files (tenant-scoped) |
-| POST | `/api/v1/files/upload/:id` | `file.upload` | Upload a file through the backend |
-
 ---
 
 ## Application-wide endpoints
@@ -559,11 +481,8 @@ Authentication: Socket.IO connections require `auth.token` with a valid JWT.
 | POST | `/api/v1/auth/reset-password` |
 | POST | `/api/v1/auth/verify-email` |
 | POST | `/api/v1/auth/request-verify-email` |
-| POST | `/api/v1/auth/2fa-verify` |
 | POST | `/api/v1/auth/register/organization` |
 | POST | `/api/v1/auth/register/customer` |
-| POST | `/api/v1/organizations/register` |
-| POST | `/api/v1/customers/register` |
 | GET | `/api/v1/reference/provinces` |
 | GET | `/api/v1/reference/districts` |
 | GET | `/api/v1/reference/local-levels` |

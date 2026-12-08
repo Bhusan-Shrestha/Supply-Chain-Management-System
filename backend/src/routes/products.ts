@@ -24,12 +24,7 @@ router.post('/batches', authenticate, requireAuth, requirePermission('batch.mana
 router.get('/price-tiers', authenticate, requireAuth, requirePermission('product.view'), asyncHandler(productController.listPriceTiers.bind(productController)));
 router.post('/price-tiers', authenticate, requireAuth, requirePermission('product.create'), asyncHandler(productController.createPriceTier.bind(productController)));
 
-router.get('/unit-conversions', authenticate, requireAuth, asyncHandler(productController.listUnitConversions.bind(productController)));
-router.post('/unit-conversions', authenticate, requireAuth, requirePermission('product.create'), asyncHandler(productController.createUnitConversion.bind(productController)));
-
 router.post('/price-quote', authenticate, requireAuth, asyncHandler(productController.priceQuote.bind(productController)));
-router.post('/convert-quantity', authenticate, requireAuth, asyncHandler(productController.convertQuantity.bind(productController)));
-router.post('/price-for-quantity', authenticate, requireAuth, asyncHandler(productController.priceForQuantity.bind(productController)));
 router.get('/batches/:id/trace', authenticate, requireAuth, requirePermission('product.view'), asyncHandler(productController.traceBatch.bind(productController)));
 
 export default router;

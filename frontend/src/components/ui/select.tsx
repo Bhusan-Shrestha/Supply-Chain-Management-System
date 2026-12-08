@@ -3,10 +3,22 @@ import type { ComponentProps } from 'react';
 import { cn } from '@/lib/cn';
 import { controlClasses } from './field';
 
-export function Select({ className, children, ...props }: ComponentProps<'select'>) {
+export function Select({
+  className,
+  children,
+  onValueChange,
+  ...props
+}: ComponentProps<'select'> & { onValueChange?: (value: string) => void }) {
   return (
     <div className="relative">
-      <select className={cn(controlClasses, 'appearance-none pr-9', className)} {...props}>
+      <select
+        {...props}
+        className={cn(controlClasses, 'appearance-none pr-9', className)}
+        onChange={(event) => {
+          onValueChange?.(event.target.value);
+          props.onChange?.(event);
+        }}
+      >
         {children}
       </select>
       <ChevronDown
