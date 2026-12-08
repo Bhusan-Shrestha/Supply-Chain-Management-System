@@ -22,6 +22,7 @@ export const sessionUserSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   email: z.string(),
+  phone: z.string().nullable(),
   kind: z.enum(ROLE_KINDS),
   organization: z.object({ id: z.uuid(), name: z.string(), type: z.enum(ORG_TYPES) }).nullable(),
   /** For showing and hiding screens only. Every service checks permissions again on its own. */

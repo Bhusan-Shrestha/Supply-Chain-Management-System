@@ -12,10 +12,10 @@ export const authModel = {
   /** Find a user by email with their organization. */
   async findByEmail(email: string): Promise<DbUser | null> {
     const result = await pool.query(
-      `SELECT u.id, u.name, u.email, u.password_hash, u.kind, u.organization_id, u.active,
+      `SELECT u.id, u.name, u.email, u.phone, u.password_hash, u.kind, u.organization_id, u.active,
               u.approved, u.verified, u.locked, u.locked_until, u.failed_attempts,
               u.verification_token_hash, u.reset_token_hash, u.reset_token_expires_at,
-              u.permissions, o.type AS organization_type
+              u.permissions, o.name AS organization_name, o.type AS organization_type
        FROM users u
         LEFT JOIN organizations o ON u.organization_id = o.id
        WHERE u.email = $1`,
@@ -27,9 +27,9 @@ export const authModel = {
   /** Find a user by id. */
   async findById(userId: string): Promise<DbUser | null> {
     const result = await pool.query(
-      `SELECT u.id, u.name, u.email, u.kind, u.organization_id, u.active,
+      `SELECT u.id, u.name, u.email, u.phone, u.kind, u.organization_id, u.active,
               u.approved, u.verified, u.locked, u.locked_until, u.failed_attempts,
-              u.permissions, o.type AS organization_type
+              u.permissions, o.name AS organization_name, o.type AS organization_type
        FROM users u
         LEFT JOIN organizations o ON u.organization_id = o.id
        WHERE u.id = $1`,
@@ -254,7 +254,7 @@ export const authModel = {
   /** List users with optional org filter. */
   async listUsers(orgId: string | null, userKind: string): Promise<{ items: DbUser[] }> {
     let queryStr = `
-      SELECT u.id, u.name, u.email, u.kind, u.organization_id, u.approved, u.verified,
+      SELECT u.id, u.name, u.email, u.phone, u.kind, u.organization_id, u.approved, u.verified,
              u.locked, u.active, u.created_at, u.updated_at, u.permissions,
              o.type AS organization_type
       FROM users u
@@ -296,13 +296,14 @@ export const authModel = {
     );
   },
 
-  /** Update a user's name, email, kind, organization. */
-  async updateUser(userId: string, updates: { name?: string; email?: string; kind?: string; organizationId?: string | null }): Promise<void> {
+  /** Update a user's name, email, phone, kind, organization. */
+  async updateUser(userId: string, updates: { name?: string; email?: string; phone?: string; kind?: string; organizationId?: string | null }): Promise<void> {
     const fields: string[] = [];
     const params: unknown[] = [];
     let i = 1;
     if (updates.name !== undefined) { fields.push(`name = $${i++}`); params.push(updates.name); }
     if (updates.email !== undefined) { fields.push(`email = $${i++}`); params.push(updates.email.toLowerCase()); }
+    if (updates.phone !== undefined) { fields.push(`phone = $${i++}`); params.push(updates.phone); }
     if (updates.kind !== undefined) { fields.push(`kind = $${i++}`); params.push(updates.kind); }
     if (updates.organizationId !== undefined) { fields.push(`organization_id = $${i++}`); params.push(updates.organizationId); }
     if (fields.length === 0) return;

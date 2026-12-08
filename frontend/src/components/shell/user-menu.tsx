@@ -22,7 +22,7 @@ export function UserMenu({ user }: { user: SessionUser }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex h-10 items-center gap-2 rounded-sm px-2 hover:bg-sunken data-[state=open]:bg-sunken">
+      <DropdownMenuTrigger className="flex h-12 items-center gap-2 rounded-full px-3 py-2 whitespace-nowrap hover:bg-sunken data-[state=open]:bg-sunken z-10">
         <Avatar name={user.name} />
         <span className="hidden max-w-40 truncate text-sm font-medium sm:block">{user.name}</span>
         <ChevronDown className="size-4 text-ink-soft" aria-hidden />

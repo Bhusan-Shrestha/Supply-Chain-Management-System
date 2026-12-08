@@ -16,7 +16,12 @@ export function ThemeMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Choose colour theme">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-12 w-12 rounded-full whitespace-nowrap"
+          aria-label="Choose colour theme"
+        >
           <Sun className="size-5 dark:hidden" aria-hidden />
           <Moon className="hidden size-5 dark:block" aria-hidden />
         </Button>

@@ -6,6 +6,7 @@ import { MobileNav } from './mobile-nav';
 import { Sidebar } from './sidebar';
 import { ThemeMenu } from './theme-menu';
 import { UserMenu } from './user-menu';
+import { NotificationMenu } from './notification-menu';
 
 /** Fixed sidebar on wide screens, a drawer on narrow ones, content on flat sheets. */
 export function AppShell({ children }: { children: ReactNode }) {
@@ -22,10 +23,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Sidebar user={user} />
       </aside>
       <div className="min-w-0">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b border-rail bg-paper/90 px-3 backdrop-blur md:px-8">
+        <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-rail bg-paper/90 px-3 backdrop-blur md:px-8">
           <MobileNav user={user} />
-          <div className="ml-auto flex items-center gap-1">
+          <div className="ml-auto flex items-center gap-3">
             <ThemeMenu />
+            <NotificationMenu />
             <UserMenu user={user} />
           </div>
         </header>

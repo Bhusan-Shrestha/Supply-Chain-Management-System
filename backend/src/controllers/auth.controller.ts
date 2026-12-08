@@ -107,17 +107,21 @@ export const authController = {
     res.cookie('scms_refresh', refreshToken, {
       httpOnly: true,
       secure: isSecure,
-      sameSite: 'strict',
-      path: '/api/v1/auth',
+      sameSite: 'lax',
+      path: '/api/v1',
       maxAge: rememberMe ? 7 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000,
     });
+
+    const org = user.organizationId && user.organizationType
+      ? { id: user.organizationId, name: user.organizationName ?? user.organizationType, type: user.organizationType }
+      : null;
 
     res.json({
       accessToken,
       expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
       user: {
-        id: user.id, name: user.name, email: user.email, kind: user.kind,
-        organization: user.organizationId && user.organizationType ? { id: user.organizationId, name: '', type: user.organizationType } : null,
+        id: user.id, name: user.name, email: user.email, phone: user.phone ?? null, kind: user.kind,
+        organization: org,
         permissions,
       },
     });
@@ -159,13 +163,21 @@ export const authController = {
 
     const isSecure = config.NODE_ENV === 'production';
     res.cookie('scms_refresh', newRefreshToken, {
-      httpOnly: true, secure: isSecure, sameSite: 'strict', path: '/api/v1/auth', maxAge: 7 * 24 * 60 * 60 * 1000,
+      httpOnly: true, secure: isSecure, sameSite: 'lax', path: '/api/v1', maxAge: 7 * 24 * 60 * 60 * 1000,
     });
+
+    const org = user.organizationId && user.organizationType
+      ? { id: user.organizationId, name: user.organizationName ?? user.organizationType, type: user.organizationType }
+      : null;
 
     res.json({
       accessToken,
       expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-      user: { id: user.id, email: user.email, kind: user.kind, organizationId: user.organizationId, permissions },
+      user: {
+        id: user.id, name: user.name, email: user.email, phone: user.phone ?? null, kind: user.kind,
+        organization: org,
+        permissions,
+      },
     });
   },
 

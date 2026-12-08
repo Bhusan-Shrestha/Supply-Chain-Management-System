@@ -68,9 +68,10 @@ export const userController = {
       throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
     }
 
-    const { name, email, kind, organizationId } = z.object({
+    const { name, email, phone, kind, organizationId } = z.object({
       name: z.string().min(1).max(120).optional(),
       email: z.string().email().optional(),
+      phone: z.string().max(30).optional().nullable(),
       kind: z.enum(['customer', 'org_admin', 'member']).optional(),
       organizationId: z.string().uuid().optional().nullable(),
     }).parse(req.body);
@@ -83,7 +84,7 @@ export const userController = {
     }
 
     await authModel.updateUser(req.params.id as string, {
-      name, email, kind, organizationId: organizationId ?? undefined,
+      name, email, phone: phone ?? undefined, kind, organizationId: organizationId ?? undefined,
     });
     const updated = await authModel.findById(req.params.id as string);
     res.json(updated);
