@@ -16,7 +16,8 @@ export const shipmentModel = {
        ORDER BY s.created_at DESC`,
       [orgId, userId, platformAdmin],
     );
-    return camelizeRows(result.rows);
+    const rows = camelizeRows(result.rows);
+    return { data: rows, items: rows, meta: { total: rows.length, page: 1, limit: rows.length } };
   },
 
   /** Create a shipment. */

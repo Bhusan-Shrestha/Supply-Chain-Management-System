@@ -23,7 +23,8 @@ export const organizationModel = {
     }
     queryStr += ` ORDER BY created_at DESC`;
     const result = await pool.query(queryStr, params);
-    return { items: camelizeRows(result.rows), meta: { total: result.rows.length } };
+    const rows = camelizeRows(result.rows);
+    return { data: rows, items: rows, meta: { total: result.rows.length, page: 1, limit: result.rows.length } };
   },
 
   /** Get one organization by id. */

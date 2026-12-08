@@ -15,6 +15,9 @@ router.post('/dashboards', authenticate, requireAuth, requirePermission('dashboa
 // Organization dashboard - aggregated metrics
 router.get('/dashboards/organization', authenticate, requireAuth, requirePermission('dashboard.view'), asyncHandler(dashboardController.getOrganizationDashboard.bind(dashboardController)));
 
+// Customer dashboard - the customer's own orders (requires order.view, which customers have)
+router.get('/dashboards/customer', authenticate, requireAuth, requirePermission('order.view'), asyncHandler(dashboardController.getCustomerDashboard.bind(dashboardController)));
+
 // Platform dashboard - org-wide metrics (platform admin only)
 router.get('/dashboards/platform', authenticate, requireAuth, requirePermission('platform.dashboard.view'), asyncHandler(dashboardController.getPlatformDashboard.bind(dashboardController)));
 

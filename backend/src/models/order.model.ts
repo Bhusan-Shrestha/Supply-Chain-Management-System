@@ -36,6 +36,12 @@ export const orderModel = {
       conditions.push(`o.status = $${params.length + 1}`);
       params.push(status);
     }
+    const where = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : '';
+
+    // Total count of all matching rows (not just the rows returned on this page).
+    const countResult = await pool.query<{ total: string }>(`SELECT COUNT(*) AS total FROM orders o${where}`, params);
+    const total = Number(countResult.rows[0]?.total ?? '0');
+
     const queryStr = `
       SELECT o.*,
         COALESCE((
@@ -47,7 +53,7 @@ export const orderModel = {
           ) ORDER BY l.created_at)
           FROM order_lines l WHERE l.order_id = o.id
         ), '[]'::json) AS lines
-      FROM orders o${conditions.length ? ` WHERE ${conditions.join(' AND ')}` : ''}
+      FROM orders o${where}
       ORDER BY o.created_at DESC
       LIMIT $${params.length + 1} OFFSET $${params.length + 2}
     `;
@@ -55,7 +61,7 @@ export const orderModel = {
     const result = await pool.query(queryStr, params);
     return {
       data: camelizeRows(result.rows),
-      meta: { total: result.rows.length, page: Math.floor(offset / limit) + 1, limit },
+      meta: { total, page: Math.floor(offset / limit) + 1, limit },
     };
   },
 

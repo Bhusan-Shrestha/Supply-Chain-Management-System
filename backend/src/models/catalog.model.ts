@@ -18,12 +18,18 @@ export const catalogModel = {
       params.push(`%${search}%`);
     }
     if (conditions.length) queryStr += ` WHERE ` + conditions.join(' AND ');
-    queryStr += ` ORDER BY created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
+    const where = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : '';
+
+    // Total count of all matching rows (not just the rows returned on this page).
+    const countResult = await pool.query<{ total: string }>(`SELECT COUNT(*) AS total FROM products${where}`, params);
+    const total = Number(countResult.rows[0]?.total ?? '0');
+
+    queryStr = `SELECT * FROM products${where} ORDER BY created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
     params.push(limit, offset);
     const result = await pool.query(queryStr, params);
     return {
       data: camelizeRows(result.rows),
-      meta: { total: result.rows.length, page: Math.floor(offset / limit) + 1, limit },
+      meta: { total, page: Math.floor(offset / limit) + 1, limit },
     };
   },
 
@@ -64,7 +70,8 @@ export const catalogModel = {
   /** List categories. */
   async listCategories() {
     const result = await pool.query(`SELECT id, name, description, active, created_at FROM categories ORDER BY name`);
-    return camelizeRows(result.rows);
+    const rows = camelizeRows(result.rows);
+    return { data: rows, items: rows, meta: { total: rows.length, page: 1, limit: rows.length } };
   },
 
   /** Create a category. */
@@ -143,7 +150,8 @@ export const catalogModel = {
   /** List unit conversions. */
   async listUnitConversions() {
     const result = await pool.query(`SELECT * FROM unit_conversions ORDER BY from_unit, to_unit`);
-    return camelizeRows(result.rows);
+    const rows = camelizeRows(result.rows);
+    return { data: rows, items: rows, meta: { total: rows.length, page: 1, limit: rows.length } };
   },
 
   /** Create a unit conversion. */

@@ -19,6 +19,14 @@ export const dashboardController = {
     res.json(data);
   },
 
+  /** Customer dashboard: the customer's own orders. */
+  async getCustomerDashboard(req: Request, res: Response) {
+    const userId = req.user?.id;
+    if (!userId) throw Object.assign(new Error('Authentication required'), { statusCode: 401, isOperational: true });
+    const data = await dashboardModel.getCustomerDashboard(userId);
+    res.json(data);
+  },
+
   /** Platform dashboard: org-wide metrics (platform admin only). */
   async getPlatformDashboard(_req: Request, res: Response) {
     const data = await dashboardModel.getPlatformDashboard();

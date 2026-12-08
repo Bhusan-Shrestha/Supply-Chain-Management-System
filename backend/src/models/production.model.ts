@@ -15,7 +15,8 @@ export const productionModel = {
     }
     queryStr += ` ORDER BY created_at DESC`;
     const result = await pool.query(queryStr, params);
-    return camelizeRows(result.rows);
+    const rows = camelizeRows(result.rows);
+    return { data: rows, items: rows, meta: { total: rows.length, page: 1, limit: rows.length } };
   },
 
   /** Get one production run by id. */

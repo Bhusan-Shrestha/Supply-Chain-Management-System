@@ -61,6 +61,47 @@ export const dashboardModel = {
     };
   },
 
+  /** Customer dashboard: the customer's own orders. */
+  async getCustomerDashboard(userId: string) {
+    const [ordersResult] = await Promise.all([
+      pool.query(
+        `SELECT o.*,
+          COALESCE((
+            SELECT json_agg(json_build_object(
+              'id', l.id, 'productId', l.product_id, 'sku', l.sku, 'name', l.name,
+              'unit', l.unit, 'quantity', l.quantity, 'unitPrice', l.unit_price,
+              'lineSubtotal', l.line_subtotal, 'vatApplicable', l.vat_applicable,
+              'vatAmount', l.vat_amount, 'lineTotal', l.line_total
+            ) ORDER BY l.created_at)
+            FROM order_lines l WHERE l.order_id = o.id
+          ), '[]'::json) AS lines
+         FROM orders o
+         WHERE o.created_by = $1
+         ORDER BY o.created_at DESC
+         LIMIT 50`,
+        [userId],
+      ),
+    ]);
+
+    const ordersByStatus: Record<string, { count: number; total_amount: string }> = {};
+    let totalSpent = 0;
+    for (const row of ordersResult.rows) {
+      const status = String(row.status ?? '');
+      const existing = ordersByStatus[status] ?? { count: 0, total_amount: '0.00' };
+      existing.count += 1;
+      existing.total_amount = (Number(existing.total_amount) + Number(row.total ?? 0)).toFixed(2);
+      ordersByStatus[status] = existing;
+      totalSpent += Number(row.total ?? 0);
+    }
+
+    return {
+      ordersByStatus,
+      orders: camelizeRows(ordersResult.rows),
+      totalSpent: totalSpent.toFixed(2),
+      totalOrders: ordersResult.rows.length,
+    };
+  },
+
   /** Platform dashboard: org-wide metrics for platform admin. */
   async getPlatformDashboard() {
     const [orgsResult, ordersResult, usersResult, productsResult] = await Promise.all([
@@ -128,7 +169,8 @@ export const dashboardModel = {
   /** List reviews. */
   async listReviews() {
     const result = await pool.query(`SELECT * FROM reviews ORDER BY created_at DESC`);
-    return camelizeRows(result.rows);
+    const rows = camelizeRows(result.rows);
+    return { data: rows, items: rows, meta: { total: rows.length, page: 1, limit: rows.length } };
   },
 
   /** Create a review. */
