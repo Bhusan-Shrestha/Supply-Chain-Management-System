@@ -30,8 +30,6 @@ const orderSchema = z.object({
     'Rejected',
     'Cancelled',
   ]),
-  paymentTerm: z.string(),
-  paymentStatus: z.string(),
   subtotal: z.string(),
   vatAmount: z.string(),
   total: z.string(),
@@ -232,10 +230,6 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
               <dd className="text-ink font-medium">
                 <Badge tone={(STATUS_BADGE as any)[order.status] ?? 'neutral'}>{order.status}</Badge>
               </dd>
-              <dt className="text-ink-soft text-sm">Payment Term</dt>
-              <dd className="text-ink">{order.paymentTerm}</dd>
-              <dt className="text-ink-soft text-sm">Payment Status</dt>
-              <dd className="text-ink">{order.paymentStatus}</dd>
               <dt className="text-ink-soft text-sm">Seller Organization</dt>
               <dd className="text-ink">{order.sellerOrganizationType}</dd>
               <dt className="text-ink-soft text-sm">Buyer Organization</dt>

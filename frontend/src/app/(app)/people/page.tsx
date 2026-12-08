@@ -16,26 +16,25 @@ import { api } from '@/lib/api';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
 
-const usersResponseSchema = z.object({
-  items: z.array(
-    z.object({
-      id: z.string(),
-      organizationId: z.string(),
-      name: z.string(),
-      email: z.string(),
-      permissions: z.array(z.string()),
-      active: z.boolean(),
-    }),
-  ),
-});
+const usersResponseSchema = z.array(
+  z.object({
+    id: z.string(),
+    organizationId: z.string(),
+    name: z.string(),
+    email: z.string(),
+    permissions: z.array(z.string()),
+    active: z.boolean(),
+  }),
+);
+
+type User = z.infer<typeof usersResponseSchema>[number];
+
 
 const createUserSchema = z.object({
   name: z.string().trim().min(2).max(100),
   email: z.string().trim().email(),
   permissions: z.array(z.string()).default([]),
 });
-
-type User = z.infer<typeof usersResponseSchema>['items'][number];
 
 function PeopleContent() {
   const [users, setUsers] = useState<User[]>([]);
@@ -52,7 +51,7 @@ function PeopleContent() {
     setFailure(null);
     try {
       const res = await api.get('/users', usersResponseSchema);
-      setUsers(res.items);
+      setUsers(res);
     } catch (err) {
       if (err instanceof ApiError) setFailure(err);
       else throw err;

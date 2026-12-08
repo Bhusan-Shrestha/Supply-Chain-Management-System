@@ -141,55 +141,6 @@ export const notificationController = {
     });
   },
 
-  async listChatMessages(req: Request, res: Response) {
-    const db = getMongo();
-    const orgId = req.user?.organizationId ?? null;
-    const limit = Math.min(Number(req.query.limit ?? 50), 100);
-    const cursor = req.query.cursor as string | undefined;
-    const orderId = req.query.orderId as string | undefined;
-
-    const query: any = { organizationId: orgId };
-    if (orderId) {
-      query.orderId = orderId;
-    }
-    if (cursor) {
-      query.createdAt = { $lt: new Date(cursor) };
-    }
-
-    const messages = await db.collection('chat_messages')
-      .find(query)
-      .sort({ createdAt: -1 })
-      .limit(limit + 1)
-      .toArray();
-
-    const hasMore = messages.length > limit;
-    const items = hasMore ? messages.slice(0, -1) : messages;
-    const nextCursor = items.length > 0 ? items[items.length - 1]?.createdAt : undefined;
-
-    res.json({
-      items: items.reverse(),
-      meta: { total: items.length, hasMore, nextCursor },
-    });
-  },
-
-  async createChatMessage(req: Request, res: Response) {
-    const { orderId, senderName, senderType, message } = z.object({
-      orderId: z.string().uuid().optional(),
-      senderName: z.string().min(1).max(120),
-      senderType: z.enum(['seller', 'buyer', 'customer', 'system']),
-      message: z.string().min(1).max(2000),
-    }).parse(req.body);
-    const db = getMongo();
-    const id = crypto.randomUUID();
-    const doc = {
-      id, orderId: orderId ?? null,
-      organizationId: req.user?.organizationId ?? null,
-      senderId: req.user?.id, senderName, senderType, message, createdAt: new Date(),
-    };
-    await db.collection('chat_messages').insertOne(doc);
-    res.status(201).json(doc);
-  },
-
   /** Cleanup notifications older than 90 days (retention policy). */
   async cleanupNotifications(_req: Request, res: Response) {
     const db = getMongo();
@@ -205,16 +156,6 @@ export const notificationController = {
     const db = getMongo();
     const cutoff = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
     const result = await db.collection('audit_events').deleteMany({
-      createdAt: { $lt: cutoff },
-    });
-    res.json({ deletedCount: result.deletedCount, cutoff: cutoff.toISOString() });
-  },
-
-  /** Cleanup old chat messages older than 1 year. */
-  async cleanupChatMessages(_req: Request, res: Response) {
-    const db = getMongo();
-    const cutoff = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
-    const result = await db.collection('chat_messages').deleteMany({
       createdAt: { $lt: cutoff },
     });
     res.json({ deletedCount: result.deletedCount, cutoff: cutoff.toISOString() });

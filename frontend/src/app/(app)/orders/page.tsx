@@ -36,8 +36,6 @@ const ordersResponseSchema = z.object({
       buyerOrganizationId: z.string().nullable(),
       buyerOrganizationType: z.string().optional(),
       status: z.enum(ORDER_STATUSES),
-      paymentTerm: z.string(),
-      paymentStatus: z.string(),
       lines: z.array(
         z.object({
           id: z.string(),
@@ -82,7 +80,6 @@ const STATUS_BADGE: Record<Order['status'], BadgeTone> = {
 const createOrderDefaults = (): FormInput => ({
   sellerOrganizationId: '',
   buyerOrganizationId: '',
-  paymentTerm: 'FULL',
   lines: [{ productId: '', quantity: 1 }],
   idempotencyKey: globalThis.crypto.randomUUID(),
 });
@@ -284,7 +281,6 @@ function OrdersContent() {
                   <th className="px-5 py-3.5">Buyer</th>
                   <th className="px-5 py-3.5">Status</th>
                   <th className="px-5 py-3.5 text-right">Total</th>
-                  <th className="px-5 py-3.5 text-right">Payment</th>
                   <th className="px-5 py-3.5">Created</th>
                   <th className="px-5 py-3.5 text-right">Action</th>
                 </tr>
@@ -304,9 +300,6 @@ function OrdersContent() {
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-right font-medium text-ink">
                       {formatNpr(o.total)}
-                    </td>
-                    <td className="whitespace-nowrap px-5 py-3.5 text-right text-ink-soft">
-                      {o.paymentStatus}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-xs text-ink-soft">
                       {formatDateTime(o.createdAt)}
@@ -353,15 +346,6 @@ function OrdersContent() {
                   <Field label="Seller organization ID">
                     {(c) => (
                       <Input {...c} placeholder="Seller UUID" {...register('sellerOrganizationId')} />
-                    )}
-                  </Field>
-                  <Field label="Payment term">
-                    {(c) => (
-                      <select {...c} {...register('paymentTerm')} className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink">
-                        <option value="FULL">Full</option>
-                        <option value="ADVANCE">Advance</option>
-                        <option value="CREDIT">Credit</option>
-                      </select>
                     )}
                   </Field>
                 </div>

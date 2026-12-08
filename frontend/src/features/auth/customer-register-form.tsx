@@ -44,7 +44,7 @@ type Output = z.output<typeof customerFormSchema>;
 
 export function CustomerRegisterForm() {
   const [failure, setFailure] = useState<ApiError | null>(null);
-  const [done, setDone] = useState<{ email: string; verify: boolean } | null>(null);
+  const [done, setDone] = useState<{ email: string; verify: boolean; emailDeliveryFailed?: boolean } | null>(null);
 
   const form = useForm<Input, unknown, Output>({
     resolver: zodResolver(customerFormSchema),
@@ -58,7 +58,7 @@ export function CustomerRegisterForm() {
     setFailure(null);
     try {
       const res = await publicApi.post('/auth/register/customer', body, registrationResponseSchema);
-      setDone({ email: body.email, verify: res.emailVerificationRequired });
+      setDone({ email: body.email, verify: res.emailVerificationRequired, emailDeliveryFailed: res.emailDeliveryFailed });
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
       if (err.code === 'email_taken') {
@@ -79,16 +79,25 @@ export function CustomerRegisterForm() {
       <div>
         <CircleCheck className="size-9 text-ok" aria-hidden />
         <h1 className="mt-4 font-display text-4xl">Your account is ready</h1>
-        <p className="mt-3 text-ink-soft">
-          {done.verify ? (
-            <>
+        {done.verify && done.emailDeliveryFailed ? (
+          <>
+            <p className="mt-3 text-ink-soft">
+              Your account was created, but we could not send the confirmation email to{' '}
+              <strong className="text-ink">{done.email}</strong>. Please request a new verification
+              email below.
+            </p>
+            <ResendVerifyEmail email={done.email} />
+          </>
+        ) : done.verify ? (
+          <>
+            <p className="mt-3 text-ink-soft">
               We sent a confirmation link to <strong className="text-ink">{done.email}</strong>.
               Open it to confirm your email, then sign in.
-            </>
-          ) : (
-            'You can sign in now.'
-          )}
-        </p>
+            </p>
+          </>
+        ) : (
+          <p className="mt-3 text-ink-soft">You can sign in now.</p>
+        )}
         <Button asChild size="lg" className="mt-6">
           <Link href="/login">Go to sign in</Link>
         </Button>
@@ -111,7 +120,7 @@ export function CustomerRegisterForm() {
         </Alert>
       )}
 
-      <form method="post" onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
+      <form onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
         <Field label="Full name" error={errors.name?.message}>
           {(c) => <Input {...c} autoComplete="name" autoFocus {...register('name')} />}
         </Field>
@@ -162,5 +171,49 @@ export function CustomerRegisterForm() {
         </Link>
       </p>
     </div>
+  );
+}
+
+/** Small form to re-request a verification email for an address. */
+function ResendVerifyEmail({ email }: { email: string }) {
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const onSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    setSending(true);
+    try {
+      await publicApi.post('/auth/request-verify-email', { email });
+      setSent(true);
+    } catch (error) {
+      setErr(error instanceof ApiError ? error.userMessage : 'Could not resend verification email.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  if (sent) {
+    return (
+      <p className="mt-4 text-sm text-ok">
+        A new verification email has been sent to <strong className="text-ink">{email}</strong>.
+      </p>
+    );
+  }
+
+  return (
+    <>
+      {err && (
+        <Alert tone="danger" className="mt-3">
+          {err}
+        </Alert>
+      )}
+      <form onSubmit={onSubmit} className="mt-4 space-y-2" noValidate>
+        <Button type="submit" size="sm" loading={sending} disabled={sending}>
+          {sending ? 'Sending…' : 'Resend verification email'}
+        </Button>
+      </form>
+    </>
   );
 }

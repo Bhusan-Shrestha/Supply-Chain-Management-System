@@ -128,7 +128,6 @@ export type DbOrder = {
   sellerOrganizationId: string;
   buyerOrganizationId: string | null;
   status: string;
-  paymentTerm: string | null;
   idempotencyKey: string | null;
   subtotal: number;
   tax: number;
@@ -159,17 +158,6 @@ export type DbShipment = {
   assignedTo: string | null;
   createdAt: Date;
   updatedAt: Date;
-};
-
-export type DbPayment = {
-  id: string;
-  orderId: string;
-  amount: number;
-  currency: string;
-  method: string;
-  status: string;
-  reference: string | null;
-  createdAt: Date;
 };
 
 export type DbReturn = {

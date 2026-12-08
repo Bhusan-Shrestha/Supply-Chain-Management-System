@@ -23,9 +23,7 @@ const userSchema = z.object({
   active: z.boolean(),
 });
 
-const usersResponseSchema = z.object({
-  items: z.array(userSchema),
-});
+const usersResponseSchema = z.array(userSchema);
 
 const createUserSchema = z.strictObject({
   name: z.string().trim().min(2).max(100),
@@ -51,7 +49,7 @@ function UsersContent() {
     setFailure(null);
     try {
       const response = await api.get('/users', usersResponseSchema);
-      setUsers(response.items);
+      setUsers(response);
     } catch (error) {
       if (error instanceof ApiError) setFailure(error);
       else throw error;

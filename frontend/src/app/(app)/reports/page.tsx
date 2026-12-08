@@ -17,26 +17,26 @@ import { formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
 
-const dashboardsResponseSchema = z.object({
-  data: z.array(
-    z.object({
-      id: z.string(),
-      organizationId: z.string(),
-      period: z.string(),
-      startDate: z.string(),
-      endDate: z.string(),
-      totalOrders: z.number(),
-      totalRevenue: z.string(),
-      totalProfit: z.string(),
-      totalCustomers: z.number(),
-      totalProducts: z.number(),
-      createdAt: z.string(),
-    }),
-  ),
-});
+const dashboardsResponseSchema = z.array(
+  z.object({
+    id: z.string(),
+    organizationId: z.string(),
+    period: z.string(),
+    startDate: z.string(),
+    endDate: z.string(),
+    totalOrders: z.number(),
+    totalRevenue: z.string(),
+    totalProfit: z.string(),
+    totalCustomers: z.number(),
+    totalProducts: z.number(),
+    createdAt: z.string(),
+  }),
+);
+
+type Dashboard = z.infer<typeof dashboardsResponseSchema>[number];
 
 const exportsResponseSchema = z.object({
-  data: z.array(
+  items: z.array(
     z.object({
       id: z.string(),
       organizationId: z.string(),
@@ -50,10 +50,13 @@ const exportsResponseSchema = z.object({
   meta: z.object({ total: z.number(), page: z.number(), limit: z.number() }),
 });
 
+type Export = z.infer<typeof exportsResponseSchema>['items'][number];
+
+
 const createExportSchema = z.object({
   organizationId: z.string().uuid(),
   type: z.enum(['pdf', 'excel']),
-  reportType: z.enum(['orders', 'inventory', 'customers', 'payments']),
+  reportType: z.enum(['orders', 'inventory', 'customers']),
 });
 
 type Dashboard = z.infer<typeof dashboardsResponseSchema>['data'][number];
@@ -81,7 +84,7 @@ function ReportsContent() {
   const loadDashboards = useCallback(async () => {
     try {
       const res = await api.get('/dashboards?limit=50', dashboardsResponseSchema);
-      setDashboards(res.data);
+      setDashboards(res);
     } catch {
       setDashboards([]);
     }
@@ -95,7 +98,7 @@ function ReportsContent() {
         `/exports?limit=50${search ? `&search=${encodeURIComponent(search)}` : ''}`,
         exportsResponseSchema,
       );
-      setExports(res.data);
+      setExports(res.items);
     } catch (err) {
       if (err instanceof ApiError) setFailure(err);
       else throw err;
@@ -135,7 +138,7 @@ function ReportsContent() {
     <div>
       <PageHeader
         title="Reports"
-        description="View dashboard snapshots and order, inventory, customer and payment exports."
+        description="View dashboard snapshots and order, inventory, and customer exports."
         actions={
           <div className="flex flex-wrap gap-2">
             {canExport && (
@@ -314,7 +317,6 @@ function ReportsContent() {
                       <option value="orders">Orders</option>
                       <option value="inventory">Inventory</option>
                       <option value="customers">Customers</option>
-                      <option value="payments">Payments</option>
                     </select>
                   )}
                 </Field>

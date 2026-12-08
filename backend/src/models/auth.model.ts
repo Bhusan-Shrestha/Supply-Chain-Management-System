@@ -29,6 +29,7 @@ export const authModel = {
     const result = await pool.query(
       `SELECT u.id, u.name, u.email, u.phone, u.kind, u.organization_id, u.active,
               u.approved, u.verified, u.locked, u.locked_until, u.failed_attempts,
+              u.verification_token_hash, u.reset_token_hash, u.reset_token_expires_at,
               u.permissions, o.name AS organization_name, o.type AS organization_type
        FROM users u
         LEFT JOIN organizations o ON u.organization_id = o.id
@@ -181,11 +182,11 @@ export const authModel = {
   },
 
   /** Create a customer user. */
-  async createCustomer(id: string, name: string, email: string, passwordHash: string): Promise<void> {
+  async createCustomer(id: string, name: string, email: string, passwordHash: string, approved: boolean = true, verified: boolean = true): Promise<void> {
     await pool.query(
       `INSERT INTO users (id, name, email, password_hash, kind, organization_id, approved, verified, active, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, true, true, true, NOW(), NOW())`,
-      [id, name, email.toLowerCase(), passwordHash, 'customer', null],
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, NOW(), NOW())`,
+      [id, name, email.toLowerCase(), passwordHash, 'customer', null, approved, verified],
     );
   },
 

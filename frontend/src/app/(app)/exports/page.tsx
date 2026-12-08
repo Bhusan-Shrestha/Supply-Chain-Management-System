@@ -20,7 +20,7 @@ import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
 
 const exportsResponseSchema = z.object({
-  data: z.array(
+  items: z.array(
     z.object({
       id: z.string(),
       type: z.string(),
@@ -33,7 +33,7 @@ const exportsResponseSchema = z.object({
   meta: z.object({ total: z.number(), page: z.number(), limit: z.number() }),
 });
 
-type Export = z.infer<typeof exportsResponseSchema>['data'][number];
+type Export = z.infer<typeof exportsResponseSchema>['items'][number];
 
 const createExportSchema = z.object({
   type: z.enum(['orders', 'products', 'stock', 'customers']),
@@ -89,7 +89,7 @@ function ExportsContent() {
         '/exports',
         exportsResponseSchema,
       );
-      const data = Array.isArray(res) ? res : res.data;
+      const data = res.items;
       setExports(data);
     } catch (err) {
       if (err instanceof ApiError) setFailure(err);

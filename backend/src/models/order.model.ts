@@ -183,16 +183,16 @@ export const orderModel = {
   async createOrder(input: {
     id: string; orderNumber: string; orgId: string; createdBy: string;
     sellerOrgId: string; sellerOrgType: string; buyerOrgId: string | null;
-    buyerOrgType: string | null; paymentTerm: string; subtotal: string;
+    buyerOrgType: string | null; subtotal: string;
     vatAmount: string; total: string; idempotencyKey: string;
   }) {
     await pool.query(
       `INSERT INTO orders (id, order_number, organization_id, seller_organization_id, seller_organization_type,
-        buyer_organization_id, buyer_organization_type, created_by, status, payment_term, payment_status,
+        buyer_organization_id, buyer_organization_type, created_by, status,
         subtotal, vat_amount, total, idempotency_key)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Pending', $9, 'pending', $10, $11, $12, $13)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Pending', $9, $10, $11, $12)`,
       [input.id, input.orderNumber, input.orgId, input.sellerOrgId, input.sellerOrgType,
-        input.buyerOrgId, input.buyerOrgType, input.createdBy, input.paymentTerm, input.subtotal,
+        input.buyerOrgId, input.buyerOrgType, input.createdBy, input.subtotal,
         input.vatAmount, input.total, input.idempotencyKey],
     );
   },
@@ -595,53 +595,6 @@ export const orderModel = {
       [orderId],
     );
     return camelizeRows(result.rows);
-  },
-
-  /** Create a payment for an order. */
-  async createPayment(orderId: string, orgId: string | null, amount: string, paymentMethod: string) {
-    const id = randomUUID();
-    const result = await pool.query(
-      `INSERT INTO order_payments (id, order_id, organization_id, amount, payment_method, status)
-       SELECT $1, o.id, $3, $4, $5, 'recorded'
-       FROM orders o
-       WHERE o.id = $2 AND $3::uuid IS NOT NULL
-         AND ($3 = o.seller_organization_id OR $3 = o.buyer_organization_id)
-       RETURNING *`,
-      [id, orderId, orgId, amount, paymentMethod],
-    );
-    if (!result.rows.length) {
-      throw Object.assign(new Error('Order not found for this organization'), { statusCode: 404, isOperational: true });
-    }
-    return camelizeKeys(result.rows[0]);
-  },
-
-  /** List payments for an order. */
-  async listPaymentsByOrder(orderId: string, orgId: string | null, userId: string, platformAdmin: boolean) {
-    const result = await pool.query(
-      `SELECT p.* FROM order_payments p
-       JOIN orders o ON o.id = p.order_id
-       WHERE p.order_id = $1 AND (
-         $4::boolean OR o.seller_organization_id = $2 OR
-         o.buyer_organization_id = $2 OR o.created_by = $3
-       )
-       ORDER BY p.created_at DESC`,
-      [orderId, orgId, userId, platformAdmin],
-    );
-    return camelizeRows(result.rows);
-  },
-
-  /** Verify a payment. */
-  async verifyPayment(paymentId: string, orderId: string, orgId: string | null, platformAdmin: boolean) {
-    const result = await pool.query(
-      `UPDATE order_payments p SET status = 'verified', updated_at = NOW()
-       FROM orders o
-       WHERE p.id = $1 AND p.order_id = $2 AND o.id = p.order_id
-         AND ($4::boolean OR ($3::uuid IS NOT NULL AND o.seller_organization_id = $3))
-       RETURNING p.*`,
-      [paymentId, orderId, orgId, platformAdmin],
-    );
-    if (result.rows.length === 0) throw Object.assign(new Error('Payment not found'), { statusCode: 404, isOperational: true });
-    return camelizeKeys(result.rows[0]);
   },
 };
 
