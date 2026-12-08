@@ -158,7 +158,7 @@ function NotificationsContent() {
 
 export default function NotificationsPage() {
   return (
-    <RequirePermission anyOf={['dashboard.view']}>
+    <RequirePermission anyOf={['dashboard.view', 'notification.view']}>
       <NotificationsContent />
     </RequirePermission>
   );

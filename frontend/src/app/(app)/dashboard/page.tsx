@@ -1,6 +1,6 @@
 'use client';
 
-import { BarChart, Bell, CreditCard, Package, Truck, User } from 'lucide-react';
+import { BarChart, Bell, CreditCard, Package, Truck, Undo2, User } from 'lucide-react';
 import type { RoleKind } from '@scms/schemas';
 import { useEffect, useState, type ReactNode } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
@@ -75,6 +75,8 @@ const dashboardPlatformSchema = z.object({
 const customerDashboardSchema = z.object({
   totalOrders: z.number(),
   totalSpent: z.string(),
+  totalReceived: z.number(),
+  totalReturned: z.number(),
   ordersByStatus: z.record(z.string(), z.object({ count: z.number(), total_amount: z.string() })),
   orders: z.array(
     z.object({
@@ -213,8 +215,20 @@ export default function DashboardPage() {
         icon={<CreditCard />}
         tone={customerDashboard?.totalOrders ?? 0 > 0 ? 'ok' : 'warn'}
       />
-      <SkeletonCard className="h-24" />
-      <SkeletonCard className="h-24" />
+      <KpiCard
+        title="Products Received"
+        value={customerDashboard?.totalReceived ?? 0}
+        delta={customerDashboard?.totalReceived ?? 0 > 0 ? 'Items delivered to you' : 'No deliveries yet'}
+        icon={<Truck />}
+        tone={customerDashboard?.totalReceived ?? 0 > 0 ? 'ok' : 'warn'}
+      />
+      <KpiCard
+        title="Products Returned"
+        value={customerDashboard?.totalReturned ?? 0}
+        delta={customerDashboard?.totalReturned ?? 0 > 0 ? 'Items you returned' : 'No returns yet'}
+        icon={<Undo2 />}
+        tone={customerDashboard?.totalReturned ?? 0 > 0 ? 'warn' : 'neutral'}
+      />
     </>
   ) : (
     <>

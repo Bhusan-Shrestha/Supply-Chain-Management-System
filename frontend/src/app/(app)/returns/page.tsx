@@ -17,20 +17,17 @@ import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
 
-const returnsResponseSchema = z.object({
-  data: z.array(
-    z.object({
-      id: z.string(),
-      orderId: z.string(),
-      organizationId: z.string(),
-      status: z.string(),
-      reason: z.string(),
-      pickupRequested: z.boolean(),
-      createdAt: z.string(),
-    }),
-  ),
-  meta: z.object({ total: z.number(), page: z.number(), limit: z.number() }),
-});
+const returnsResponseSchema = z.array(
+  z.object({
+    id: z.string(),
+    orderId: z.string(),
+    organizationId: z.string(),
+    status: z.string(),
+    reason: z.string(),
+    pickupRequested: z.boolean(),
+    createdAt: z.string(),
+  }),
+);
 
 const createReturnSchema = z.object({
   orderId: z.string().uuid().optional(),
@@ -63,11 +60,11 @@ function ReturnsContent() {
     setLoading(true);
     setFailure(null);
     try {
-      const res = await api.get(
+      const returnsList = await api.get(
         `/returns?limit=100${search ? `&search=${encodeURIComponent(search)}` : ''}`,
         returnsResponseSchema,
       );
-      setReturns(res.data);
+      setReturns(returnsList);
     } catch (err) {
       if (err instanceof ApiError) setFailure(err);
       else throw err;
@@ -162,9 +159,8 @@ function ReturnsContent() {
           {search ? 'Try adjusting your search.' : 'Returns you request will appear here.'}
         </EmptyState>
       ) : (
-        <Sheet className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+        <div className="overflow-x-auto rounded-sm border border-rail bg-surface">
+          <table className="w-full text-left text-sm">
               <thead className="border-b border-rail bg-sunken/40 text-xs font-semibold uppercase tracking-wider text-ink-soft">
                 <tr>
                   <th className="px-5 py-3.5">Return ID</th>
@@ -214,7 +210,6 @@ function ReturnsContent() {
               </tbody>
             </table>
           </div>
-        </Sheet>
       )}
 
       {modalOpen && (

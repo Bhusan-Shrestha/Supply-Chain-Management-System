@@ -63,7 +63,7 @@ export const dashboardModel = {
 
   /** Customer dashboard: the customer's own orders. */
   async getCustomerDashboard(userId: string) {
-    const [ordersResult] = await Promise.all([
+    const [ordersResult, receivedResult, returnedResult] = await Promise.all([
       pool.query(
         `SELECT o.*,
           COALESCE((
@@ -79,6 +79,20 @@ export const dashboardModel = {
          WHERE o.created_by = $1
          ORDER BY o.created_at DESC
          LIMIT 50`,
+        [userId],
+      ),
+      pool.query(
+        `SELECT COALESCE(SUM(l.quantity), 0) as total_received
+         FROM orders o
+         JOIN order_lines l ON l.order_id = o.id
+         WHERE o.created_by = $1 AND o.status IN ('Received', 'Completed', 'Delivered')`,
+        [userId],
+      ),
+      pool.query(
+        `SELECT COUNT(*) as total_returned
+         FROM returns r
+         JOIN orders o ON o.id = r.order_id
+         WHERE o.created_by = $1`,
         [userId],
       ),
     ]);
@@ -99,6 +113,8 @@ export const dashboardModel = {
       orders: camelizeRows(ordersResult.rows),
       totalSpent: totalSpent.toFixed(2),
       totalOrders: ordersResult.rows.length,
+      totalReceived: Number(receivedResult.rows[0]?.total_received ?? 0),
+      totalReturned: Number(returnedResult.rows[0]?.total_returned ?? 0),
     };
   },
 

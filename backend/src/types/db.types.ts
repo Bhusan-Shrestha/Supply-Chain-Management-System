@@ -5,9 +5,11 @@ export type DbUser = {
   id: string;
   name: string;
   email: string;
+  phone: string | null;
   passwordHash: string;
   kind: string;
   organizationId: string | null;
+  organizationName: string | null;
   organizationType: string | null;
   active: boolean;
   approved: boolean;

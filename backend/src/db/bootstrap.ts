@@ -58,6 +58,10 @@ const demoUsers = [
       'platform.category.manage',
       'platform.reference.manage',
       'platform.review.moderate',
+      'return.view',
+      'return.request',
+      'return.decide',
+      'address.manage',
     ],
   },
   {
@@ -109,6 +113,7 @@ const demoUsers = [
       'review.write',
       'cart.manage',
       'address.manage',
+      'notification.view',
     ],
   },
 ] as const;

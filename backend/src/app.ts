@@ -11,7 +11,7 @@ import { requestLogger, securityHeaders } from './middleware/logging.js';
 import { authenticate, notFound, errorHandler } from './middleware/auth.js';
 import { ipRestriction } from './middleware/ipRestriction.js';
 import { apiVersioning } from './middleware/apiVersion.js';
-import { rateLimitLogger, apiRateLimiter, authRateLimiter, registerRateLimiter, exportRateLimiter } from './middleware/rateLimit.js';
+import { rateLimitLogger } from './middleware/rateLimit.js';
 import healthRoutes from './routes/health.js';
 import authRoutes from './routes/auth.js';
 import organizationRoutes from './routes/organizations.js';
@@ -35,6 +35,7 @@ import productionRoutes from './routes/production.js';
 import approvalRoutes from './routes/approvals.js';
 import emailJobRoutes from './routes/emailJobs.js';
 import auditRoutes from './routes/audit.js';
+import settingsRoutes from './routes/settings.js';
 // New domain modules (app/modules/ structure per ADR-002)
 import healthModuleRouter from './app/modules/health/index.js';
 import twoFactorRoutes from './routes/twoFactor.js';
@@ -106,18 +107,8 @@ export async function buildApp(): Promise<express.Application> {
 
   app.use('/api/v1', authenticate);
 
-  // General API rate limiting for all authenticated routes
+  // Rate limit logging only (no throttling — removed for local demo)
   app.use('/api/v1', rateLimitLogger);
-  app.use('/api/v1', apiRateLimiter);
-
-  // Stricter rate limiting for auth endpoints
-  app.use('/api/v1/auth', authRateLimiter);
-
-  // Even stricter rate limiting for registration endpoints
-  app.use('/api/v1/auth/register', registerRateLimiter);
-
-  // Stricter rate limiting for export endpoints
-  app.use('/api/v1/exports', exportRateLimiter);
 
   // New domain modules (app/modules/ structure per ADR-002) — mounted before flat routes
   // so they take precedence for overlapping paths during migration
@@ -132,6 +123,7 @@ export async function buildApp(): Promise<express.Application> {
   app.use('/api/v1', notificationRoutes);
   app.use('/api/v1', dashboardRoutes);
   app.use('/api/v1', referenceRoutes);
+  app.use('/api/v1', settingsRoutes);
   app.use('/api/v1', userRoutes);
   app.use('/api/v1', groupRoutes);
   app.use('/api/v1', discountRoutes);
