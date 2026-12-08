@@ -3,7 +3,6 @@ import {
   sessionResponseSchema,
   type SessionResponse,
   type SessionUser,
-  type TwoFactorLoginChallengeResponse,
 } from '@scms/schemas';
 import { ApiError } from './problem';
 import { rawRequest } from './http';
@@ -14,7 +13,7 @@ export type AuthState =
   | { status: 'authenticated'; user: SessionUser; token: string; expiresAt: number };
 
 type Request = typeof rawRequest;
-export type LoginResult = { status: 'authenticated' } | TwoFactorLoginChallengeResponse;
+export type LoginResult = { status: 'authenticated' };
 
 const REFRESH_MARGIN_MS = 60_000;
 const MIN_WAIT_MS = 5_000;
@@ -97,16 +96,6 @@ export function createSessionManager(request: Request = rawRequest) {
       if ('status' in response) return response;
       apply(response);
       return { status: 'authenticated' };
-    },
-
-    async verifyTwoFactorLogin(challenge: string, token: string): Promise<void> {
-      apply(
-        await request(
-          '/auth/2fa-verify',
-          { method: 'POST', body: { challenge, token } },
-          sessionResponseSchema,
-        ),
-      );
     },
 
     async logout(): Promise<void> {

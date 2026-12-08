@@ -9,9 +9,6 @@ SCMS (Supply Chain Management System) is a modular monolith application for mana
 **Backend:** Express 5 modular monolith with:
 - Raw SQL (pg pool) over PostgreSQL — transactional business data
 - MongoDB — chat/messages and communication data
-- Redis — cache and ephemeral state
-- MinIO — file object storage
-- Socket.io — real-time WebSocket communication (chat rooms)
 
 **Frontend:** Next.js App Router with TypeScript, Tailwind CSS, shadcn/ui, TanStack Query, React Hook Form + Zod.
 
@@ -19,7 +16,6 @@ SCMS (Supply Chain Management System) is a modular monolith application for mana
 - ADR-001: Modular monolith (not microservices)
 - ADR-002: Domain boundaries under `app/modules/` with explicit interfaces
 - ADR-003: PostgreSQL source of truth for transactional data
-- ADR-004: Redis not source of truth for stock/orders/payments/audit
 - ADR-008: RabbitMQ optional (not required for operation)
 
 ## Local Development
@@ -58,9 +54,7 @@ docker compose --env-file backend/.env up -d
 This starts the local-only development stack:
 - **PostgreSQL** (port 5432)
 - **MongoDB** (port 27017)
-- **Redis** (port 6379)
 - **Mailpit** (SMTP: 1025, Web UI: 8025)
-- **MinIO** (S3 API: 9000, Console: 9001)
 - **Backend** (port 4000)
 - **Frontend** (port 3000)
 
@@ -68,7 +62,6 @@ This starts the local-only development stack:
 
 - **Frontend:** http://localhost:3000
 - **Mailpit UI:** http://localhost:8025
-- **MinIO Console:** http://localhost:9001
 - The backend applies SQL migrations at startup. Demo accounts are seeded only when explicitly enabled for development. See [docs/credentials.md](./docs/credentials.md).
 
 ## Project Structure

@@ -95,4 +95,6 @@ export const registrationResponseSchema = z.object({
   /** Customers are approved at once, organizations wait for the platform admin. */
   status: z.enum(['pending', 'approved']),
   emailVerificationRequired: z.boolean(),
+  /** True when the account was created but the verification email could not be sent. */
+  emailDeliveryFailed: z.boolean().optional(),
 });

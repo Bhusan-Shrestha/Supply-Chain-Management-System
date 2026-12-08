@@ -36,6 +36,7 @@ export default function AccountPage() {
             <dl className="divide-y divide-rail">
               <Row label="Name">{user.name}</Row>
               <Row label="Email">{user.email}</Row>
+              {user.phone && <Row label="Phone">{user.phone}</Row>}
               <Row label="Role">{ROLE_LABEL[user.kind]}</Row>
               {user.organization && (
                 <Row label="Organization">
@@ -43,6 +44,14 @@ export default function AccountPage() {
                   <Badge>{ORG_TYPE_LABEL[user.organization.type]}</Badge>
                 </Row>
               )}
+              <Row label="Settings">
+                <a
+                  href="/settings"
+                  className="text-sm text-signal underline underline-offset-4 hover:text-spruce dark:hover:text-signal"
+                >
+                  Manage password, email, and phone
+                </a>
+              </Row>
             </dl>
           </SheetBody>
         </Sheet>

@@ -25,7 +25,6 @@ router.get('/dashboards/platform', authenticate, requireAuth, requirePermission(
 router.get('/exports', authenticate, requireAuth, requirePermission('report.export'), asyncHandler(dashboardController.listExports.bind(dashboardController)));
 router.post('/exports', authenticate, requireAuth, requirePermission('report.export'), asyncHandler(dashboardController.createExport.bind(dashboardController)));
 router.get('/exports/:id', authenticate, requireAuth, requirePermission('report.export'), asyncHandler(dashboardController.getExportById.bind(dashboardController)));
-router.post('/exports/:id/process', authenticate, requireAuth, requirePermission('report.export'), asyncHandler(dashboardController.processExport.bind(dashboardController)));
 
 router.get('/reviews', authenticate, requireAuth, asyncHandler(dashboardController.listReviews.bind(dashboardController)));
 router.post('/reviews', authenticate, requireAuth, requirePermission('product.view'), asyncHandler(dashboardController.createReview.bind(dashboardController)));

@@ -121,23 +121,6 @@ export const productController = {
     res.status(201).json(created);
   },
 
-  async listUnitConversions(_req: Request, res: Response) {
-    const conversions = await catalogModel.listUnitConversions();
-    res.json(conversions);
-  },
-
-  async createUnitConversion(req: Request, res: Response) {
-    const { fromUnit, toUnit, factor } = z.object({
-      fromUnit: z.string().min(1).max(30),
-      toUnit: z.string().min(1).max(30),
-      factor: z.number().positive(),
-    }).parse(req.body);
-    const id = crypto.randomUUID();
-    const orgId = req.user?.organizationId ?? null;
-    const created = await catalogModel.createUnitConversion(id, orgId, { fromUnit, toUnit, factor });
-    res.status(201).json(created);
-  },
-
   async priceQuote(req: Request, res: Response) {
     const { productId, quantity } = z.object({
       productId: z.string().uuid(),
@@ -199,27 +182,6 @@ export const productController = {
       moq: Number(product.moq),
       tierApplied,
     });
-  },
-
-  async convertQuantity(req: Request, res: Response) {
-    const { fromUnit, toUnit, quantity } = z.object({
-      fromUnit: z.string().min(1),
-      toUnit: z.string().min(1),
-      quantity: z.number().int().positive(),
-    }).parse(req.body);
-    const orgId = req.user?.organizationId ?? null;
-    const result = await catalogModel.convertQuantity(orgId, fromUnit, toUnit, quantity);
-    res.json(result);
-  },
-
-  async priceForQuantity(req: Request, res: Response) {
-    const { productId, quantity } = z.object({
-      productId: z.string().uuid(),
-      quantity: z.number().int().positive(),
-    }).parse(req.body);
-    const orgId = req.user?.organizationId ?? null;
-    const result = await catalogModel.priceForQuantity(orgId, productId, quantity);
-    res.json(result);
   },
 
   async traceBatch(req: Request, res: Response) {

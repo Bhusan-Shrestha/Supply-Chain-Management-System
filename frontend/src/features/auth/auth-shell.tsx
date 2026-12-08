@@ -25,7 +25,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
             Every order, tracked from manufacturer to customer.
           </h2>
           <p className="mt-5 text-lg text-spruce-soft">
-            Orders, stock, shipments and payments for the whole chain, in one place.
+            Orders, stock, and shipments for the whole chain, in one place.
           </p>
           <ol className="relative mt-12" aria-label="How goods move through SCMS">
             <span

@@ -1,15 +1,16 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useUser } from '@/providers/auth';
+import { useAuth, useUser } from '@/providers/auth';
+import { AppSkeleton } from '@/features/auth/guards';
 import { MobileNav } from './mobile-nav';
 import { Sidebar } from './sidebar';
 import { ThemeMenu } from './theme-menu';
 import { UserMenu } from './user-menu';
 import { NotificationMenu } from './notification-menu';
 
-/** Fixed sidebar on wide screens, a drawer on narrow ones, content on flat sheets. */
-export function AppShell({ children }: { children: ReactNode }) {
+/** Inner shell that requires authentication — only rendered when signed in. */
+function AppShellInner({ children }: { children: ReactNode }) {
   const user = useUser();
   return (
     <div className="md:grid md:grid-cols-[17rem_1fr]">
@@ -37,4 +38,15 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
     </div>
   );
+}
+
+/** Fixed sidebar on wide screens, a drawer on narrow ones, content on flat sheets. */
+export function AppShell({ children }: { children: ReactNode }) {
+  const { state } = useAuth();
+
+  if (state.status !== 'authenticated') {
+    return <AppSkeleton />;
+  }
+
+  return <AppShellInner>{children}</AppShellInner>;
 }

@@ -1,4 +1,5 @@
-FROM node:24-alpine
+# Stage 1: Build
+FROM node:24-alpine AS builder
 
 WORKDIR /app
 
@@ -19,6 +20,24 @@ ENV GATEWAY_URL=http://backend:4000
 WORKDIR /app/frontend
 RUN npx next build
 
+# Stage 2: Runtime
+FROM node:24-alpine AS runner
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV PNPM_VERIFY_DEPS_BEFORE_RUN=false
+ENV GATEWAY_URL=http://backend:4000
+
+RUN npm install -g pnpm@12.18.0
+
+COPY --from=builder /app/frontend/.next ./frontend/.next
+COPY --from=builder /app/frontend/package.json ./frontend/package.json
+COPY --from=builder /app/frontend/next.config.ts ./frontend/next.config.ts
+COPY --from=builder /app/node_modules ./frontend/node_modules
+
+WORKDIR /app/frontend
+
 EXPOSE 3000
 
-CMD ["npx", "next", "start", "--hostname", "0.0.0.0"]
+CMD ["node_modules/.bin/next", "start", "--hostname", "0.0.0.0"]

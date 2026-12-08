@@ -3,7 +3,7 @@
 import { zodResolver } from '@/lib/zod-resolver';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { loginRequestSchema } from '@scms/schemas';
@@ -21,12 +21,9 @@ import { useAuth } from '@/providers/auth';
 type Input = z.input<typeof loginRequestSchema>;
 
 export function LoginForm() {
-  const { login, verifyTwoFactorLogin } = useAuth();
+  const { login } = useAuth();
   const router = useRouter();
   const [failure, setFailure] = useState<ApiError | null>(null);
-  const [twoFactorChallenge, setTwoFactorChallenge] = useState<string | null>(null);
-  const [twoFactorCode, setTwoFactorCode] = useState('');
-  const [twoFactorSubmitting, setTwoFactorSubmitting] = useState(false);
   const nextPath =
     typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('next');
   const signingInForMasterAdministration = nextPath === '/master-administrator';
@@ -68,33 +65,13 @@ export function LoginForm() {
   const onSubmit = handleSubmit(async (values) => {
     setFailure(null);
     try {
-      const result = await login(values.email, values.password, values.rememberMe);
-      if (result.status === '2fa_required') {
-        setTwoFactorChallenge(result.challenge);
-        return;
-      }
+      await login(values.email, values.password, values.rememberMe);
       finishSignIn(values.email, values.rememberMe);
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
       setFailure(err);
     }
   });
-
-  const onVerifyTwoFactor = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!twoFactorChallenge) return;
-    setFailure(null);
-    setTwoFactorSubmitting(true);
-    try {
-      await verifyTwoFactorLogin(twoFactorChallenge, twoFactorCode);
-      finishSignIn(getValues('email'), getValues('rememberMe'));
-    } catch (err) {
-      if (!(err instanceof ApiError)) throw err;
-      setFailure(err);
-    } finally {
-      setTwoFactorSubmitting(false);
-    }
-  };
 
   return (
     <div>
@@ -117,51 +94,7 @@ export function LoginForm() {
           {failure.userMessage}
         </Alert>
       )}
-
-      {twoFactorChallenge ? (
-        <form method="post" onSubmit={onVerifyTwoFactor} className="mt-6 space-y-4">
-          <p className="text-sm text-ink-soft">
-            Enter the current six-digit code from your authenticator app.
-          </p>
-          <Field label="Authenticator code">
-            {(c) => (
-              <Input
-                {...c}
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9]{6}"
-                maxLength={6}
-                autoFocus
-                required
-                value={twoFactorCode}
-                onChange={(event) => setTwoFactorCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
-              />
-            )}
-          </Field>
-          <Button
-            type="submit"
-            size="lg"
-            className="w-full"
-            loading={twoFactorSubmitting}
-            disabled={twoFactorCode.length !== 6}
-          >
-            {twoFactorSubmitting ? 'Verifying code' : 'Verify code'}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            className="w-full"
-            onClick={() => {
-              setTwoFactorChallenge(null);
-              setTwoFactorCode('');
-            }}
-          >
-            Back to sign in
-          </Button>
-        </form>
-      ) : (
-        <form method="post" onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
+      <form onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
           <Field label="Email" error={errors.email?.message}>
             {(c) => (
               <Input
@@ -192,7 +125,6 @@ export function LoginForm() {
             {isSubmitting ? 'Signing in' : 'Sign in'}
           </Button>
         </form>
-      )}
 
       <p className="mt-6 text-sm text-ink-soft">
         New to SCMS?{' '}
