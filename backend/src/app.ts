@@ -1,12 +1,13 @@
+import 'dotenv/config';
 import express from 'express';
 import { createServer } from 'node:http';
 import cors from 'cors';
 import helmet from 'helmet';
+import compression from 'compression';
 import { config } from './config/index.js';
 import { logger } from './utils/logger.js';
 import { pool } from './db/postgres.js';
 import { connectMongo } from './db/mongo.js';
-import { getRedis } from './db/redis.js';
 import { requestLogger, securityHeaders } from './middleware/logging.js';
 import { authenticate, notFound, errorHandler } from './middleware/auth.js';
 import { ipRestriction } from './middleware/ipRestriction.js';
@@ -25,7 +26,6 @@ import referenceRoutes from './routes/reference.js';
 import userRoutes from './routes/users.js';
 import groupRoutes from './routes/groups.js';
 import discountRoutes from './routes/discounts.js';
-import fileRoutes from './routes/files.js';
 import creditNoteRoutes from './routes/creditNotes.js';
 import returnRoutes from './routes/returns.js';
 import claimRoutes from './routes/claims.js';
@@ -38,11 +38,10 @@ import auditRoutes from './routes/audit.js';
 import settingsRoutes from './routes/settings.js';
 // New domain modules (app/modules/ structure per ADR-002)
 import healthModuleRouter from './app/modules/health/index.js';
-import twoFactorRoutes from './routes/twoFactor.js';
+import { apiRateLimiter } from './middleware/rateLimit.js';
 
 export async function buildApp(): Promise<express.Application> {
   await connectMongo();
-  await getRedis();
 
   const app = express();
 
@@ -53,6 +52,7 @@ export async function buildApp(): Promise<express.Application> {
 
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true }));
+  app.use(compression());
   app.use(securityHeaders);
   app.use(requestLogger);
   app.use(
@@ -107,7 +107,9 @@ export async function buildApp(): Promise<express.Application> {
 
   app.use('/api/v1', authenticate);
 
-  // Rate limit logging only (no throttling — removed for local demo)
+  // Rate limiting (real throttling, not just logging)
+  app.use('/api/v1', apiRateLimiter);
+  // Rate limit logging only (for observability)
   app.use('/api/v1', rateLimitLogger);
 
   // New domain modules (app/modules/ structure per ADR-002) — mounted before flat routes
@@ -127,7 +129,6 @@ export async function buildApp(): Promise<express.Application> {
   app.use('/api/v1', userRoutes);
   app.use('/api/v1', groupRoutes);
   app.use('/api/v1', discountRoutes);
-  app.use('/api/v1', fileRoutes);
   app.use('/api/v1', creditNoteRoutes);
   app.use('/api/v1', returnRoutes);
   app.use('/api/v1', claimRoutes);
@@ -137,7 +138,6 @@ export async function buildApp(): Promise<express.Application> {
   app.use('/api/v1', approvalRoutes);
   app.use('/api/v1', emailJobRoutes);
   app.use('/api/v1', auditRoutes);
-  app.use('/api/v1', twoFactorRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

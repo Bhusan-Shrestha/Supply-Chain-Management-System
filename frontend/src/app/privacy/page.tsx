@@ -28,7 +28,7 @@ export default function PrivacyPage() {
             <section>
               <h2 className="font-display text-2xl">Information we collect</h2>
               <p className="mt-3 text-ink-soft">
-                SCMS collects account, organization, order, inventory, shipment, payment and
+                SCMS collects account, organization, order, inventory, shipment and
                 support information needed to provide the service. We also collect technical
                 information required for security, reliability and audit records.
               </p>

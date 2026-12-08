@@ -1,12 +1,12 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import type { Request, Response } from 'express';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { pool } from '../db/postgres.js';
 import { authModel } from '../models/auth.model.js';
 import { organizationModel } from '../models/organization.model.js';
 import { jwt, signAccessToken, signRefreshToken, signEmailVerificationToken } from '../utils/jwt.js';
-import { comparePassword, hashPassword, sha256 } from '../utils/crypto.js';
+import { comparePassword, hashPassword } from '../utils/crypto.js';
 import { sendVerifyEmail } from '../utils/mail.js';
 import { config } from '../config/index.js';
 import { z } from 'zod';
@@ -45,13 +45,12 @@ const organizationRegisterSchema = z.object({
 const DEFAULT_ORG_ADMIN_PERMISSIONS: string[] = [
   'org.view', 'org.update',
   'user.view', 'user.create', 'group.view', 'group.manage',
-  'product.view', 'product.create', 'product.update', 'batch.manage',
+  'product.view', 'product.create', 'product.update', 'product.delete', 'batch.manage',
   'inventory.view', 'stock.receive', 'stock.adjust',
   'warehouse.view', 'warehouse.manage',
   'order.view', 'order.create', 'order.approve', 'order.reject', 'order.cancel', 'order.process', 'order.receive',
   'shipment.view', 'shipment.create', 'shipment.assign', 'shipment.dispatch', 'shipment.deliver',
-  'payment.view', 'payment.record', 'payment.upload_proof',
-  'chat.use', 'dashboard.view', 'report.view',
+  'dashboard.view', 'report.view',
 ];
 
 function parseCookies(cookieHeader: string | undefined): Record<string, string> {
@@ -83,16 +82,6 @@ export const authController = {
       throw Object.assign(new Error('Invalid credentials'), { statusCode: 401, isOperational: true });
     }
     await authModel.resetFailedAttempts(user.id);
-
-    // Two-factor authentication enforcement: if enabled, require 2FA verification before issuing tokens.
-    if (user.twoFactorEnabled) {
-      const challenge = randomBytes(32).toString('base64url');
-      await authModel.createLoginChallenge(user.id, sha256(challenge), rememberMe ?? false);
-      return res.json({
-        status: '2fa_required',
-        challenge,
-      });
-    }
 
     const permissions = await authModel.getPermissions(user.id);
     const sessionId = await authModel.createSession(user.id, rememberMe ?? false);
@@ -204,8 +193,22 @@ export const authController = {
     }
     const id = crypto.randomUUID();
     const passwordHash = await hashPassword(password);
-    await authModel.createCustomer(id, name, email, passwordHash);
-    res.status(201).json({ status: 'approved', emailVerificationRequired: false });
+    // Customer is auto-approved; not verified until email confirmed
+    await authModel.createCustomer(id, name, email, passwordHash, true, false);
+    // Generate email verification token
+    const token = signEmailVerificationToken(id, email);
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    await authModel.setVerificationToken(id, tokenHash);
+    // Email is best-effort
+    try {
+      await sendVerifyEmail(email, token, name);
+    } catch {
+      // Email delivery failure should not block registration
+    }
+    res.status(201).json({
+      status: 'pending',
+      emailVerificationRequired: true,
+    });
   },
 
   async registerOrganization(req: Request, res: Response) {

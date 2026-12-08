@@ -10,6 +10,8 @@ Set `SEED_DEMO_USERS=true` only for local development. Do not use shared demo cr
 
 ## Demo accounts
 
+for platform amninistrator the login is ```http://localhost:3000/master-administrator```
+
 | Email | Role | Kind | Organization | Organization Type | Can Access |
 |-------|------|------|--------------|-------------------|------------|
 | `platform@scms.test` | Platform Administrator | `platform_admin` | None | N/A | All platform features, audit, user management, category management, review moderation |
@@ -39,20 +41,19 @@ Do not use these shared development credentials outside a local development envi
 **Organization Admin** (`manufacturer@scms.test`, `wholesaler@scms.test`):
 - All `ORG_PERMISSIONS` including: `order.view`, `order.create`, `order.approve`, `order.reject`, `order.cancel`, `order.process`, `order.receive`
 - `shipment.view`, `shipment.create`, `shipment.assign`, `shipment.dispatch`, `shipment.deliver`
-- `payment.view`, `payment.confirm`, `payment.record`, `credit.manage`
+- `credit.manage`
 - `return.request`, `return.view`, `return.decide`, `return.receive`
 - `product.view`, `product.create`, `product.update`, `product.delete`
 - `inventory.view`, `stock.receive`, `stock.adjust`, `stock.transfer`
-- `audit.view`, `chat.use`, `dashboard.view`, `report.view`, `report.export`
+- `audit.view`, `dashboard.view`, `report.view`, `report.export`
 
 **Member** (`retailer@scms.test`):
 - `product.view`, `inventory.view`, `order.view`, `order.create`, `order.receive`
-- `payment.view`, `chat.use`, `dashboard.view`
+- `dashboard.view`
 
 **Customer** (`customer@scms.test`):
 - `order.view`, `order.create`, `order.cancel`, `order.receive`
-- `payment.view`, `payment.upload_proof`
-- `return.request`, `return.view`, `chat.use`, `file.upload`
+- `return.request`, `return.view`
 - `review.write`, `cart.manage`, `address.manage`
 
 ## Optional frontend mock authentication
@@ -78,21 +79,15 @@ After registration and approval, use:
 | Frontend (Next) | 3000 | http://localhost:3000 |
 | Backend API (Express monolith) | 4000 | http://localhost:4000 |
 | Mailpit (SMTP + Web UI) | 1025 / 8025 | http://localhost:8025 |
-| MinIO (S3 API + Console) | 9000 / 9001 | http://localhost:9001 |
 | PostgreSQL | 5432 | localhost:5432 |
 | MongoDB | 27017 | localhost:27017 |
-| Redis | 6379 | localhost:6379 |
 
 ## Infrastructure Credentials
 
 | Service | Username | Password |
 |---------|----------|----------|
 | PostgreSQL | `postgres` | See `.env` (`PGPASSWORD`) |
-| Redis | (none) | See `.env` (`REDIS_PASSWORD`) |
-| MinIO | `scmsfiles` | See `backend/.env` (`MINIO_ROOT_PASSWORD`) |
 | MongoDB | `scms` | See `backend/.env` (`MONGO_ROOT_PASSWORD`) |
-
-RabbitMQ is optional (ADR-008) and not part of the default stack.
 
 ## Manual Testing Checklist
 

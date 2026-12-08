@@ -54,7 +54,7 @@ const EMPTY = '' as never;
 
 export function OrganizationRegisterForm() {
   const [failure, setFailure] = useState<ApiError | null>(null);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<{ email: string; emailDeliveryFailed?: boolean } | null>(null);
 
   const form = useForm<Input, unknown, Output>({
     resolver: zodResolver(organizationFormSchema),
@@ -101,12 +101,12 @@ export function OrganizationRegisterForm() {
         return;
       }
       try {
-        await publicApi.post(
+        const res = await publicApi.post(
           '/auth/register/organization',
           { organization, admin },
           registrationResponseSchema,
         );
-        setDone(true);
+        setDone({ email: admin.email, emailDeliveryFailed: res.emailDeliveryFailed });
       } catch (err) {
         if (!(err instanceof ApiError)) throw err;
         if (err.code === 'email_taken') {
@@ -133,10 +133,21 @@ export function OrganizationRegisterForm() {
       <div className="max-w-md">
         <CircleCheck className="size-9 text-ok" aria-hidden />
         <h1 className="mt-4 font-display text-4xl">We have your registration</h1>
-        <p className="mt-3 text-ink-soft">
-          The platform team will review it. You can sign in once your organization is approved, and
-          we will send a confirmation link to the administrator&apos;s email.
-        </p>
+        {done.emailDeliveryFailed ? (
+          <>
+            <p className="mt-3 text-ink-soft">
+              Your organization registration was received, but we could not send the confirmation
+              email to <strong className="text-ink">{done.email}</strong>. Please request a new
+              verification email below.
+            </p>
+            <ResendVerifyEmail email={done.email} />
+          </>
+        ) : (
+          <p className="mt-3 text-ink-soft">
+            The platform team will review it. You can sign in once your organization is approved, and
+            we will send a confirmation link to the administrator&apos;s email.
+          </p>
+        )}
         <Button asChild size="lg" className="mt-6">
           <Link href="/login">Back to sign in</Link>
         </Button>
@@ -162,7 +173,7 @@ export function OrganizationRegisterForm() {
         </Alert>
       )}
 
-      <form method="post" onSubmit={onSubmit} noValidate className="mt-8 space-y-10">
+      <form onSubmit={onSubmit} noValidate className="mt-8 space-y-10">
         <fieldset className="space-y-4">
           <legend className="font-display text-2xl">Organization</legend>
 
@@ -249,13 +260,13 @@ export function OrganizationRegisterForm() {
                 <Select
                   {...c}
                   autoComplete="address-level1"
-                  {...register('organization.address.province', {
-                    onChange: () => {
-                      setValue('organization.address.districtId', EMPTY);
-                      setValue('organization.address.localLevelId', EMPTY);
-                      setValue('organization.address.ward', EMPTY);
-                    },
-                  })}
+                  value={watch('organization.address.province') || ''}
+                  onValueChange={(value) => {
+                    setValue('organization.address.province', value as typeof PROVINCES[number]);
+                    setValue('organization.address.districtId', EMPTY);
+                    setValue('organization.address.localLevelId', EMPTY);
+                    setValue('organization.address.ward', EMPTY);
+                  }}
                 >
                   <option value="">Choose a province</option>
                   {PROVINCES.map((p) => (
@@ -272,12 +283,12 @@ export function OrganizationRegisterForm() {
                 <Select
                   {...c}
                   disabled={!districts.data || districts.isFetching}
-                  {...register('organization.address.districtId', {
-                    onChange: () => {
-                      setValue('organization.address.localLevelId', EMPTY);
-                      setValue('organization.address.ward', EMPTY);
-                    },
-                  })}
+                  value={watch('organization.address.districtId') || ''}
+                  onValueChange={(value) => {
+                    setValue('organization.address.districtId', value);
+                    setValue('organization.address.localLevelId', EMPTY);
+                    setValue('organization.address.ward', EMPTY);
+                  }}
                 >
                   <option value="">
                     {districts.isFetching ? 'Loading districts' : 'Choose a district'}
@@ -316,7 +327,11 @@ export function OrganizationRegisterForm() {
                 <Select
                   {...c}
                   disabled={!districtId || localLevels.isFetching}
-                  {...register('organization.address.localLevelId')}
+                  value={watch('organization.address.localLevelId') || ''}
+                  onValueChange={(value) => {
+                    setValue('organization.address.localLevelId', value);
+                    setValue('organization.address.ward', EMPTY);
+                  }}
                 >
                   <option value="">{localLevels.isFetching ? 'Loading' : 'Choose one'}</option>
                   {localLevels.data?.map((l) => (
@@ -456,4 +471,48 @@ export function OrganizationRegisterForm() {
 /** Optional text fields are sent as missing, not as empty strings. */
 function blankToUndefined(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value : undefined;
+}
+
+/** Small form to re-request a verification email for an address. */
+function ResendVerifyEmail({ email }: { email: string }) {
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const onSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    setSending(true);
+    try {
+      await publicApi.post('/auth/request-verify-email', { email });
+      setSent(true);
+    } catch (error) {
+      setErr(error instanceof ApiError ? error.userMessage : 'Could not resend verification email.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  if (sent) {
+    return (
+      <p className="mt-4 text-sm text-ok">
+        A new verification email has been sent to <strong className="text-ink">{email}</strong>.
+      </p>
+    );
+  }
+
+  return (
+    <>
+      {err && (
+        <Alert tone="danger" className="mt-3">
+          {err}
+        </Alert>
+      )}
+      <form onSubmit={onSubmit} className="mt-4 space-y-2" noValidate>
+        <Button type="submit" size="sm" loading={sending} disabled={sending}>
+          {sending ? 'Sending…' : 'Resend verification email'}
+        </Button>
+      </form>
+    </>
+  );
 }

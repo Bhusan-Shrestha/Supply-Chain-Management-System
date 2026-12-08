@@ -1,26 +1,35 @@
-# SCMS backend (TypeScript + Express + PostgreSQL + MongoDB + Redis)
-FROM node:22-alpine
+# Stage 1: Build
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
-# Install pnpm
 RUN corepack enable && corepack prepare pnpm@12.18.0 --activate
 
-# Install dependencies (devDeps needed for TypeScript build)
-COPY package.json pnpm-lock.yaml* ./
 ENV CI=false
 ENV PNPM_ENABLE_PRE_POST_SCRIPTS=true
 RUN echo "enable-pre-post-scripts=true" > .npmrc
+
+COPY package.json pnpm-lock.yaml* ./
 RUN pnpm install --no-frozen-lockfile --ignore-scripts
 
-# Copy application source
 COPY . .
 
-# Build TypeScript
 RUN pnpm run build
 
-# Set production env after build
+# Stage 2: Runtime
+FROM node:22-alpine AS runner
+
+WORKDIR /app
+
 ENV NODE_ENV=production
+
+RUN corepack enable && corepack prepare pnpm@12.18.0 --activate
+
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/pnpm-lock.yaml* ./pnpm-lock.yaml*
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/migrations ./migrations
+COPY --from=builder /app/node_modules ./node_modules
 
 EXPOSE 4000
 

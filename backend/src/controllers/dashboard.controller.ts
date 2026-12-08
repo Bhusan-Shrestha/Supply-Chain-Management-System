@@ -4,7 +4,6 @@ import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { pool } from '../db/postgres.js';
 import { dashboardModel } from '../models/dashboard.model.js';
-import { exportService } from '../services/export.service.js';
 import { z } from 'zod';
 import { camelizeRows } from '../utils/camel.js';
 
@@ -86,7 +85,7 @@ export const dashboardController = {
   async createExport(req: Request, res: Response) {
     const { type, reportType } = z.object({
       type: z.enum(['pdf', 'excel']),
-      reportType: z.enum(['orders', 'inventory', 'customers', 'payments']),
+      reportType: z.enum(['orders', 'inventory', 'customers']),
     }).parse(req.body);
     const id = crypto.randomUUID();
     const orgId = req.user?.organizationId ?? null;
@@ -99,52 +98,6 @@ export const dashboardController = {
     const exportJob = await dashboardModel.getExportById(req.params.id as string);
     if (!exportJob) throw Object.assign(new Error('Export not found'), { statusCode: 404, isOperational: true });
     res.json(exportJob);
-  },
-
-  /** Process an export job: generate PDF/Excel and get download URL. */
-  async processExport(req: Request, res: Response) {
-    const exportJob = await dashboardModel.getExportById(req.params.id as string);
-    if (!exportJob) throw Object.assign(new Error('Export not found'), { statusCode: 404, isOperational: true });
-    if (exportJob.status !== 'pending') {
-      throw Object.assign(new Error(`Export already ${exportJob.status}`), { statusCode: 400, isOperational: true });
-    }
-
-    // Mark as processing
-    await dashboardModel.updateExport(req.params.id as string, { status: 'processing' });
-
-    try {
-      const result = await exportService.generateExport(
-        req.params.id as string,
-        exportJob.organizationId,
-        exportJob.type,
-        exportJob.reportType,
-      );
-
-      await dashboardModel.updateExport(req.params.id as string, {
-        status: 'completed',
-        downloadUrl: result.downloadUrl,
-        expiresAt: result.expiresAt,
-        rowCount: result.rowCount,
-        truncated: result.truncated,
-        totalRows: result.totalRows,
-      });
-
-      res.json({
-        id: req.params.id,
-        status: 'completed',
-        downloadUrl: result.downloadUrl,
-        expiresAt: result.expiresAt,
-        rowCount: result.rowCount,
-        truncated: result.truncated,
-        totalRows: result.totalRows,
-      });
-    } catch (err) {
-      await dashboardModel.updateExport(req.params.id as string, {
-        status: 'failed',
-        error: err instanceof Error ? err.message : String(err),
-      });
-      throw err;
-    }
   },
 
   /** List reviews. */

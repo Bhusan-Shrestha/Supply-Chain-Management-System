@@ -19,8 +19,6 @@ const envSchema = z.object({
   PGHOST: z.string().default('localhost'),
   PGPORT: z.coerce.number().int().default(5432),
   MONGODB_URL: z.string().url().default('mongodb://localhost:27017/scms'),
-  REDIS_URL: z.string().url().default('redis://localhost:6379'),
-  REDIS_PASSWORD: z.string().default('scms'),
   JWT_SECRET: z.string().min(32).default(defaultJwtSecret),
   JWT_ISSUER: z.string().default('scms-auth'),
   JWT_AUDIENCE: z.string().default('scms'),
@@ -32,11 +30,6 @@ const envSchema = z.object({
   MAIL_PORT: z.coerce.number().optional(),
   FROM_EMAIL: z.string().email().optional(),
   FRONTEND_URL: z.string().url().optional(),
-  MINIO_ENDPOINT: z.string().default('localhost:9000'),
-  MINIO_ROOT_USER: z.string().default('minioadmin'),
-  MINIO_ROOT_PASSWORD: z.string().default('minioadmin'),
-  MINIO_BUCKET: z.string().default('scms'),
-  MINIO_USE_SSL: z.coerce.boolean().default(false),
 });
 
 export const config = envSchema.parse(process.env);

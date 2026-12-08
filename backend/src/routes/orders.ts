@@ -30,9 +30,6 @@ router.delete('/cart', authenticate, requireAuth, asyncHandler(orderController.c
 
 router.post('/orders/:id/claims', authenticate, requireAuth, asyncHandler(orderController.createClaim.bind(orderController)));
 router.get('/orders/:id/claims', authenticate, requireAuth, asyncHandler(orderController.listClaims.bind(orderController)));
-router.post('/orders/:id/payments', authenticate, requireAuth, requirePermission('payment.record'), asyncHandler(orderController.recordPayment.bind(orderController)));
-router.get('/orders/:id/payments', authenticate, requireAuth, asyncHandler(orderController.listPayments.bind(orderController)));
-router.post('/orders/:id/payments/:paymentId/verify', authenticate, requireAuth, requirePermission('payment.confirm'), asyncHandler(orderController.verifyPayment.bind(orderController)));
 router.post('/orders/:id/returns', authenticate, requireAuth, requirePermission('return.request'), asyncHandler(orderController.createReturnFromOrder.bind(orderController)));
 router.post('/orders/:id/credit-notes', authenticate, requireAuth, requirePermission('credit.manage'), asyncHandler(orderController.createCreditNoteFromOrder.bind(orderController)));
 router.get('/orders/:id/credit-notes', authenticate, requireAuth, requirePermission('credit.manage'), asyncHandler(orderController.listCreditNotesByOrder.bind(orderController)));

@@ -19,6 +19,10 @@ export default function VerifyEmailPage() {
   const [verifying, setVerifying] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendEmail, setResendEmail] = useState('');
+  const [resendSent, setResendSent] = useState(false);
+  const [resendError, setResendError] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -30,6 +34,8 @@ export default function VerifyEmailPage() {
   useEffect(() => {
     if (!token) {
       setErrorMsg('No verification token provided. Please check your email or request a new one.');
+    } else {
+      setErrorMsg(null);
     }
   }, [token]);
 
@@ -48,6 +54,24 @@ export default function VerifyEmailPage() {
       setErrorMsg(err instanceof ApiError ? err.userMessage : 'Unable to verify email.');
     } finally {
       setVerifying(false);
+    }
+  };
+
+  const onResendSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResendError(null);
+    if (!resendEmail) {
+      setResendError('Please enter your email address.');
+      return;
+    }
+    setResending(true);
+    try {
+      await publicApi.post('/auth/request-verify-email', { email: resendEmail });
+      setResendSent(true);
+    } catch (err) {
+      setResendError(err instanceof ApiError ? err.userMessage : 'Unable to resend verification email.');
+    } finally {
+      setResending(false);
     }
   };
 
@@ -105,12 +129,45 @@ export default function VerifyEmailPage() {
         </Link>
       </p>
       <p className="mt-2 text-sm text-ink-soft">
-        Didn't receive a token?{' '}
+        Didn't receive a token? Request a new verification email below.
+      </p>
+      {resendSent ? (
+        <p className="mt-2 text-sm text-ok">
+          A new verification email has been sent to{' '}
+          <strong className="text-ink">{resendEmail}</strong>. Check your inbox.
+        </p>
+      ) : (
+        <form onSubmit={onResendSubmit} noValidate className="mt-4 space-y-2">
+          <Field label="Email address" error={!resendEmail ? 'Required to resend.' : undefined}>
+            {({ id }) => (
+              <Input
+                id={id}
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                value={resendEmail}
+                onChange={(e) => setResendEmail(e.target.value)}
+                placeholder="you@example.com"
+              />
+            )}
+          </Field>
+          {resendError && (
+            <Alert tone="danger" className="mt-2">
+              {resendError}
+            </Alert>
+          )}
+          <Button type="submit" size="sm" loading={resending} disabled={resending || !resendEmail}>
+            {resending ? 'Sending…' : 'Resend verification email'}
+          </Button>
+        </form>
+      )}
+      <p className="mt-6 text-sm text-ink-soft">
+        Already verified?{' '}
         <Link
-          href="/forgot-password"
+          href="/login"
           className="font-medium text-ink underline underline-offset-4 hover:text-spruce dark:hover:text-signal"
         >
-          Request password reset
+          Sign in
         </Link>
       </p>
     </div>

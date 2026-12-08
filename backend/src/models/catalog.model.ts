@@ -147,62 +147,6 @@ export const catalogModel = {
       unitPrice: input.unitPrice, active: true };
   },
 
-  /** List unit conversions. */
-  async listUnitConversions() {
-    const result = await pool.query(`SELECT * FROM unit_conversions ORDER BY from_unit, to_unit`);
-    const rows = camelizeRows(result.rows);
-    return { data: rows, items: rows, meta: { total: rows.length, page: 1, limit: rows.length } };
-  },
-
-  /** Create a unit conversion. */
-  async createUnitConversion(id: string, orgId: string | null, input: Record<string, unknown>) {
-    await pool.query(
-      `INSERT INTO unit_conversions (id, organization_id, from_unit, to_unit, factor, active)
-       VALUES ($1, $2, $3, $4, $5, true)`,
-      [id, orgId, input.fromUnit, input.toUnit, input.factor],
-    );
-    return { id, fromUnit: input.fromUnit, toUnit: input.toUnit, factor: input.factor, active: true };
-  },
-
-  /** Convert quantity between units. */
-  async convertQuantity(orgId: string | null, fromUnit: string, toUnit: string, quantity: number) {
-    const result = await pool.query(
-      `SELECT * FROM unit_conversions WHERE organization_id = $1 AND from_unit = $2 AND to_unit = $3 AND active = true`,
-      [orgId, fromUnit, toUnit],
-    );
-    if (result.rows.length === 0) throw Object.assign(new Error('Conversion not found'), { statusCode: 404, isOperational: true });
-    const row = result.rows[0];
-    return { convertedQuantity: quantity * row.factor, factor: row.factor };
-  },
-
-  /** Get price for quantity with tier pricing. */
-  async priceForQuantity(orgId: string | null, productId: string, quantity: number) {
-    const product = await pool.query(`SELECT * FROM products WHERE id = $1`, [productId]);
-    if (product.rows.length === 0) throw Object.assign(new Error('Product not found'), { statusCode: 404, isOperational: true });
-    const p = product.rows[0];
-    if (p.organization_id !== orgId) throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
-
-    const tiers = await pool.query(
-      `SELECT * FROM price_tiers
-       WHERE product_id = $1 AND organization_id = $2 AND active = true
-       ORDER BY min_quantity DESC`,
-      [productId, p.organization_id],
-    );
-    let tierApplied: { min_quantity: number; unit_price: string } | null = null;
-    for (const t of tiers.rows) {
-      if (quantity >= t.min_quantity) { tierApplied = t; break; }
-    }
-
-    const unitPrice = tierApplied ? tierApplied.unit_price : p.price;
-    const lineTotalCents = Math.round(Number(unitPrice) * 100) * quantity;
-
-    return {
-      unitPrice,
-      lineTotal: (lineTotalCents / 100).toFixed(2),
-      tierApplied: tierApplied ? tierApplied.min_quantity : null,
-    };
-  },
-
   /** Trace a batch. */
   async traceBatch(batchId: string, orgId: string | null, userKind: string) {
     const batch = await pool.query(`SELECT * FROM batches WHERE id = $1`, [batchId]);
