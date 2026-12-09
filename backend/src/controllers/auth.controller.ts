@@ -2,7 +2,6 @@
 
 import type { Request, Response } from 'express';
 import { createHash, randomUUID } from 'node:crypto';
-import { pool } from '../db/postgres.js';
 import { authModel } from '../models/auth.model.js';
 import { organizationModel } from '../models/organization.model.js';
 import { jwt, signAccessToken, signRefreshToken, signEmailVerificationToken } from '../utils/jwt.js';
@@ -68,17 +67,7 @@ export const authController = {
     }
     if (!user.approved) throw Object.assign(new Error('Account not approved'), { statusCode: 401, isOperational: true });
     if (!user.verified) {
-      // Auto-resend verification email on login attempt so the user gets a fresh link
-      // without having to navigate away from the sign-in page.
-      const token = signEmailVerificationToken(user.id, user.email);
-      const tokenHash = createHash('sha256').update(token).digest('hex');
-      await authModel.setVerificationToken(user.id, tokenHash);
-      try {
-        await sendVerifyEmail(user.email, token, user.name);
-      } catch {
-        // Email delivery failure should not block the error response; the user can retry.
-      }
-      const err: any = new Error('Email not verified. A new verification email has been sent to your inbox.');
+      const err: any = new Error('Email not verified. Request a verification email instead.');
       err.statusCode = 401;
       err.isOperational = true;
       err.code = 'email_not_verified';
@@ -184,7 +173,7 @@ export const authController = {
     if (typeof refreshToken === 'string') {
       await authModel.revokeSessionByRefreshToken(refreshToken);
     }
-    res.clearCookie('scms_refresh', { path: '/api/v1/auth' });
+    res.clearCookie('scms_refresh', { path: '/api/v1' });
     res.status(204).end();
   },
 
@@ -212,11 +201,7 @@ export const authController = {
     await organizationModel.create(orgId, organization.name, organization.type, organization.panVat,
       organization.mobile ?? null, organization.address ?? {});
     // Org admin is not verified until they verify email; not approved until org is approved
-    await pool.query(
-      `INSERT INTO users (id, name, email, password_hash, kind, organization_id, permissions, approved, verified, active, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, false, false, true, NOW(), NOW())`,
-      [userId, admin.name, admin.email.toLowerCase(), passwordHash, 'org_admin', orgId, JSON.stringify(DEFAULT_ORG_ADMIN_PERMISSIONS)],
-    );
+    await authModel.createOrgAdmin(userId, orgId, admin.name, admin.email, passwordHash, DEFAULT_ORG_ADMIN_PERMISSIONS, false);
 
     // Generate email verification token for the org admin
     const token = signEmailVerificationToken(userId, admin.email);

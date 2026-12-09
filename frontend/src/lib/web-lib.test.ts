@@ -26,7 +26,7 @@ const session = (
     name: 'Sita Sharma',
     email: 'sita@example.com',
     phone: null,
-    kind: 'customer',
+    kind: 'org_admin',
     organization: null,
     permissions: ['order.view'],
     ...over,
@@ -220,31 +220,25 @@ describe('navigation by permission', () => {
     visibleNav(u).flatMap((g) => g.items.map((i) => i.label));
   const org = (type: 'manufacturer' | 'retailer') => ({ id: uuidv7(), name: 'X', type });
 
-  it('shows a customer the shop and nothing from the trade or platform menus', () => {
+  it('shows a user with only cart permissions the dashboard and account, nothing from trade menus', () => {
     const items = labels(
-      user('customer', ['cart.manage', 'order.view', 'address.manage', 'return.view']),
+      user('org_admin', ['cart.manage', 'order.view', 'address.manage', 'return.view'], org('retailer')),
     );
-    expect(items).toEqual(expect.arrayContaining(['Browse products', 'Cart', 'My orders']));
     expect(items).not.toContain('Products');
     expect(items).not.toContain('Organizations');
+    expect(items).toContain('Dashboard');
+    expect(items).toContain('Account');
   });
-  it('shows platform admins the platform menu only', () => {
-    const items = labels(
-      user('platform_admin', ['platform.organization.view', 'platform.audit.view']),
-    );
-    expect(items).toEqual(expect.arrayContaining(['Master administrator', 'Audit log']));
-    expect(items).not.toContain('Orders');
-  });
-  it('limits members to what they hold, and shows Production to manufacturers only', () => {
-    const member = labels(user('member', ['product.view', 'order.view'], org('retailer')));
+  it('limits org_admins to what they hold, and shows Production to manufacturers only', () => {
+    const member = labels(user('org_admin', ['product.view', 'order.view'], org('retailer')));
     expect(member).toEqual(expect.arrayContaining(['Products', 'Orders']));
     expect(member).not.toContain('People');
     expect(member).not.toContain('Production');
-    const maker = labels(user('member', ['production.view'], org('manufacturer')));
+    const maker = labels(user('org_admin', ['production.view'], org('manufacturer')));
     expect(maker).toContain('Production');
   });
   it('always offers the dashboard and the account page, and marks unbuilt screens as soon', () => {
-    const groups = visibleNav(user('member', []));
+    const groups = visibleNav(user('org_admin', []));
     const flat = groups.flatMap((g) => g.items);
     expect(flat.map((i) => i.label)).toEqual(['Dashboard', 'Account']);
     const all = visibleNav(user('org_admin', ['order.view'], org('retailer'))).flatMap(

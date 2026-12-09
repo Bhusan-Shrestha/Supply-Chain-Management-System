@@ -2,7 +2,7 @@ import jwtLib from 'jsonwebtoken';
 import type { SignOptions } from 'jsonwebtoken';
 import { config } from '../config/index.js';
 
-const secret = config.JWT_SECRET;
+const secret = config.JWT_SECRET!; // Guaranteed set: production guard rejects missing/weak JWT_SECRET; tests set it via setup.ts
 
 export const jwt = {
   signToken(payload: Record<string, unknown>, options: SignOptions = {}): string {

@@ -140,25 +140,14 @@ export const authModel = {
   },
 
   /** Create an organization admin user. */
-  async createOrgAdmin(id: string, orgId: string, name: string, email: string, passwordHash: string, permissions: string[]): Promise<void> {
+  async createOrgAdmin(id: string, orgId: string, name: string, email: string, passwordHash: string, permissions: string[], verified = false): Promise<void> {
     await pool.query(
       `INSERT INTO users (id, name, email, password_hash, kind, organization_id, permissions, approved, verified, active, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, false, true, true, NOW(), NOW())`,
-      [id, name, email.toLowerCase(), passwordHash, 'org_admin', orgId, JSON.stringify(permissions)],
+       VALUES ($1, $2, $3, $4, $5, $6, $7, false, $8, true, NOW(), NOW())`,
+      [id, name, email.toLowerCase(), passwordHash, 'org_admin', orgId, JSON.stringify(permissions), verified],
     );
   },
 
-  /** Create a user (org_admin only, organization required). */
-  async createUser(input: { name: string; email: string; kind: string; organizationId: string; permissions: string[] }): Promise<{ id: string; name: string; email: string; kind: string; organizationId: string; permissions: string[] }> {
-    const id = randomUUID();
-    const passwordHash = await sha256(randomUUID());
-    await pool.query(
-      `INSERT INTO users (id, name, email, password_hash, kind, organization_id, permissions, approved, verified, active, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, false, true, true, NOW(), NOW())`,
-      [id, input.name, input.email.toLowerCase(), passwordHash, input.kind, input.organizationId, JSON.stringify(input.permissions)],
-    );
-    return { id, name: input.name, email: input.email, kind: input.kind, organizationId: input.organizationId, permissions: input.permissions };
-  },
   async emailTaken(email: string): Promise<boolean> {
     const result = await pool.query(`SELECT id FROM users WHERE email = $1`, [email.toLowerCase()]);
     return result.rows.length > 0;

@@ -69,7 +69,6 @@ export const NAV: NavGroup[] = [
         href: '/dashboard',
         status: 'ready',
         kinds: ORG,
-        anyOf: ['dashboard.view'],
       },
     ],
   },

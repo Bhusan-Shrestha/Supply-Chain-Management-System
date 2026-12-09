@@ -22,7 +22,8 @@ router.post('/orders/:id/process', authenticate, requireAuth, requirePermission(
 router.post('/orders/:id/ship', authenticate, requireAuth, requirePermission('order.process'), asyncHandler(orderController.ship.bind(orderController)));
 router.post('/orders/:id/receive', authenticate, requireAuth, requirePermission('order.receive'), asyncHandler(orderController.receive.bind(orderController)));
 router.post('/orders/:id/complete', authenticate, requireAuth, requirePermission('order.process'), asyncHandler(orderController.complete.bind(orderController)));
-router.post('/orders/:id/reopen', authenticate, requireAuth, requirePermission('order.cancel'), asyncHandler(orderController.reopen.bind(orderController)));router.get('/cart', authenticate, requireAuth, asyncHandler(orderController.getCart.bind(orderController)));
+router.post('/orders/:id/reopen', authenticate, requireAuth, requirePermission('order.cancel'), asyncHandler(orderController.reopen.bind(orderController)));
+router.get('/cart', authenticate, requireAuth, asyncHandler(orderController.getCart.bind(orderController)));
 router.post('/cart', authenticate, requireAuth, requirePermission('order.create'), asyncHandler(orderController.createCart.bind(orderController)));
 router.post('/cart/lines', authenticate, requireAuth, requirePermission('order.create'), asyncHandler(orderController.addCartLine.bind(orderController)));
 router.delete('/cart/lines/:productId', authenticate, requireAuth, asyncHandler(orderController.removeCartLine.bind(orderController)));

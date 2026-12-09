@@ -1,8 +1,6 @@
 import 'dotenv/config';
 import { z } from 'zod';
 
-const defaultJwtSecret = 'change_this_jwt_secret_in_production';
-
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
@@ -19,7 +17,7 @@ const envSchema = z.object({
   PGHOST: z.string().default('localhost'),
   PGPORT: z.coerce.number().int().default(5432),
   MONGODB_URL: z.string().url().default('mongodb://localhost:27017/scms'),
-  JWT_SECRET: z.string().min(32).default(defaultJwtSecret),
+  JWT_SECRET: z.string().min(32).optional(),
   JWT_ISSUER: z.string().default('scms-auth'),
   JWT_AUDIENCE: z.string().default('scms'),
   APP_NAME: z.string().default('SCMS'),
@@ -40,9 +38,18 @@ const envSchema = z.object({
 
 export const config = envSchema.parse(process.env);
 
-if (config.NODE_ENV === 'production' &&
-  (!process.env.JWT_SECRET || [defaultJwtSecret, 'local-development-secret-change-me'].includes(config.JWT_SECRET))) {
-  throw new Error('JWT_SECRET must be explicitly configured with a unique secret of at least 32 characters in production');
+const knownWeakSecrets = [
+  'change_this_jwt_secret_in_production',
+  'local-development-secret-change-me',
+];
+
+if (config.NODE_ENV === 'production') {
+  if (!process.env.JWT_SECRET) {
+    throw new Error('JWT_SECRET must be explicitly configured with a unique secret of at least 32 characters in production');
+  }
+  if (config.JWT_SECRET && knownWeakSecrets.includes(config.JWT_SECRET)) {
+    throw new Error('JWT_SECRET must not be a known weak or default value in production');
+  }
 }
 
 if (config.SEED_DEMO_USERS === 'true' && config.NODE_ENV !== 'development' && config.NODE_ENV !== 'test') {

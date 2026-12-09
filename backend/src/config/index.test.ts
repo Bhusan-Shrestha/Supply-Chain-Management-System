@@ -18,9 +18,18 @@ afterEach(() => {
 });
 
 describe('production JWT configuration', () => {
-  it('rejects the built-in JWT secret in production', async () => {
+  it('rejects a weak/default JWT secret in production', async () => {
     process.env.NODE_ENV = 'production';
     process.env.JWT_SECRET = 'change_this_jwt_secret_in_production';
+    delete process.env.SEED_DEMO_USERS;
+    vi.resetModules();
+
+    await expect(import('./index.js')).rejects.toThrow('known weak');
+  });
+
+  it('rejects a missing JWT secret in production', async () => {
+    process.env.NODE_ENV = 'production';
+    delete process.env.JWT_SECRET;
     delete process.env.SEED_DEMO_USERS;
     vi.resetModules();
 
@@ -39,6 +48,7 @@ describe('production JWT configuration', () => {
   it('requires an explicit password before enabling demo-user seeding', async () => {
     process.env.NODE_ENV = 'development';
     process.env.SEED_DEMO_USERS = 'true';
+    process.env.JWT_SECRET = 'a-test-secret-that-is-long-enough-123456';
     delete process.env.DEMO_USER_PASSWORD;
     vi.resetModules();
 

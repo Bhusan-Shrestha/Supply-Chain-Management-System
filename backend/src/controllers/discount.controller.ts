@@ -60,7 +60,4 @@ export const discountController = {
   },
 };
 
-import { randomUUID } from 'node:crypto';
-const crypto = { randomUUID };
-
 

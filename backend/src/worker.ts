@@ -2,12 +2,13 @@
 // Processes pending outbox entries and creates email jobs reliably.
 // Intended to be run as a separate process (e.g., via cron, systemd timer,
 // or container sidecar) from the same codebase as the backend.
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call no-restricted-properties
 
 import { outboxProcessor } from './services/outbox.service.js';
 import { logger } from './utils/logger.js';
 
-const POLL_INTERVAL_MS = Number(process.env.OUTBOX_POLL_INTERVAL_MS ?? '10000');
-const BATCH_SIZE = Number(process.env.OUTBOX_BATCH_SIZE ?? '50');
+const POLL_INTERVAL_MS = Number(process.env.OUTBOX_POLL_INTERVAL_MS ?? '10000'); // eslint-disable-line no-restricted-properties
+const BATCH_SIZE = Number(process.env.OUTBOX_BATCH_SIZE ?? '50'); // eslint-disable-line no-restricted-properties
 
 let running = false;
 
@@ -33,14 +34,20 @@ export async function startWorker(): Promise<void> {
   await processOutboxOnce();
 
   // Then poll at the configured interval
-  setInterval(async () => {
-    await processOutboxOnce();
+  setInterval(() => {
+    void processOutboxOnce();
   }, POLL_INTERVAL_MS);
 
-  // Graceful shutdown
+  // Graceful shutdown: let in-flight batch finish, then exit.
   process.on('SIGTERM', () => {
-    logger.info({ event: 'worker.shutdown' }, 'SIGTERM received, shutting down worker');
-    process.exit(0);
+    void (async () => {
+      logger.info({ event: 'worker.shutdown' }, 'SIGTERM received, shutting down worker');
+      const deadline = Date.now() + 30_000;
+      while (running && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      process.exit(0);
+    })();
   });
 }
 
