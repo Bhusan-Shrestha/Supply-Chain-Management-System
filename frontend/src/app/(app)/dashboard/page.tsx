@@ -42,7 +42,6 @@ const dashboardOrgSchema = z.object({
     total_reserved: z.number(),
     total_available: z.number(),
   }),
-  customers: z.object({ customer_count: z.number() }),
 });
 
 type OrgDashboard = z.infer<typeof dashboardOrgSchema>;
@@ -128,11 +127,8 @@ export default function DashboardPage() {
     : '0.00';
   const totalStock = orgDashboard ? orgDashboard.stock.total_stock : 0;
   const totalReserved = orgDashboard ? orgDashboard.stock.total_reserved : 0;
-  const totalCustomers = orgDashboard ? orgDashboard.customers.customer_count : 0;
-
   const kpiCards = loading ? (
     <>
-      <SkeletonCard className="h-24" />
       <SkeletonCard className="h-24" />
       <SkeletonCard className="h-24" />
       <SkeletonCard className="h-24" />
@@ -152,13 +148,6 @@ export default function DashboardPage() {
         delta={totalReserved > 0 ? `${totalReserved} reserved` : 'Pending catalog data'}
         icon={<Truck />}
         tone={totalStock > 0 ? 'ok' : 'warn'}
-      />
-      <KpiCard
-        title="Customers"
-        value={totalCustomers}
-        delta={totalCustomers > 0 ? 'Registered customers' : 'Awaiting first customer'}
-        icon={<User />}
-        tone="info"
       />
     </>
   );

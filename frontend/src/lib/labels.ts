@@ -1,7 +1,7 @@
 import type { OrgType, Permission, RoleKind } from '@scms/schemas';
 
 export const ROLE_LABEL: Record<RoleKind, string> = {
-  org_admin: 'Organization administrator',
+  org_admin: 'Organization',
 };
 
 export const ORG_TYPE_LABEL: Record<OrgType, string> = {
@@ -13,7 +13,7 @@ export const ORG_TYPE_LABEL: Record<OrgType, string> = {
 export const ORG_TYPE_BLURB: Record<OrgType, string> = {
   manufacturer: 'Makes products. Sells to wholesalers and to other manufacturers.',
   wholesaler: 'Buys in bulk from manufacturers and wholesalers. Supplies retailers.',
-  retailer: 'Buys from wholesalers. Sells to customers.',
+  retailer: 'Buys from wholesalers. Sells to retailers and consumers.',
 };
 
 const VERBS: Record<string, string> = {

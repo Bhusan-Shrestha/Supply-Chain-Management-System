@@ -93,9 +93,9 @@ export function createSessionManager(request: Request = rawRequest) {
         { method: 'POST', body: { email, password, rememberMe } },
         loginResponseSchema,
       );
-      if ('status' in response) return response;
+      if ('status' in response) return response as LoginResult;
       apply(response);
-      return { status: 'authenticated' };
+      return { status: 'authenticated' as const };
     },
 
     async logout(): Promise<void> {

@@ -1,5 +1,6 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
+import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { auditModel } from '../models/audit.model.js';
 import { z } from 'zod';
@@ -38,7 +39,7 @@ export const auditController = {
       oldValue: z.string().optional(),
       newValue: z.string().optional(),
     }).parse(req.body);
-    const id = crypto.randomUUID();
+    const id = randomUUID();
     const created = await auditModel.create(id, {
       organizationId: req.user?.organizationId ?? null,
       actorId: req.user?.id,

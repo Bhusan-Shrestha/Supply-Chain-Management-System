@@ -1,5 +1,6 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
+import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { returnModel } from '../models/return.model.js';
 import { z } from 'zod';
@@ -22,7 +23,7 @@ export const returnController = {
       orderId: z.string().uuid(),
       reason: z.string().min(1).max(500),
     }).parse(req.body);
-    const id = crypto.randomUUID();
+    const id = randomUUID();
     const orgId = req.user?.organizationId ?? null;
     const created = await returnModel.create(id, orderId, orgId, reason);
     res.status(201).json(created);
