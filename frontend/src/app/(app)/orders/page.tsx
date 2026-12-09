@@ -34,7 +34,7 @@ const ordersResponseSchema = z.object({
       sellerOrganizationId: z.string(),
       sellerOrganizationType: z.string(),
       buyerOrganizationId: z.string().nullable(),
-      buyerOrganizationType: z.string().optional(),
+      buyerOrganizationType: z.string().nullable(),
       status: z.enum(ORDER_STATUSES),
       lines: z.array(
         z.object({
