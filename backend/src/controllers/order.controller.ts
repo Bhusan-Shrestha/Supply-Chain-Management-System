@@ -172,9 +172,16 @@ export const orderController = {
 
   async receive(req: Request, res: Response) {
     const user = req.user;
+    const { receivedQuantities, discrepancyReason } = z.object({
+      receivedQuantities: z.array(z.object({
+        productId: z.string().uuid(),
+        quantity: z.number().int().min(0),
+      })).optional(),
+      discrepancyReason: z.string().max(500).optional(),
+    }).parse(req.body);
     await orderModel.transitionStatus(
       req.params.id as string, 'Received', 'Shipped', 'buyer', user.id, user.email,
-      null, user.organizationId ?? null,
+      discrepancyReason ?? null, user.organizationId ?? null, receivedQuantities,
     );
     res.json({ id: req.params.id, status: 'Received' });
   },
