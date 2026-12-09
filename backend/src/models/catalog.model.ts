@@ -1,7 +1,8 @@
-// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import { pool } from '../db/postgres.js';
 import { camelizeKeys, camelizeRows } from '../utils/camel.js';
+import { getPresignedUrl, deleteObject } from '../utils/minio.js';
 
 export const catalogModel = {
   /** List products with optional org scope, search, pagination. */
@@ -197,14 +198,31 @@ export const catalogModel = {
     };
   },
 
-  /** List images for a product. */
+  /** List images for a product. Generates presigned URLs for each image. */
   async listProductImages(productId: string, orgId: string | null) {
     const result = await pool.query(
       `SELECT * FROM product_images WHERE product_id = $1 AND organization_id IS NOT DISTINCT FROM $2
        ORDER BY sort_order ASC, created_at ASC`,
       [productId, orgId],
     );
-    return camelizeRows(result.rows);
+    const images = [];
+    for (const row of result.rows) {
+      const imageUrl = row.object_name
+        ? await getPresignedUrl(row.object_name, 3600)
+        : row.image_url;
+      images.push({
+        id: row.id,
+        productId: row.product_id,
+        organizationId: row.organization_id,
+        imageUrl,
+        objectName: row.object_name,
+        altText: row.alt_text,
+        sortOrder: row.sort_order,
+        isPrimary: row.is_primary,
+        createdAt: row.created_at,
+      });
+    }
+    return images;
   },
 
   /** Add an image to a product (max 2 images per product). */
@@ -253,24 +271,36 @@ export const catalogModel = {
       );
     }
 
+    const objectName = String(input.objectName);
     await pool.query(
-      `INSERT INTO product_images (id, product_id, organization_id, image_url, alt_text, sort_order, is_primary)
+      `INSERT INTO product_images (id, product_id, organization_id, object_name, alt_text, sort_order, is_primary)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [id, productId, orgId, input.imageUrl, input.altText ?? null, sortOrder, isPrimary || existingCount === 0],
+      [id, productId, orgId, objectName, input.altText ?? null, sortOrder, isPrimary || existingCount === 0],
     );
-    return { id, productId, imageUrl: input.imageUrl, altText: input.altText ?? null,
+    const imageUrl = await getPresignedUrl(objectName, 3600);
+    return { id, productId, imageUrl, objectName, altText: input.altText ?? null,
       sortOrder, isPrimary: isPrimary || existingCount === 0 };
   },
 
-  /** Delete a product image (scoped to org). */
+  /** Delete a product image (scoped to org). Also removes from MinIO. */
   async deleteProductImage(imageId: string, orgId: string | null) {
     const result = await pool.query(
-      `DELETE FROM product_images WHERE id = $1 AND organization_id IS NOT DISTINCT FROM $2
-       RETURNING id`,
+      `SELECT object_name FROM product_images WHERE id = $1 AND organization_id IS NOT DISTINCT FROM $2`,
       [imageId, orgId],
     );
     if (result.rows.length === 0) {
       throw Object.assign(new Error('Image not found'), { statusCode: 404, isOperational: true });
+    }
+    const objectName = result.rows[0].object_name;
+    await pool.query(
+      `DELETE FROM product_images WHERE id = $1 AND organization_id IS NOT DISTINCT FROM $2`,
+      [imageId, orgId],
+    );
+    // Best-effort delete from MinIO
+    try {
+      await deleteObject(objectName);
+    } catch {
+      // Ignore MinIO errors on delete
     }
     return { id: imageId };
   },
@@ -296,4 +326,3 @@ export const catalogModel = {
     return { id: imageId, isPrimary: true };
   },
 };
-

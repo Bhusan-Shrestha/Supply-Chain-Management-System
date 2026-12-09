@@ -1,4 +1,4 @@
-// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -199,18 +199,18 @@ export const productController = {
     res.json(images);
   },
 
-  /** Upload/add a product image (max 2). */
+  /** Upload/add a product image (max 2). Accepts objectName from MinIO upload. */
   async createProductImage(req: Request, res: Response) {
     const { productId } = z.object({ productId: z.string().uuid() }).parse(req.params);
-    const { imageUrl, altText, isPrimary } = z.object({
-      imageUrl: z.string().url(),
+    const { objectName, altText, isPrimary } = z.object({
+      objectName: z.string().min(1),
       altText: z.string().min(1).max(200).optional(),
       isPrimary: z.boolean().optional(),
     }).parse(req.body);
     const orgId = req.user?.organizationId ?? null;
     const id = crypto.randomUUID();
     const created = await catalogModel.createProductImage(id, productId, orgId, {
-      imageUrl, altText: altText ?? null, isPrimary: isPrimary ?? false,
+      objectName, altText: altText ?? null, isPrimary: isPrimary ?? false,
     });
     res.status(201).json(created);
   },
@@ -231,5 +231,3 @@ export const productController = {
     res.json(result);
   },
 };
-
-

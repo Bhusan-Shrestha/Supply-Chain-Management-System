@@ -1,4 +1,4 @@
-// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -111,8 +111,6 @@ export const orderController = {
       total: pricedOrder.total, idempotencyKey,
     });
     await orderModel.createOrderLines(id, pricedOrder.lines);
-
-    // Reserve stock at the seller's warehouses (stock locked at Pending, per spec)
     await orderModel.reserveOrderStock(id, sellerOrganizationId);
 
     // Record initial status history
@@ -304,5 +302,3 @@ export const orderController = {
     res.json(notes);
   },
 };
-
-

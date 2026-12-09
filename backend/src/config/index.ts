@@ -30,6 +30,12 @@ const envSchema = z.object({
   MAIL_PORT: z.coerce.number().optional(),
   FROM_EMAIL: z.string().email().optional(),
   FRONTEND_URL: z.string().url().optional(),
+  MINIO_ENDPOINT: z.string().default('localhost'),
+  MINIO_PORT: z.coerce.number().int().default(9000),
+  MINIO_ROOT_USER: z.string().default('minioadmin'),
+  MINIO_ROOT_PASSWORD: z.string().default('minioadmin123'),
+  MINIO_BUCKET: z.string().default('scms-files'),
+  MINIO_USE_SSL: z.coerce.boolean().default(false),
 });
 
 export const config = envSchema.parse(process.env);

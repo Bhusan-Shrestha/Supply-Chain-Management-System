@@ -4,8 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
-import { Package, Plus, Search, X } from 'lucide-react';
-import { createProductSchema, type Product } from '@scms/schemas';
+import { ArrowUp, ClipboardList, Image, Plus, Search, X } from 'lucide-react';
+import {
+  createProductSchema,
+  type Product,
+} from '@scms/schemas';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -131,7 +134,6 @@ function ProductsContent() {
         </Alert>
       )}
 
-      {/* Lightweight search and filter bar */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div className="relative w-full max-w-sm">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
@@ -152,7 +154,7 @@ function ProductsContent() {
         <div className="py-12 text-center text-sm text-ink-soft">Loading catalog items...</div>
       ) : filteredProducts.length === 0 ? (
         <EmptyState
-          icon={Package}
+          icon={ClipboardList}
           title={search ? 'No matching products' : 'No products found'}
           action={
             canCreate && !search ? (
@@ -224,7 +226,6 @@ function ProductsContent() {
         </Sheet>
       )}
 
-      {/* Lightweight Modal for New Product */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
           <div className="w-full max-w-lg rounded-sm border border-rail-strong bg-surface shadow-xl">
