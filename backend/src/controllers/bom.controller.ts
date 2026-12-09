@@ -1,5 +1,6 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
+import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { bomModel } from '../models/bom.model.js';
 import { z } from 'zod';
@@ -26,7 +27,7 @@ export const bomController = {
         quantity: z.number().int().positive(),
       })).min(1).max(40),
     }).parse(req.body);
-    const id = crypto.randomUUID();
+    const id = randomUUID();
     const orgId = req.user?.organizationId ?? null;
     const created = await bomModel.create(id, orgId, { finishedProductId, version, lines });
     res.status(201).json(created);

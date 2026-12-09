@@ -28,7 +28,7 @@ export const productionModel = {
   /** Run a production: consume inputs, create output batch, record wastage. */
   async runProduction(id: string, orgId: string | null, input: Record<string, unknown>) {
     const client = await pool.connect();
-    const outputBatchId = '';
+    let outputBatchId: string | undefined;
     let outputQuantity = 0;
     let wastage = 0;
     try {
@@ -89,7 +89,7 @@ export const productionModel = {
       }
 
       // Create output batch
-      const outputBatchId = randomUUID();
+      outputBatchId = randomUUID();
       await client.query(
         `INSERT INTO batches (id, organization_id, product_id, batch_number, manufacturing_date, expiry_date, initial_quantity, current_quantity, created_at)
          VALUES ($1, $2, $3, $4, NOW(), NULL, $5, $5, NOW())`,

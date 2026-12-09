@@ -35,7 +35,7 @@ const createReturnSchema = z.object({
   pickupRequested: z.boolean().default(false),
 });
 
-type Return = z.infer<typeof returnsResponseSchema>['data'][number];
+type Return = z.infer<typeof returnsResponseSchema>[number];
 
 type BadgeTone = 'neutral' | 'ok' | 'warn' | 'danger' | 'info' | 'signal';
 const STATUS_BADGE: Record<string, BadgeTone> = {

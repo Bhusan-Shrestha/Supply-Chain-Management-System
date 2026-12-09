@@ -68,7 +68,7 @@ export default function ForgotPasswordPage() {
       )}
 
       <form method="post" onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
-        <Field label="Email" error={errorMsg && 'Please enter a valid email address.'}>
+        <Field label="Email" error={errorMsg ? 'Please enter a valid email address.' : undefined}>
           {({ id }) => (
             <Input
               id={id}

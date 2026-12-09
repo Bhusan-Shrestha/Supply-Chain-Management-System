@@ -99,7 +99,7 @@ export default function ResetPasswordPage() {
         </Alert>
       )}
 
-      <form method="post" onSubmit={onSubmit} noValidate className="mt-6 space-y-4" disabled={!token}>
+      <form method="post" onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
         <Field label="New password" error={password.length > 0 && password.length < 10 ? 'Password must be at least 10 characters.' : undefined}>
           {({ id }) => (
             <PasswordInput

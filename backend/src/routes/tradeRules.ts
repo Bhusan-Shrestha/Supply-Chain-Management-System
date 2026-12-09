@@ -10,8 +10,8 @@ function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => P
 }
 
 router.get('/trade-rules', authenticate, requireAuth, asyncHandler(tradeRuleController.list.bind(tradeRuleController)));
-router.post('/trade-rules', authenticate, requireAuth, requirePermission('platform.organization.review'), asyncHandler(tradeRuleController.create.bind(tradeRuleController)));
-router.patch('/trade-rules/:id', authenticate, requireAuth, requirePermission('platform.organization.review'), asyncHandler(tradeRuleController.update.bind(tradeRuleController)));
+router.post('/trade-rules', authenticate, requireAuth, requirePermission('approval.manage_rules'), asyncHandler(tradeRuleController.create.bind(tradeRuleController)));
+router.patch('/trade-rules/:id', authenticate, requireAuth, requirePermission('approval.manage_rules'), asyncHandler(tradeRuleController.update.bind(tradeRuleController)));
 router.get('/trade-rules/check', authenticate, requireAuth, asyncHandler(tradeRuleController.check.bind(tradeRuleController)));
 
 export default router;
