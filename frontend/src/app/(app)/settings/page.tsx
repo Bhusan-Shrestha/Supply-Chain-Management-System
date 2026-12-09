@@ -33,7 +33,7 @@ const profileSchema = z.object({
 function SettingsPageContent() {
   const user = useUser();
   const { login } = useAuth();
-  const [activeTab, setActiveTab] = useState<'password' | 'profile'>('password');
+  const [activeTab, setActiveTab] = useState<'password' | 'profile'>('profile');
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -96,20 +96,20 @@ function SettingsPageContent() {
         <div className="lg:col-span-1">
           <div className="flex flex-col gap-1">
             <Button
-              variant={activeTab === 'password' ? 'primary' : 'secondary'}
-              size="sm"
-              onClick={() => setActiveTab('password')}
-              className="w-full text-left"
-            >
-              <Key className="mr-2 size-4" /> Change Password
-            </Button>
-            <Button
               variant={activeTab === 'profile' ? 'primary' : 'secondary'}
               size="sm"
               onClick={() => setActiveTab('profile')}
               className="w-full text-left"
             >
               <ShieldCheck className="mr-2 size-4" /> Profile
+            </Button>
+            <Button
+              variant={activeTab === 'password' ? 'primary' : 'secondary'}
+              size="sm"
+              onClick={() => setActiveTab('password')}
+              className="w-full text-left"
+            >
+              <Key className="mr-2 size-4" /> Change Password
             </Button>
           </div>
         </div>

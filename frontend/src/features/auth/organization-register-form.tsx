@@ -23,7 +23,7 @@ import { Select } from '@/components/ui/select';
 import { publicApi } from '@/lib/api';
 import { ORG_TYPE_BLURB, ORG_TYPE_LABEL } from '@/lib/labels';
 import { ApiError } from '@/lib/problem';
-import { useDistricts, useLocalLevels } from '@/features/reference/use-reference';
+import { useDistricts } from '@/features/reference/use-reference';
 
 export const organizationFormSchema = z
   .strictObject({
@@ -86,20 +86,11 @@ export function OrganizationRegisterForm() {
 
   const province = watch('organization.address.province');
   const districtId = watch('organization.address.districtId');
-  const localLevelId = watch('organization.address.localLevelId');
   const districts = useDistricts(province);
-  const localLevels = useLocalLevels(districtId || undefined);
-  const selectedLevel = localLevels.data?.find((l) => l.id === localLevelId);
 
   const onSubmit = handleSubmit(
     async ({ organization, admin: { confirmPassword: _repeat, ...admin } }) => {
       setFailure(null);
-      if (selectedLevel && organization.address.ward > selectedLevel.wardCount) {
-        setError('organization.address.ward', {
-          message: `${selectedLevel.name} has ${selectedLevel.wardCount} wards`,
-        });
-        return;
-      }
       try {
         const res = await publicApi.post(
           '/auth/register/organization',
@@ -303,15 +294,13 @@ export function OrganizationRegisterForm() {
             </Field>
           </div>
 
-          {(districts.isError || localLevels.isError) && (
+          {districts.isError && (
             <Alert tone="warning">
-              <span>The list of places could not be loaded. </span>
+              <span>The list of districts could not be loaded. </span>
               <button
                 type="button"
                 className="font-medium underline underline-offset-4"
-                onClick={() =>
-                  void (districts.isError ? districts.refetch() : localLevels.refetch())
-                }
+                onClick={() => void districts.refetch()}
               >
                 Try again
               </button>
@@ -321,30 +310,20 @@ export function OrganizationRegisterForm() {
           <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">
             <Field
               label="Municipality or rural municipality"
+              hint="Type the name, e.g. Kathmandu Metropolitan City"
               error={addressErrors?.localLevelId?.message}
             >
               {(c) => (
-                <Select
+                <Input
                   {...c}
-                  disabled={!districtId || localLevels.isFetching}
-                  value={watch('organization.address.localLevelId') || ''}
-                  onValueChange={(value) => {
-                    setValue('organization.address.localLevelId', value);
-                    setValue('organization.address.ward', EMPTY);
-                  }}
-                >
-                  <option value="">{localLevels.isFetching ? 'Loading' : 'Choose one'}</option>
-                  {localLevels.data?.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name}
-                    </option>
-                  ))}
-                </Select>
+                  autoComplete="address-level2"
+                  {...register('organization.address.localLevelId')}
+                />
               )}
             </Field>
             <Field
               label="Ward"
-              hint={selectedLevel ? `1 to ${selectedLevel.wardCount}` : undefined}
+              hint="1 to 40"
               error={addressErrors?.ward?.message}
             >
               {(c) => (
@@ -353,7 +332,7 @@ export function OrganizationRegisterForm() {
                   type="number"
                   inputMode="numeric"
                   min={1}
-                  max={selectedLevel?.wardCount ?? 40}
+                  max={40}
                   {...register('organization.address.ward', { valueAsNumber: true })}
                 />
               )}

@@ -19,7 +19,7 @@ const organizationSchema = z.object({
   name: z.string(),
   type: z.enum(['manufacturer', 'wholesaler', 'retailer']),
   panVat: z.string(),
-  mobile: z.string(),
+  mobile: z.string().nullable(),
   status: z.enum(['pending', 'approved', 'rejected', 'suspended']),
   createdAt: z.string(),
 });

@@ -20,14 +20,14 @@ export const LOCAL_LEVEL_TYPES = [
 ] as const;
 
 /**
- * Nepali address. District and local level are IDs into seeded reference tables
- * (77 districts, 753 local levels). The owning service checks that the district belongs to the
- * province, the local level belongs to the district, and the ward exists in that local level.
+ * Nepali address. District is an ID into the seeded reference table (77 districts).
+ * Local level (municipality / rural municipality) is entered as free text by the user.
+ * The owning service checks that the district belongs to the province and the ward exists.
  */
 export const addressSchema = z.strictObject({
   province: z.enum(PROVINCES),
   districtId: z.string().uuid(),
-  localLevelId: z.string().uuid(),
+  localLevelId: z.string().min(1, 'Enter a municipality or rural municipality').max(100),
   ward: z.number().int().min(1).max(40),
   tole: cleanText(120),
   houseNo: cleanText(20).optional(),
