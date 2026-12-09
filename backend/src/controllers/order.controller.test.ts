@@ -28,6 +28,7 @@ const mockListCreditNotesByOrder = vi.hoisted(() => vi.fn());
 const mockCreatePayment = vi.hoisted(() => vi.fn());
 const mockListPaymentsByOrder = vi.hoisted(() => vi.fn());
 const mockVerifyPayment = vi.hoisted(() => vi.fn());
+const mockReserveOrderStock = vi.hoisted(() => vi.fn());
 
 vi.mock('../models/order.model.js', () => ({
   orderModel: {
@@ -55,6 +56,7 @@ vi.mock('../models/order.model.js', () => ({
     createPayment: mockCreatePayment,
     listPaymentsByOrder: mockListPaymentsByOrder,
     verifyPayment: mockVerifyPayment,
+    reserveOrderStock: mockReserveOrderStock,
   },
 }));
 
@@ -146,6 +148,7 @@ describe('orderController.create', () => {
     });
     mockCreateOrder.mockResolvedValue(undefined);
     mockCreateOrderLines.mockResolvedValue(undefined);
+    mockReserveOrderStock.mockResolvedValue(undefined);
     vi.mocked(pool.query).mockResolvedValue({ rows: [
       { id: SELLER_ORG_ID, type: 'manufacturer', status: 'approved' },
       { id: BUYER_ORG_ID, type: 'retailer', status: 'approved' },

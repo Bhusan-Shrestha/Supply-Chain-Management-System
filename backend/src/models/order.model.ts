@@ -1,7 +1,9 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import { pool } from '../db/postgres.js';
+import { getMongo } from '../db/mongo.js';
 import { randomUUID } from 'node:crypto';
+import { logger } from '../utils/logger.js';
 import { camelizeKeys, camelizeRows } from '../utils/camel.js';
 import { tradeRuleModel } from './tradeRule.model.js';
 import { orderStatusHistoryModel } from './orderStatusHistory.model.js';
@@ -84,6 +86,44 @@ export const orderModel = {
     const history = await orderStatusHistoryModel.listForOrder(id);
     order.statusHistory = history;
     return order;
+  },
+
+  /** Get tracking data for an order: status trail, shipment, and items.
+   * Only accessible to the buyer, the seller, or a platform admin. */
+  async getTracking(id: string, userKind: string, orgId: string | null, userId: string) {
+    const orderResult = await pool.query(
+      `SELECT * FROM orders WHERE id = $1 AND (
+        $2::boolean OR
+        ($3::uuid IS NOT NULL AND (
+          organization_id = $3 OR seller_organization_id = $3 OR buyer_organization_id = $3
+        )) OR created_by = $4
+      )`,
+      [id, userKind === 'platform_admin', orgId, userId],
+    );
+    if (orderResult.rows.length === 0) return null;
+    const o = orderResult.rows[0];
+
+    const history = await orderStatusHistoryModel.listForOrder(id);
+
+    const shipmentResult = await pool.query(`SELECT * FROM shipments WHERE order_id = $1`, [id]);
+    const shipment = shipmentResult.rows.length ? camelizeKeys(shipmentResult.rows[0]) : null;
+
+    const linesResult = await pool.query(`SELECT * FROM order_lines WHERE order_id = $1 ORDER BY created_at`, [id]);
+
+    return {
+      orderNumber: o.order_number,
+      buyerId: o.organization_id,
+      sellerId: o.seller_organization_id,
+      sellerType: o.seller_organization_type,
+      buyerType: o.buyer_organization_type,
+      orderDate: o.created_at,
+      total: o.total,
+      paymentMethod: o.payment_term,
+      status: o.status,
+      statusTrail: history,
+      shipment,
+      items: camelizeRows(linesResult.rows),
+    };
   },
 
   /** Check idempotency key. */
@@ -184,16 +224,16 @@ export const orderModel = {
     id: string; orderNumber: string; orgId: string; createdBy: string;
     sellerOrgId: string; sellerOrgType: string; buyerOrgId: string | null;
     buyerOrgType: string | null; subtotal: string;
-    vatAmount: string; total: string; idempotencyKey: string;
+    vatAmount: string; total: string; idempotencyKey: string; paymentTerm?: string;
   }) {
     await pool.query(
       `INSERT INTO orders (id, order_number, organization_id, seller_organization_id, seller_organization_type,
         buyer_organization_id, buyer_organization_type, created_by, status,
-        subtotal, vat_amount, total, idempotency_key)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Pending', $9, $10, $11, $12)`,
+        subtotal, vat_amount, total, idempotency_key, payment_term)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Pending', $9, $10, $11, $12, $13)`,
       [input.id, input.orderNumber, input.orgId, input.sellerOrgId, input.sellerOrgType,
         input.buyerOrgId, input.buyerOrgType, input.createdBy, input.subtotal,
-        input.vatAmount, input.total, input.idempotencyKey],
+        input.vatAmount, input.total, input.idempotencyKey, input.paymentTerm ?? 'FULL'],
     );
   },
 
@@ -211,26 +251,88 @@ export const orderModel = {
     }
   },
 
+  /** Reserve stock for a newly created Pending order.
+   * Locks stock at the seller's warehouses so two buyers cannot take the same units. */
+  async reserveOrderStock(orderId: string, sellerOrgId: string) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const lines = await client.query<{ product_id: string; quantity: number }>(
+        `SELECT product_id, quantity FROM order_lines WHERE order_id = $1 ORDER BY product_id`,
+        [orderId],
+      );
+
+      for (const line of lines.rows) {
+        const balance = await client.query<{ warehouse_id: string; available: number }>(
+          `SELECT sb.warehouse_id, sb.available
+           FROM stock_balances sb
+           JOIN warehouses w ON w.id = sb.warehouse_id
+           WHERE sb.product_id = $1 AND w.organization_id = $2 AND sb.available > 0
+           ORDER BY sb.warehouse_id
+           FOR UPDATE OF sb`,
+          [line.product_id, sellerOrgId],
+        );
+        const available = balance.rows.reduce(
+          (total: number, row: { available: number }) => total + Number(row.available), 0,
+        );
+        if (available < line.quantity) {
+          throw Object.assign(new Error(`Insufficient stock for product ${line.product_id}: requested ${line.quantity}, available ${available}`), {
+            statusCode: 409, isOperational: true, code: 'insufficient_stock',
+          });
+        }
+        let remaining = Number(line.quantity);
+        for (const row of balance.rows) {
+          if (remaining <= 0) break;
+          const reservedQuantity = Math.min(Number(row.available), remaining);
+          await client.query(
+            `INSERT INTO stock_reservations
+               (id, organization_id, product_id, warehouse_id, order_id, quantity, status)
+             VALUES ($1, $2, $3, $4, $5, $6, 'active')`,
+            [randomUUID(), sellerOrgId, line.product_id, row.warehouse_id, orderId, reservedQuantity],
+          );
+          await client.query(
+            `UPDATE stock_balances
+             SET reserved = reserved + $1, available = available - $1, updated_at = NOW()
+             WHERE product_id = $2 AND warehouse_id = $3`,
+            [reservedQuantity, line.product_id, row.warehouse_id],
+          );
+          remaining -= reservedQuantity;
+        }
+      }
+
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  },
+
   /** Transition order status with history and validation. */
   async transitionStatus(id: string, status: string, fromStatus: string,
     actor: string, actorId: string, actorName: string, reason: string | null, orgId: string | null) {
     const client = await pool.connect();
+    let currentOrder: { status: string; order_number: string; seller_organization_id: string; buyer_organization_id: string | null; created_by: string | null } | null = null;
     try {
       await client.query('BEGIN');
 
       // Validate current state
       const current = await client.query<{
         status: string;
+        order_number: string;
         seller_organization_id: string;
         buyer_organization_id: string | null;
         created_by: string | null;
       }>(
-        `SELECT status, seller_organization_id, buyer_organization_id, created_by
+        `SELECT status, order_number, seller_organization_id, buyer_organization_id, created_by
          FROM orders WHERE id = $1 FOR UPDATE`,
         [id],
       );
-      const currentOrder = current.rows[0];
-      if (!currentOrder) throw Object.assign(new Error('Order not found'), { statusCode: 404, isOperational: true });
+      const currentOrderFromQuery = current.rows[0];
+      if (!currentOrderFromQuery) throw Object.assign(new Error('Order not found'), { statusCode: 404, isOperational: true });
+      currentOrder = currentOrderFromQuery;
       const isOrderParty = actor === 'seller'
         ? orgId !== null && currentOrder.seller_organization_id === orgId
         : actor === 'buyer'
@@ -283,54 +385,20 @@ export const orderModel = {
         [randomUUID(), id, fromStatus, status, actor, actorId, actorName, reason],
       );
 
-      // Stock reservation on Processing with availability check (prevents overselling)
-      if (status === 'Processing') {
-        const seller = await client.query<{ seller_organization_id: string }>(
-          `SELECT seller_organization_id FROM orders WHERE id = $1`,
-          [id],
-        );
-        const sellerOrgId = seller.rows[0]?.seller_organization_id;
-        if (!sellerOrgId) throw Object.assign(new Error('Order seller not found'), { statusCode: 404, isOperational: true });
+      // Stock was already reserved at order creation (Pending). No reservation needed on Processing.
+      // Stock release on Cancelled or Rejected still applies below.
+
+      // Record shipped quantity on order lines when order moves to Shipped
+      if (status === 'Shipped') {
         const lines = await client.query<{ product_id: string; quantity: number }>(
-          `SELECT product_id, quantity FROM order_lines WHERE order_id = $1 ORDER BY product_id`,
+          `SELECT product_id, quantity FROM order_lines WHERE order_id = $1`,
           [id],
         );
         for (const line of lines.rows) {
-          const balance = await client.query<{ warehouse_id: string; available: number }>(
-            `SELECT sb.warehouse_id, sb.available
-             FROM stock_balances sb
-             JOIN warehouses w ON w.id = sb.warehouse_id
-             WHERE sb.product_id = $1 AND w.organization_id = $2 AND sb.available > 0
-             ORDER BY sb.warehouse_id
-             FOR UPDATE OF sb`,
-            [line.product_id, sellerOrgId],
+          await client.query(
+            `UPDATE order_lines SET shipped_quantity = $1 WHERE order_id = $2 AND product_id = $3`,
+            [line.quantity, id, line.product_id],
           );
-          const available = balance.rows.reduce(
-            (total: number, row: { available: number }) => total + Number(row.available), 0,
-          );
-          if (available < line.quantity) {
-            throw Object.assign(new Error(`Insufficient stock for product ${line.product_id}: requested ${line.quantity}, available ${available}`), {
-              statusCode: 409, isOperational: true, code: 'insufficient_stock',
-            });
-          }
-          let remaining = Number(line.quantity);
-          for (const row of balance.rows) {
-            if (remaining <= 0) break;
-            const reservedQuantity = Math.min(Number(row.available), remaining);
-            await client.query(
-              `INSERT INTO stock_reservations
-                 (id, organization_id, product_id, warehouse_id, order_id, quantity, status)
-               VALUES ($1, $2, $3, $4, $5, $6, 'active')`,
-              [randomUUID(), sellerOrgId, line.product_id, row.warehouse_id, id, reservedQuantity],
-            );
-            await client.query(
-              `UPDATE stock_balances
-               SET reserved = reserved + $1, available = available - $1, updated_at = NOW()
-               WHERE product_id = $2 AND warehouse_id = $3`,
-              [reservedQuantity, line.product_id, row.warehouse_id],
-            );
-            remaining -= reservedQuantity;
-          }
         }
       }
 
@@ -366,6 +434,89 @@ export const orderModel = {
             throw Object.assign(new Error('Stock reservation no longer matches its balance'), {
               statusCode: 409, isOperational: true, code: 'reservation_balance_mismatch',
             });
+          }
+        }
+      }
+
+      // Credit buyer's inventory on Received: move reserved stock from seller to buyer
+      if (status === 'Received') {
+        const buyerOrgId = currentOrder.buyer_organization_id;
+        const sellerOrgId = currentOrder.seller_organization_id;
+
+        if (buyerOrgId) {
+          // Find buyer's default warehouse (first active one)
+          const buyerWarehouse = await client.query<{ id: string }>(
+            `SELECT id FROM warehouses WHERE organization_id = $1 AND active = true ORDER BY created_at ASC LIMIT 1`,
+            [buyerOrgId],
+          );
+
+          if (buyerWarehouse.rows.length > 0) {
+            const buyerWarehouseId = buyerWarehouse.rows[0]!.id;
+
+            // Get active reservations for this order (stock held at seller's warehouse)
+            const reservations = await client.query<{
+              id: string;
+              product_id: string;
+              warehouse_id: string;
+              quantity: number;
+            }>(
+              `SELECT id, product_id, warehouse_id, quantity
+               FROM stock_reservations
+               WHERE order_id = $1 AND status = 'active'
+               ORDER BY product_id, warehouse_id
+               FOR UPDATE`,
+              [id],
+            );
+
+            for (const reservation of reservations.rows) {
+              // Mark reservation as consumed (stock has left seller's warehouse)
+              await client.query(
+                `UPDATE stock_reservations SET status = 'consumed', updated_at = NOW()
+                 WHERE id = $1 AND status = 'active'`,
+                [reservation.id],
+              );
+
+              // Reduce seller's reserved balance (stock is no longer reserved, it has been consumed/shipped out)
+              await client.query(
+                `UPDATE stock_balances
+                 SET reserved = reserved - $1, updated_at = NOW()
+                 WHERE product_id = $2 AND warehouse_id = $3 AND reserved >= $1`,
+                [reservation.quantity, reservation.product_id, reservation.warehouse_id],
+              );
+
+              // Stock movement OUT at seller's warehouse
+              await client.query(
+                `INSERT INTO stock_movements (id, organization_id, product_id, warehouse_id, type, quantity, reference, reason)
+                 VALUES ($1, $2, $3, $4, 'OUT', $5, $6, $7)`,
+                [randomUUID(), sellerOrgId, reservation.product_id, reservation.warehouse_id,
+                 reservation.quantity, id, 'Order received by buyer - stock consumed from seller'],
+              );
+
+              // Stock movement IN at buyer's warehouse
+              await client.query(
+                `INSERT INTO stock_movements (id, organization_id, product_id, warehouse_id, type, quantity, reference, reason)
+                 VALUES ($1, $2, $3, $4, 'IN', $5, $6, $7)`,
+                [randomUUID(), buyerOrgId, reservation.product_id, buyerWarehouseId,
+                 reservation.quantity, id, 'Order received by buyer - stock added to buyer inventory'],
+              );
+
+              // Update buyer's stock balance
+              await client.query(`
+                INSERT INTO stock_balances (product_id, warehouse_id, on_hand, reserved, available, updated_at)
+                VALUES ($1, $2, $3, 0, $3, NOW())
+                ON CONFLICT (product_id, warehouse_id)
+                DO UPDATE SET on_hand = stock_balances.on_hand + $3,
+                                available = stock_balances.on_hand + $3 - stock_balances.reserved,
+                                updated_at = NOW()
+              `, [reservation.product_id, buyerWarehouseId, reservation.quantity]);
+
+              // Update order_lines received_quantity
+              await client.query(
+                `UPDATE order_lines SET received_quantity = received_quantity + $1
+                 WHERE order_id = $2 AND product_id = $3`,
+                [reservation.quantity, id, reservation.product_id],
+              );
+            }
           }
         }
       }
@@ -425,7 +576,145 @@ export const orderModel = {
       client.release();
     }
 
+    // Send in-app notifications after successful transaction (best-effort, never fails the transition)
+    try {
+      const db = getMongo();
+      const orderNumber = currentOrder.order_number;
+
+      const notifications: Array<{ orgId: string | null; title: string; message: string }> = [];
+
+      if (status === 'Approved' && currentOrder.buyer_organization_id) {
+        notifications.push({
+          orgId: currentOrder.buyer_organization_id,
+          title: 'Order Approved',
+          message: `Your order ${orderNumber} has been approved by the seller.`,
+        });
+      }
+      if (status === 'Rejected' && currentOrder.buyer_organization_id) {
+        notifications.push({
+          orgId: currentOrder.buyer_organization_id,
+          title: 'Order Rejected',
+          message: `Your order ${orderNumber} has been rejected${reason ? `. Reason: ${reason}` : ''}.`,
+        });
+      }
+      if (status === 'Processing' && currentOrder.buyer_organization_id) {
+        notifications.push({
+          orgId: currentOrder.buyer_organization_id,
+          title: 'Order Processing',
+          message: `Your order ${orderNumber} is being prepared and packed.`,
+        });
+      }
+      if (status === 'Shipped' && currentOrder.buyer_organization_id) {
+        notifications.push({
+          orgId: currentOrder.buyer_organization_id,
+          title: 'Order Shipped',
+          message: `Your order ${orderNumber} has been shipped.`,
+        });
+      }
+      if (status === 'Cancelled' && currentOrder.seller_organization_id) {
+        notifications.push({
+          orgId: currentOrder.seller_organization_id,
+          title: 'Order Cancelled',
+          message: `Order ${orderNumber} has been cancelled${reason ? `. Reason: ${reason}` : ''}.`,
+        });
+      }
+      if (status === 'Received' && currentOrder.seller_organization_id) {
+        notifications.push({
+          orgId: currentOrder.seller_organization_id,
+          title: 'Order Received',
+          message: `Order ${orderNumber} has been received by the buyer.`,
+        });
+      }
+      if (status === 'Completed') {
+        if (currentOrder.buyer_organization_id) {
+          notifications.push({
+            orgId: currentOrder.buyer_organization_id,
+            title: 'Order Completed',
+            message: `Order ${orderNumber} has been completed and payment settled.`,
+          });
+        }
+        if (currentOrder.seller_organization_id) {
+          notifications.push({
+            orgId: currentOrder.seller_organization_id,
+            title: 'Order Completed',
+            message: `Order ${orderNumber} has been completed and payment settled.`,
+          });
+        }
+      }
+
+      for (const n of notifications) {
+        if (n.orgId) {
+          await db.collection('notifications').insertOne({
+            id: randomUUID(),
+            organizationId: n.orgId,
+            userId: null,
+            title: n.title,
+            message: n.message,
+            read: false,
+            createdAt: new Date(),
+          });
+        }
+      }
+    } catch (notifyErr) {
+      logger.warn({ event: 'order.notification_failed', orderId: id, status, error: String(notifyErr) });
+    }
+
     return { id, status };
+  },
+
+  /** Search orders and batches for tracking. Returns matching orders and batches
+   * scoped to the caller's organization (unless platform admin). */
+  async trackingSearch(q: string, userKind: string, orgId: string | null, userId: string) {
+    const searchTerm = `%${q}%`;
+    const orders: Array<{ type: string; id: string; number: string; status: string; orgId: string | null; sellerOrgId: string; buyerOrgId: string | null; createdAt: Date }> = [];
+    const batches: Array<{ type: string; id: string; batchNumber: string; productId: string; orgId: string; currentQuantity: number; expiryDate: Date | null }> = [];
+
+    // Search orders
+    if (userKind === 'platform_admin') {
+      const orderResult = await pool.query(
+        `SELECT id, order_number, status, organization_id, seller_organization_id, buyer_organization_id, created_at
+         FROM orders WHERE order_number ILIKE $1 ORDER BY created_at DESC LIMIT 20`,
+        [searchTerm],
+      );
+      for (const row of orderResult.rows) {
+        orders.push({ type: 'order', id: row.id, number: row.order_number, status: row.status, orgId: row.organization_id, sellerOrgId: row.seller_organization_id, buyerOrgId: row.buyer_organization_id, createdAt: row.created_at });
+      }
+    } else {
+      const orderResult = await pool.query(
+        `SELECT id, order_number, status, organization_id, seller_organization_id, buyer_organization_id, created_at
+         FROM orders WHERE order_number ILIKE $1 AND (
+           organization_id = $2 OR seller_organization_id = $2 OR buyer_organization_id = $2 OR created_by = $3
+         ) ORDER BY created_at DESC LIMIT 20`,
+        [searchTerm, orgId, userId],
+      );
+      for (const row of orderResult.rows) {
+        orders.push({ type: 'order', id: row.id, number: row.order_number, status: row.status, orgId: row.organization_id, sellerOrgId: row.seller_organization_id, buyerOrgId: row.buyer_organization_id, createdAt: row.created_at });
+      }
+    }
+
+    // Search batches
+    if (userKind === 'platform_admin') {
+      const batchResult = await pool.query(
+        `SELECT b.id, b.batch_number, b.product_id, b.organization_id, b.current_quantity, b.expiry_date
+         FROM batches b WHERE b.batch_number ILIKE $1 ORDER BY b.created_at DESC LIMIT 20`,
+        [searchTerm],
+      );
+      for (const row of batchResult.rows) {
+        batches.push({ type: 'batch', id: row.id, batchNumber: row.batch_number, productId: row.product_id, orgId: row.organization_id, currentQuantity: row.current_quantity, expiryDate: row.expiry_date });
+      }
+    } else {
+      const batchResult = await pool.query(
+        `SELECT b.id, b.batch_number, b.product_id, b.organization_id, b.current_quantity, b.expiry_date
+         FROM batches b JOIN products p ON b.product_id = p.id
+         WHERE b.batch_number ILIKE $1 AND p.organization_id = $2 ORDER BY b.created_at DESC LIMIT 20`,
+        [searchTerm, orgId],
+      );
+      for (const row of batchResult.rows) {
+        batches.push({ type: 'batch', id: row.id, batchNumber: row.batch_number, productId: row.product_id, orgId: row.organization_id, currentQuantity: row.current_quantity, expiryDate: row.expiry_date });
+      }
+    }
+
+    return { query: q, orders, batches };
   },
 
   /** Reopen a cancelled order (Cancelled → Pending). */
