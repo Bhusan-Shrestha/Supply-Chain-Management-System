@@ -25,9 +25,7 @@ const mockListClaimsByOrder = vi.hoisted(() => vi.fn());
 const mockCreateReturn = vi.hoisted(() => vi.fn());
 const mockCreateCreditNote = vi.hoisted(() => vi.fn());
 const mockListCreditNotesByOrder = vi.hoisted(() => vi.fn());
-const mockCreatePayment = vi.hoisted(() => vi.fn());
-const mockListPaymentsByOrder = vi.hoisted(() => vi.fn());
-const mockVerifyPayment = vi.hoisted(() => vi.fn());
+const mockReserveOrderStock = vi.hoisted(() => vi.fn());
 
 vi.mock('../models/order.model.js', () => ({
   orderModel: {
@@ -52,9 +50,7 @@ vi.mock('../models/order.model.js', () => ({
     createReturn: mockCreateReturn,
     createCreditNote: mockCreateCreditNote,
     listCreditNotesByOrder: mockListCreditNotesByOrder,
-    createPayment: mockCreatePayment,
-    listPaymentsByOrder: mockListPaymentsByOrder,
-    verifyPayment: mockVerifyPayment,
+    reserveOrderStock: mockReserveOrderStock,
   },
 }));
 
@@ -146,6 +142,7 @@ describe('orderController.create', () => {
     });
     mockCreateOrder.mockResolvedValue(undefined);
     mockCreateOrderLines.mockResolvedValue(undefined);
+    mockReserveOrderStock.mockResolvedValue(undefined);
     vi.mocked(pool.query).mockResolvedValue({ rows: [
       { id: SELLER_ORG_ID, type: 'manufacturer', status: 'approved' },
       { id: BUYER_ORG_ID, type: 'retailer', status: 'approved' },
@@ -157,7 +154,7 @@ describe('orderController.create', () => {
         body: {
           sellerOrganizationId: SELLER_ORG_ID,
           buyerOrganizationId: null,
-          paymentTerm: 'FULL',
+
           idempotencyKey: IDEMPOTENCY_KEY,
           lines: [{ productId: PRODUCT_ID, quantity: 2 }],
         },
@@ -178,7 +175,7 @@ describe('orderController.create', () => {
           body: {
             sellerOrganizationId: BUYER_ORG_ID,
             buyerOrganizationId: BUYER_ORG_ID,
-            paymentTerm: 'FULL',
+  
             idempotencyKey: IDEMPOTENCY_KEY,
             lines: [{ productId: PRODUCT_ID, quantity: 2 }],
           },
@@ -194,7 +191,7 @@ describe('orderController.create', () => {
     const res = makeRes();
     await orderController.create(
       makeReq({
-        body: { sellerOrganizationId: SELLER_ORG_ID, paymentTerm: 'FULL', idempotencyKey: IDEMPOTENCY_KEY, lines: [{ productId: PRODUCT_ID, quantity: 1 }] },
+        body: { sellerOrganizationId: SELLER_ORG_ID, idempotencyKey: IDEMPOTENCY_KEY, lines: [{ productId: PRODUCT_ID, quantity: 1 }] },
         user: { id: 'user-1', kind: 'org_admin', organizationId: BUYER_ORG_ID },
       }),
       res,
@@ -278,29 +275,6 @@ describe('orderController.cart', () => {
     const res = makeRes();
     await orderController.clearCart(makeReq(), res);
     expect(res.statusCalls).toContain(204);
-  });
-});
-
-describe('orderController.payments', () => {
-  it('records a payment', async () => {
-    mockCreatePayment.mockResolvedValue({ id: PAYMENT_ID });
-    const res = makeRes();
-    await orderController.recordPayment(
-      makeReq({ params: { orderId: ORDER_ID }, body: { amount: '100.00', paymentMethod: 'FULL' } }),
-      res,
-    );
-    expect(res.statusCalls).toContain(201);
-    expect(mockCreatePayment).toHaveBeenCalledWith(ORDER_ID, BUYER_ORG_ID, '100.00', 'FULL');
-  });
-
-  it('verifies a payment', async () => {
-    mockVerifyPayment.mockResolvedValue({ id: PAYMENT_ID, status: 'verified' });
-    const res = makeRes();
-    await orderController.verifyPayment(
-      makeReq({ params: { orderId: ORDER_ID, paymentId: PAYMENT_ID } }),
-      res,
-    );
-    expect(mockVerifyPayment).toHaveBeenCalledWith(PAYMENT_ID, ORDER_ID, BUYER_ORG_ID, false);
   });
 });
 

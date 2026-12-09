@@ -32,6 +32,11 @@ const mockProductController = vi.hoisted(() => ({
   listUnitConversions: vi.fn(),
   createUnitConversion: vi.fn(),
   priceQuote: vi.fn(),
+  traceBatch: vi.fn(),
+  listProductImages: vi.fn(),
+  createProductImage: vi.fn(),
+  deleteProductImage: vi.fn(),
+  setPrimaryProductImage: vi.fn(),
 }));
 const mockTradeRuleController = vi.hoisted(() => ({
   list: vi.fn(),

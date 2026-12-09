@@ -27,7 +27,10 @@ router.post('/price-tiers', authenticate, requireAuth, requirePermission('produc
 router.post('/price-quote', authenticate, requireAuth, asyncHandler(productController.priceQuote.bind(productController)));
 router.get('/batches/:id/trace', authenticate, requireAuth, requirePermission('product.view'), asyncHandler(productController.traceBatch.bind(productController)));
 
+// Product images (max 2 per product)
+router.get('/products/:productId/images', authenticate, requireAuth, asyncHandler(productController.listProductImages.bind(productController)));
+router.post('/products/:productId/images', authenticate, requireAuth, requirePermission('product.update'), asyncHandler(productController.createProductImage.bind(productController)));
+router.delete('/products/images/:imageId', authenticate, requireAuth, requirePermission('product.update'), asyncHandler(productController.deleteProductImage.bind(productController)));
+router.post('/products/images/:imageId/primary', authenticate, requireAuth, requirePermission('product.update'), asyncHandler(productController.setPrimaryProductImage.bind(productController)));
+
 export default router;
-
-
-

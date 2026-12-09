@@ -1,7 +1,8 @@
-// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import { pool } from '../db/postgres.js';
 import { camelizeKeys, camelizeRows } from '../utils/camel.js';
+import { getPresignedUrl, deleteObject } from '../utils/minio.js';
 
 export const catalogModel = {
   /** List products with optional org scope, search, pagination. */
@@ -147,6 +148,35 @@ export const catalogModel = {
       unitPrice: input.unitPrice, active: true };
   },
 
+  /** Get the price for a product at a given quantity, applying the best matching price tier.
+   * Falls back to the base product price if no tier matches. */
+  async priceForQuantity(orgId: string | null, productId: string, quantity: number) {
+    const product = await pool.query<{ id: string; organization_id: string; price: string }>(
+      `SELECT id, organization_id, price FROM products WHERE id = $1 AND active = true`,
+      [productId],
+    );
+    if (product.rows.length === 0) {
+      throw Object.assign(new Error('Product not found'), { statusCode: 404, isOperational: true });
+    }
+    const p = product.rows[0];
+    if (!p) throw Object.assign(new Error('Product not found'), { statusCode: 404, isOperational: true });
+    if (orgId !== null && p.organization_id !== orgId) {
+      throw Object.assign(new Error('Product not found in this organization'), {
+        statusCode: 404, isOperational: true,
+      });
+    }
+
+    const tier = await pool.query<{ unit_price: string }>(
+      `SELECT unit_price FROM price_tiers
+       WHERE product_id = $1 AND organization_id = $2 AND active = true AND min_quantity <= ${quantity}
+       ORDER BY min_quantity DESC LIMIT 1`,
+      [productId, p.organization_id],
+    );
+
+    const unitPrice = tier.rows.length > 0 ? tier.rows[0]!.unit_price : p.price;
+    return { productId: p.id, unitPrice, quantity, total: (Number(unitPrice) * quantity).toFixed(2) };
+  },
+
   /** Trace a batch. */
   async traceBatch(batchId: string, orgId: string | null, userKind: string) {
     const batch = await pool.query(`SELECT * FROM batches WHERE id = $1`, [batchId]);
@@ -167,5 +197,132 @@ export const catalogModel = {
       movements: camelizeRows(movements.rows),
     };
   },
-};
 
+  /** List images for a product. Generates presigned URLs for each image. */
+  async listProductImages(productId: string, orgId: string | null) {
+    const result = await pool.query(
+      `SELECT * FROM product_images WHERE product_id = $1 AND organization_id IS NOT DISTINCT FROM $2
+       ORDER BY sort_order ASC, created_at ASC`,
+      [productId, orgId],
+    );
+    const images = [];
+    for (const row of result.rows) {
+      const imageUrl = row.object_name
+        ? await getPresignedUrl(row.object_name, 3600)
+        : row.image_url;
+      images.push({
+        id: row.id,
+        productId: row.product_id,
+        organizationId: row.organization_id,
+        imageUrl,
+        objectName: row.object_name,
+        altText: row.alt_text,
+        sortOrder: row.sort_order,
+        isPrimary: row.is_primary,
+        createdAt: row.created_at,
+      });
+    }
+    return images;
+  },
+
+  /** Add an image to a product (max 2 images per product). */
+  async createProductImage(id: string, productId: string, orgId: string | null, input: Record<string, unknown>) {
+    // Verify product belongs to org
+    const product = await pool.query<{ organization_id: string }>(
+      `SELECT organization_id FROM products WHERE id = $1`,
+      [productId],
+    );
+    if (product.rows.length === 0) {
+      throw Object.assign(new Error('Product not found'), { statusCode: 404, isOperational: true });
+    }
+    const prod = product.rows[0];
+    if (!prod) throw Object.assign(new Error('Product not found'), { statusCode: 404, isOperational: true });
+    if (orgId !== null && prod.organization_id !== orgId) {
+      throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
+    }
+
+    // Enforce max 2 images per product
+    const count = await pool.query<{ cnt: string }>(
+      `SELECT COUNT(*)::text AS cnt FROM product_images WHERE product_id = $1`,
+      [productId],
+    );
+    if (Number(count.rows[0]?.cnt ?? 0) >= 2) {
+      throw Object.assign(new Error('Maximum 2 images allowed per product'), {
+        statusCode: 400, isOperational: true, code: 'max_images_reached',
+      });
+    }
+
+    // If this is the first image or marked primary, handle primary flag
+    const isPrimary = input.isPrimary === true;
+    const existingCount = Number(count.rows[0]?.cnt ?? 0);
+    const sortOrder = existingCount;
+
+    // If setting as primary, unset any existing primary
+    if (isPrimary) {
+      await pool.query(
+        `UPDATE product_images SET is_primary = false WHERE product_id = $1`,
+        [productId],
+      );
+    } else if (existingCount === 0) {
+      // First image becomes primary by default
+      await pool.query(
+        `UPDATE product_images SET is_primary = false WHERE product_id = $1`,
+        [productId],
+      );
+    }
+
+    const objectName = String(input.objectName);
+    await pool.query(
+      `INSERT INTO product_images (id, product_id, organization_id, object_name, alt_text, sort_order, is_primary)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [id, productId, orgId, objectName, input.altText ?? null, sortOrder, isPrimary || existingCount === 0],
+    );
+    const imageUrl = await getPresignedUrl(objectName, 3600);
+    return { id, productId, imageUrl, objectName, altText: input.altText ?? null,
+      sortOrder, isPrimary: isPrimary || existingCount === 0 };
+  },
+
+  /** Delete a product image (scoped to org). Also removes from MinIO. */
+  async deleteProductImage(imageId: string, orgId: string | null) {
+    const result = await pool.query(
+      `SELECT object_name FROM product_images WHERE id = $1 AND organization_id IS NOT DISTINCT FROM $2`,
+      [imageId, orgId],
+    );
+    if (result.rows.length === 0) {
+      throw Object.assign(new Error('Image not found'), { statusCode: 404, isOperational: true });
+    }
+    const objectName = result.rows[0].object_name;
+    await pool.query(
+      `DELETE FROM product_images WHERE id = $1 AND organization_id IS NOT DISTINCT FROM $2`,
+      [imageId, orgId],
+    );
+    // Best-effort delete from MinIO
+    try {
+      await deleteObject(objectName);
+    } catch {
+      // Ignore MinIO errors on delete
+    }
+    return { id: imageId };
+  },
+
+  /** Set a product image as primary. */
+  async setPrimaryProductImage(imageId: string, orgId: string | null) {
+    // Unset all primaries for this product first
+    await pool.query(
+      `UPDATE product_images SET is_primary = false
+       WHERE product_id IN (SELECT product_id FROM product_images WHERE id = $1)
+       AND organization_id IS NOT DISTINCT FROM $2`,
+      [imageId, orgId],
+    );
+    // Set the selected one as primary
+    const result = await pool.query(
+      `UPDATE product_images SET is_primary = true WHERE id = $1 AND organization_id IS NOT DISTINCT FROM $2
+       RETURNING id`,
+      [imageId, orgId],
+    );
+    if (result.rows.length === 0) {
+      throw Object.assign(new Error('Image not found'), { statusCode: 404, isOperational: true });
+    }
+    return { id: imageId, isPrimary: true };
+  },
+};

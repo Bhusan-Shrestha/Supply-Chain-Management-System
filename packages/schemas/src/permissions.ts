@@ -91,7 +91,6 @@ export const CUSTOMER_PERMISSIONS = [
   'order.receive',
   'return.request',
   'return.view',
-  'file.upload',
   ...CUSTOMER_ONLY_PERMISSIONS,
 ] as const;
 
