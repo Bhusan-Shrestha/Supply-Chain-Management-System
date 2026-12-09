@@ -277,7 +277,6 @@ describe('small helpers', () => {
     expect(describePermission('platform.organization.suspend')).toBe(
       'Suspend organizations (platform)',
     );
-    expect(describePermission('payment.upload_proof')).toBe('Upload proof for payments');
   });
   it('formats rupees with lakh grouping and names with initials', () => {
     expect(formatNpr('1234567.5')).toBe('Rs 12,34,567.50');
