@@ -1,6 +1,7 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import { pool } from '../db/postgres.js';
+import { randomUUID } from 'node:crypto';
 import { camelizeKeys, camelizeRows } from '../utils/camel.js';
 
 export const inventoryModel = {
@@ -535,6 +536,4 @@ export const inventoryModel = {
     return { id: reservationId, status: 'released' };
   },
 };
-
-import { randomUUID } from 'node:crypto';
 

@@ -9,10 +9,10 @@ function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => P
   return (req: Request, res: Response, next: NextFunction) => Promise.resolve(fn(req, res, next)).catch(next);
 }
 
-// Process pending email jobs (platform admin only - could be a cron job)
-router.post('/maintenance/email/process', authenticate, requireAuth, requirePermission('platform.audit.view'), asyncHandler(emailJobController.processJobs.bind(emailJobController)));
-router.get('/maintenance/email/failed', authenticate, requireAuth, requirePermission('platform.audit.view'), asyncHandler(emailJobController.listFailedJobs.bind(emailJobController)));
-router.post('/maintenance/email/failed/:id/retry', authenticate, requireAuth, requirePermission('platform.audit.view'), asyncHandler(emailJobController.retryFailedJob.bind(emailJobController)));
+// Process pending email jobs (maintenance endpoint)
+router.post('/maintenance/email/process', authenticate, requireAuth, requirePermission('report.export'), asyncHandler(emailJobController.processJobs.bind(emailJobController)));
+router.get('/maintenance/email/failed', authenticate, requireAuth, requirePermission('report.export'), asyncHandler(emailJobController.listFailedJobs.bind(emailJobController)));
+router.post('/maintenance/email/failed/:id/retry', authenticate, requireAuth, requirePermission('report.export'), asyncHandler(emailJobController.retryFailedJob.bind(emailJobController)));
 
 export default router;
 

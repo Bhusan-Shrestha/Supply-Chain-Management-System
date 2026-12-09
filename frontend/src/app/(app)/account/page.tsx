@@ -22,7 +22,7 @@ export default function AccountPage() {
   const user = useUser();
   const held = new Set<Permission>(user.permissions);
   const modules = Object.entries(PERMISSION_CATALOG);
-  const orgUser = user.kind === 'org_admin' || user.kind === 'member';
+  const orgUser = user.kind === 'org_admin';
 
   return (
     <>

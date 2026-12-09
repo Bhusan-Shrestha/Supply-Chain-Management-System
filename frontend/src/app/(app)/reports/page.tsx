@@ -52,15 +52,11 @@ const exportsResponseSchema = z.object({
 
 type Export = z.infer<typeof exportsResponseSchema>['items'][number];
 
-
 const createExportSchema = z.object({
   organizationId: z.string().uuid(),
   type: z.enum(['pdf', 'excel']),
   reportType: z.enum(['orders', 'inventory']),
 });
-
-type Dashboard = z.infer<typeof dashboardsResponseSchema>['data'][number];
-type Export = z.infer<typeof exportsResponseSchema>['data'][number];
 
 type BadgeTone = 'neutral' | 'ok' | 'warn' | 'danger' | 'info' | 'signal';
 const STATUS_BADGE: Record<string, BadgeTone> = {

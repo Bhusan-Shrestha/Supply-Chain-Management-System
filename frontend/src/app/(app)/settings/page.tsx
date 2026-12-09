@@ -138,7 +138,7 @@ function SettingsPageContent() {
                 className="space-y-4"
               >
                 {failure && <Alert tone="danger">{failure.userMessage}</Alert>}
-                {success && <Alert tone="ok">{success}</Alert>}
+                {success && <Alert tone="success">{success}</Alert>}
                 <Field label="Current Password" error={failure?.code === 'invalid_current_password' ? 'Current password is incorrect' : undefined}>
                   {(c) => <PasswordInput {...c} name="currentPassword" placeholder="Current password" required />}
                 </Field>
@@ -178,7 +178,7 @@ function SettingsPageContent() {
                 className="space-y-4"
               >
                 {failure && <Alert tone="danger">{failure.userMessage}</Alert>}
-                {success && <Alert tone="ok">{success}</Alert>}
+                {success && <Alert tone="success">{success}</Alert>}
                 <Field label="Full Name">
                   {(c) => <Input {...c} name="name" defaultValue={user.name} placeholder="e.g. Sita Sharma" required />}
                 </Field>

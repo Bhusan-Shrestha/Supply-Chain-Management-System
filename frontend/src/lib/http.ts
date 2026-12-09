@@ -13,31 +13,12 @@ export interface RequestOptions {
 const BASE = '/api/v1';
 
 /**
- * Maximum number of automatic retries for rate-limited GET requests.
- */
-const MAX_RETRIES = 3;
-
-/**
- * Parse a "Retry-After" header value into milliseconds.
- * Returns null if the header is missing or unparseable.
- */
-function parseRetryAfter(header: string | null): number | null {
-  if (!header) return null;
-  const seconds = parseInt(header, 10);
-  if (Number.isNaN(seconds)) {
-    // Could be an HTTP-date; fall back to a small default delay
-    return 1000;
-  }
-  return seconds * 1000;
-}
-
-/**
  * One fetch wrapper for the whole app. It speaks problem+json, turns a failed connection into a
  * normal ApiError, and validates the response against a schema so a surprise payload fails here
  * instead of deep inside a component. It knows nothing about sessions (see api.ts for that).
  *
- * Rate-limited GET requests are retried automatically up to MAX_RETRIES times, honoring the
- * Retry-After header when present. Writes are not retried to avoid repeating an operation.
+ * Writes are not retried to avoid repeating an operation. Rate-limited responses are surfaced
+ * to the caller rather than retried client-side, since retrying fights the server's rate limit.
  */
 export async function rawRequest<T = undefined>(
   path: string,
@@ -54,10 +35,6 @@ export async function rawRequest<T = undefined>(
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (opts.token) headers['Authorization'] = `Bearer ${opts.token}`;
 
-  let res: Response;
-  let attempts = 0;
-  const maxAttempts = MAX_RETRIES + 1;
-
   // Read CSRF token from cookie for state-changing requests (double-submit cookie pattern).
   const method = opts.method ?? 'GET';
   const isStateChanging = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
@@ -69,37 +46,22 @@ export async function rawRequest<T = undefined>(
     if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
   }
 
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    try {
-      const init: RequestInit = { method, headers, credentials: 'same-origin' };
-      if (opts.body !== undefined) init.body = JSON.stringify(opts.body);
-      if (opts.signal) init.signal = opts.signal;
-      res = await fetch(`${BASE}${path}`, init);
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') throw err;
-      throw networkError();
-    }
+  try {
+    const init: RequestInit = { method, headers, credentials: 'same-origin' };
+    if (opts.body !== undefined) init.body = JSON.stringify(opts.body);
+    if (opts.signal) init.signal = opts.signal;
+    const res = await fetch(`${BASE}${path}`, init);
 
     const requestId = res.headers.get('X-Request-Id');
     const payload: unknown = res.status === 204 ? undefined : await res.json().catch(() => undefined);
 
-    if (res.status === 429 && (opts.method ?? 'GET') === 'GET' && attempt < maxAttempts - 1) {
-      // Rate limited — surface it to the caller instead of retrying.
-      // Retrying fights the server's rate limit and can amplify load during an outage.
-      throw apiErrorFromResponse(res.status, payload, requestId);
-    }
-
     if (!res.ok) throw apiErrorFromResponse(res.status, payload, requestId);
     return schema ? parse(schema, payload, requestId) : (undefined as T);
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    if (err instanceof ApiError) throw err;
+    throw networkError();
   }
-
-  // Should not reach here, but handle gracefully
-  throw new ApiError({
-    status: 429,
-    code: 'rate_limited',
-    title: 'Too many requests',
-    detail: 'Too many requests, please try again later.',
-  });
 }
 
 function parse<T>(schema: z.ZodType<T>, data: unknown, requestId?: string | null): T {

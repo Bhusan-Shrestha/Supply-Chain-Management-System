@@ -269,9 +269,7 @@ describe('small helpers', () => {
     expect(describePermission('order.approve')).toBe('Approve orders');
     expect(describePermission('stock.adjust')).toBe('Adjust stock');
     expect(describePermission('user.reset_password')).toBe('Reset passwords for users');
-    expect(describePermission('platform.organization.suspend')).toBe(
-      'Suspend organizations (platform)',
-    );
+    expect(describePermission('org.update')).toBe('Edit the organization');
   });
   it('formats rupees with lakh grouping and names with initials', () => {
     expect(formatNpr('1234567.5')).toBe('Rs 12,34,567.50');
