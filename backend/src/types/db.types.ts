@@ -21,9 +21,6 @@ export type DbUser = {
   resetTokenHash: string | null;
   resetTokenExpiresAt: Date | null;
   permissions: string[];
-  twoFactorEnabled: boolean;
-  twoFactorSecret: string | null;
-  twoFactorRecoveryCodes: string[];
   createdAt: Date;
   updatedAt: Date;
 };
@@ -433,11 +430,6 @@ export type DbNearExpiryAlert = {
   unit: string;
   alertSent: boolean;
   createdAt: Date;
-};
-
-export type DbTwoFactorChallenge = {
-  userId: string;
-  rememberMe: boolean;
 };
 
 export type DbSession = {

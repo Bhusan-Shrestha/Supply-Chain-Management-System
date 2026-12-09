@@ -2,9 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 /**
  * Proxy middleware that:
- * 1. Forwards the real client IP (X-Forwarded-For) to the backend on API routes,
- *    so express-rate-limit applies per-client instead of one shared counter
- *    for everyone behind the Next.js proxy.
+ * 1. Forwards cookies (e.g. scms_refresh) to the backend so session refresh works.
  * 2. Adds CSP headers to HTML page responses (non-API routes).
  */
 export function proxy(request: NextRequest): NextResponse {
@@ -12,12 +10,6 @@ export function proxy(request: NextRequest): NextResponse {
   const requestHeaders = new Headers(request.headers);
 
   if (isApi) {
-    // Forward the real client IP for API routes so the backend's rate limiter
-    // applies per-client instead of one shared counter for all proxy users.
-    const clientIp = request.ip;
-    if (clientIp) {
-      requestHeaders.set('x-forwarded-for', clientIp);
-    }
     // Forward cookies (e.g. scms_refresh) to the backend so session refresh works.
     const cookieHeader = request.headers.get('cookie');
     if (cookieHeader) {

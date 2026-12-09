@@ -610,22 +610,4 @@ CROSS JOIN (VALUES
 WHERE d.code = 'KTM'
 ON CONFLICT (code) DO NOTHING;
 
--- Two-factor authentication columns (added to existing users table)
-ALTER TABLE users ADD COLUMN IF NOT EXISTS two_factor_enabled BOOLEAN NOT NULL DEFAULT false;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS two_factor_secret VARCHAR(255);
-ALTER TABLE users ADD COLUMN IF NOT EXISTS two_factor_recovery_codes JSONB NOT NULL DEFAULT '[]';
-
--- IP allowlist/blocklist for access control
-CREATE TABLE IF NOT EXISTS ip_restrictions (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  ip_address VARCHAR(45) NOT NULL,
-  type VARCHAR(10) NOT NULL CHECK (type IN ('allow', 'deny')),
-  description TEXT,
-  active BOOLEAN NOT NULL DEFAULT true,
-  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
-);
-
-CREATE UNIQUE INDEX IF NOT EXISTS idx_ip_restrictions_unique ON ip_restrictions(ip_address, type) WHERE active = true;
-
--- Insert default: allow all (no restrictions by default)
--- Administrators can add specific deny rules or switch to allowlist mode
+-- IP allowlist/blocklist removed: access control is handled by authentication and permissions only.

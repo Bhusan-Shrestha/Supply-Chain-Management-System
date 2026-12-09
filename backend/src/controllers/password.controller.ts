@@ -9,27 +9,6 @@ import { hashPassword } from '../utils/crypto.js';
 import { sendVerifyEmail, sendPasswordReset } from '../utils/mail.js';
 import { z } from 'zod';
 
-// In-memory reset-request rate limiter: 3 requests per hour per email.
-// Key = email (lowercased), value = array of request timestamps (ms).
-export const resetRequestTimestamps = new Map<string, number[]>();
-const RESET_REQUEST_LIMIT = 3;
-const RESET_REQUEST_WINDOW_MS = 60 * 60 * 1000; // 1 hour
-
-function checkResetRequestRateLimit(email: string): void {
-  const now = Date.now();
-  const key = email.toLowerCase();
-  const timestamps = resetRequestTimestamps.get(key) ?? [];
-  // Keep only timestamps within the window
-  const recent = timestamps.filter((t) => now - t < RESET_REQUEST_WINDOW_MS);
-  if (recent.length >= RESET_REQUEST_LIMIT) {
-    throw Object.assign(new Error('Too many password reset requests. Please try again later.'), {
-      statusCode: 429, isOperational: true, code: 'reset_request_rate_limited',
-    });
-  }
-  recent.push(now);
-  resetRequestTimestamps.set(key, recent);
-}
-
 export const passwordController = {
   /** Request email verification. Sends a verification link via Mailpit. */
   async requestVerifyEmail(req: Request, res: Response) {
@@ -79,9 +58,6 @@ export const passwordController = {
   /** Request password reset. Sends a reset link via Mailpit. */
   async forgotPassword(req: Request, res: Response) {
     const { email } = z.object({ email: z.string().email() }).parse(req.body);
-
-    // Rate limit: max 3 reset requests per hour per email
-    checkResetRequestRateLimit(email);
 
     const user = await authModel.findByEmail(email);
     if (!user) {

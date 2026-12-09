@@ -16,7 +16,6 @@ SCMS (Supply Chain Management System) is a modular monolith application for mana
 - ADR-001: Modular monolith (not microservices)
 - ADR-002: Domain boundaries under `app/modules/` with explicit interfaces
 - ADR-003: PostgreSQL source of truth for transactional data
-- ADR-008: RabbitMQ optional (not required for operation)
 
 ## Local Development
 
@@ -78,8 +77,7 @@ scms/
 ## API Endpoints
 
 ### Authentication
-- `POST /api/v1/auth/login` - Sign in; may return a 2FA challenge
-- `POST /api/v1/auth/2fa-verify` - Complete login with a password-bound 2FA challenge
+- `POST /api/v1/auth/login` - Sign in; returns an access token
 - `POST /api/v1/auth/register/organization` - Register organization
 - `POST /api/v1/auth/register/customer` - Register customer
 - `POST /api/v1/auth/verify-email` - Verify email

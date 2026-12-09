@@ -87,34 +87,8 @@
           }
         },
         "responses": {
-          "200": { "description": "Access token and user info, or a password-bound 2FA challenge" },
-          "401": { "description": "Invalid credentials" }
-        }
-      }
-    },
-    "/api/v1/auth/2fa-verify": {
-      "post": {
-        "tags": ["Auth"],
-        "summary": "Complete login with a password-bound 2FA challenge",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["challenge", "token"],
-                "properties": {
-                  "challenge": { "type": "string", "minLength": 32, "maxLength": 128 },
-                  "token": { "type": "string", "pattern": "^[0-9]{6}$" }
-                },
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
           "200": { "description": "Access token and user info" },
-          "401": { "description": "Invalid, expired, or consumed challenge" }
+          "401": { "description": "Invalid credentials" }
         }
       }
     },

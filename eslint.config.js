@@ -76,7 +76,6 @@ export default tseslint.config(
       'backend/src/config/**/*.ts',
       'backend/src/db/**/*.ts',
       'backend/src/middleware/**/*.ts',
-      'backend/src/controllers/twoFactor.controller.ts',
     ],
     rules: { 'no-restricted-properties': 'off' },
   },

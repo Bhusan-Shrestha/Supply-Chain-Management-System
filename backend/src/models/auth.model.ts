@@ -6,8 +6,6 @@ import { camelizeKeys, camelizeRows } from '../utils/camel.js';
 import { sha256 } from '../utils/crypto.js';
 import type { DbUser, DbSession } from '../types/db.types.js';
 
-type LoginChallenge = { userId: string; rememberMe: boolean };
-
 export const authModel = {
   /** Find a user by email with their organization. */
   async findByEmail(email: string): Promise<DbUser | null> {
@@ -115,46 +113,6 @@ export const authModel = {
       `UPDATE sessions SET revoked = true WHERE refresh_token_hash = $1 AND revoked = false`,
       [sha256(refreshToken)],
     );
-  },
-
-  /** Create a single-use 2FA login challenge with a short fixed expiry. */
-  async createLoginChallenge(userId: string, challengeHash: string, rememberMe: boolean): Promise<void> {
-    await pool.query(`DELETE FROM auth_login_challenges WHERE expires_at <= NOW()`);
-    await pool.query(
-      `INSERT INTO auth_login_challenges (challenge_hash, user_id, remember_me, expires_at)
-       VALUES ($1, $2, $3, NOW() + interval '5 minutes')`,
-      [challengeHash, userId, rememberMe],
-    );
-  },
-
-  /** Find a valid login challenge without consuming it. */
-  async findLoginChallenge(challengeHash: string): Promise<LoginChallenge | null> {
-    const result = await pool.query<{ user_id: string; remember_me: boolean }>(
-      `SELECT c.user_id, c.remember_me
-       FROM auth_login_challenges c
-       JOIN users u ON u.id = c.user_id
-       WHERE c.challenge_hash = $1 AND c.expires_at > NOW()
-         AND u.active = true AND u.approved = true AND u.verified = true AND u.locked = false
-         AND (u.locked_until IS NULL OR u.locked_until <= NOW())`,
-      [challengeHash],
-    );
-    const challenge = result.rows[0];
-    return challenge ? { userId: challenge.user_id, rememberMe: challenge.remember_me } : null;
-  },
-
-  /** Consume a valid challenge atomically after successful TOTP verification. */
-  async consumeLoginChallenge(challengeHash: string): Promise<LoginChallenge | null> {
-    const result = await pool.query<{ user_id: string; remember_me: boolean }>(
-      `DELETE FROM auth_login_challenges c
-       USING users u
-       WHERE c.challenge_hash = $1 AND c.user_id = u.id AND c.expires_at > NOW()
-         AND u.active = true AND u.approved = true AND u.verified = true AND u.locked = false
-         AND (u.locked_until IS NULL OR u.locked_until <= NOW())
-       RETURNING c.user_id, c.remember_me`,
-      [challengeHash],
-    );
-    const challenge = result.rows[0];
-    return challenge ? { userId: challenge.user_id, rememberMe: challenge.remember_me } : null;
   },
 
   /** Find an active session by id and user. */
@@ -271,30 +229,6 @@ export const authModel = {
     const result = await pool.query(queryStr, params);
     const rows = camelizeRows(result.rows) as DbUser[];
     return { items: rows };
-  },
-
-  /** Store 2FA setup data (secret + recovery codes) before enabling. */
-  async setTwoFactorSetup(userId: string, secret: string, recoveryCodes: string[]): Promise<void> {
-    await pool.query(
-      `UPDATE users SET two_factor_secret = $1, two_factor_recovery_codes = $2, updated_at = NOW() WHERE id = $3`,
-      [secret, JSON.stringify(recoveryCodes), userId],
-    );
-  },
-
-  /** Enable two-factor authentication for a user. */
-  async enableTwoFactor(userId: string): Promise<void> {
-    await pool.query(
-      `UPDATE users SET two_factor_enabled = true, updated_at = NOW() WHERE id = $1`,
-      [userId],
-    );
-  },
-
-  /** Disable two-factor authentication for a user. */
-  async disableTwoFactor(userId: string): Promise<void> {
-    await pool.query(
-      `UPDATE users SET two_factor_enabled = false, two_factor_secret = NULL, two_factor_recovery_codes = '[]', updated_at = NOW() WHERE id = $1`,
-      [userId],
-    );
   },
 
   /** Update a user's name, email, phone, kind, organization. */

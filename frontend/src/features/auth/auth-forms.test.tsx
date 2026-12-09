@@ -83,29 +83,6 @@ describe('LoginForm', () => {
     );
   });
 
-  it('completes two-factor login with the server challenge instead of a user ID', async () => {
-    window.history.replaceState({}, '', '/login?next=%2Forders');
-    const challenge = 'A'.repeat(43);
-    const { request } = renderLogin((path) =>
-      Promise.resolve(path === '/auth/login'
-        ? { status: '2fa_required', challenge }
-        : okSession()),
-    );
-    await userEvent.type(screen.getByLabelText('Email'), 'sita@example.com');
-    await userEvent.type(screen.getByLabelText('Password'), 'correct-password');
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-
-    await userEvent.type(await screen.findByLabelText('Authenticator code'), '123456');
-    await userEvent.click(screen.getByRole('button', { name: 'Verify code' }));
-
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/orders'));
-    expect(request).toHaveBeenCalledWith(
-      '/auth/2fa-verify',
-      { method: 'POST', body: { challenge, token: '123456' } },
-      expect.anything(),
-    );
-  });
-
   it('sends remember me when selected', async () => {
     const { request } = renderLogin(() => Promise.resolve(okSession()));
     await userEvent.type(screen.getByLabelText('Email'), 'sita@example.com');
