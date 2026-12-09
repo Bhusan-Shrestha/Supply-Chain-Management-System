@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS users (
   name VARCHAR(120) NOT NULL,
   email VARCHAR(255) NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
-  kind VARCHAR(30) NOT NULL DEFAULT 'customer',
+  kind VARCHAR(30) NOT NULL DEFAULT 'org_admin',
   organization_id UUID,
   organization_name VARCHAR(120),
   organization_type VARCHAR(30),
@@ -331,7 +331,7 @@ CREATE TABLE IF NOT EXISTS exports (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   type VARCHAR(20) NOT NULL DEFAULT 'pdf' CHECK (type IN ('pdf', 'excel')),
-  report_type VARCHAR(30) NOT NULL CHECK (report_type IN ('orders', 'inventory', 'customers', 'payments')),
+  report_type VARCHAR(30) NOT NULL CHECK (report_type IN ('orders', 'inventory')),
   status VARCHAR(30) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'processing', 'completed', 'failed')),
   download_url TEXT,
   expires_at TIMESTAMP WITH TIME ZONE,
@@ -457,7 +457,7 @@ CREATE TABLE IF NOT EXISTS order_status_history (
 CREATE TABLE IF NOT EXISTS trade_rules (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   seller_organization_type VARCHAR(30) NOT NULL CHECK (seller_organization_type IN ('manufacturer', 'wholesaler', 'retailer')),
-  buyer_organization_type VARCHAR(30) NOT NULL CHECK (buyer_organization_type IN ('manufacturer', 'wholesaler', 'retailer', 'customer')),
+  buyer_organization_type VARCHAR(30) NOT NULL CHECK (buyer_organization_type IN ('manufacturer', 'wholesaler', 'retailer')),
   allowed BOOLEAN NOT NULL DEFAULT true,
   reason TEXT,
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
@@ -543,21 +543,17 @@ CREATE INDEX IF NOT EXISTS idx_outbox_aggregate ON outbox(aggregate_type, aggreg
 -- Insert default trade rules
 -- Manufacturer → manufacturer or wholesaler
 -- Wholesaler → wholesaler or retailer
--- Retailer → customer
--- No self-trading for retailer→retailer, etc. (handled by the rules below)
+-- Retailer → retailer is not allowed (no self-trading)
 INSERT INTO trade_rules (id, seller_organization_type, buyer_organization_type, allowed, reason) VALUES
   (gen_random_uuid(), 'manufacturer', 'manufacturer', true, 'Manufacturer can sell to manufacturer'),
   (gen_random_uuid(), 'manufacturer', 'wholesaler', true, 'Manufacturer can sell to wholesaler'),
   (gen_random_uuid(), 'manufacturer', 'retailer', false, 'Retailers cannot buy directly from manufacturers'),
-  (gen_random_uuid(), 'manufacturer', 'customer', false, 'Manufacturers cannot sell to customers'),
   (gen_random_uuid(), 'wholesaler', 'manufacturer', false, 'Wholesalers cannot buy from manufacturers as sellers'),
   (gen_random_uuid(), 'wholesaler', 'wholesaler', true, 'Wholesaler can sell to wholesaler'),
   (gen_random_uuid(), 'wholesaler', 'retailer', true, 'Wholesaler can sell to retailer'),
-  (gen_random_uuid(), 'wholesaler', 'customer', false, 'Wholesalers cannot sell to customers'),
   (gen_random_uuid(), 'retailer', 'manufacturer', false, 'Retailers cannot sell to manufacturers'),
   (gen_random_uuid(), 'retailer', 'wholesaler', false, 'Retailers cannot sell to wholesalers'),
-  (gen_random_uuid(), 'retailer', 'retailer', false, 'No self-trading between retailers'),
-  (gen_random_uuid(), 'retailer', 'customer', true, 'Retailer can sell to customer')
+  (gen_random_uuid(), 'retailer', 'retailer', false, 'No self-trading between retailers')
 ON CONFLICT (seller_organization_type, buyer_organization_type) DO NOTHING;
 
 -- Insert reference data (Nepal provinces)

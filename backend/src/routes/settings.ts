@@ -56,7 +56,7 @@ router.put('/me', authenticate, requireAuth, asyncHandler(async (req: any, res: 
   const user = await authModel.findById(req.user.id);
   if (!user) throw Object.assign(new Error('User not found'), { statusCode: 404, isOperational: true });
 
-  await authModel.updateUser(req.user.id, { name, email, phone: phone ?? undefined });
+  await authModel.updateUser(req.user.id, { name, email, phone: phone ?? undefined, kind: 'org_admin', organizationId: req.user.organizationId! });
   const updated = await authModel.findById(req.user.id);
   res.json(updated);
 }));

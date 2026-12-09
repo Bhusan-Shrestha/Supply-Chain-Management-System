@@ -5,7 +5,7 @@ import { camelizeKeys, camelizeRows } from '../utils/camel.js';
 
 export const auditModel = {
   /** List audit events with search, filters, and cursor pagination. */
-  async list(orgId: string | null, userKind: string, opts: {
+  async list(orgId: string | null, _userKind: string, opts: {
     action?: string; resourceType?: string; resourceId?: string;
     actorId?: string; startDate?: string; endDate?: string;
     cursor?: string; limit?: number;
@@ -13,7 +13,7 @@ export const auditModel = {
     let queryStr = `SELECT * FROM audit_events WHERE 1=1`;
     const params: unknown[] = [];
 
-    if (userKind !== 'platform_admin' && orgId) {
+    if (orgId) {
       queryStr += ` AND organization_id = $${params.length + 1}`;
       params.push(orgId);
     }
@@ -80,10 +80,10 @@ export const auditModel = {
   },
 
   /** Get audit summary statistics. */
-  async getStats(orgId: string | null, userKind: string) {
+  async getStats(orgId: string | null, _userKind: string) {
     let where = 'WHERE 1=1';
     const params: unknown[] = [];
-    if (userKind !== 'platform_admin' && orgId) {
+    if (orgId) {
       where += ` AND organization_id = $${params.length + 1}`;
       params.push(orgId);
     }

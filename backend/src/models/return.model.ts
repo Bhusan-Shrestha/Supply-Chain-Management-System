@@ -7,10 +7,10 @@ import { creditNoteModel } from './creditNote.model.js';
 
 export const returnModel = {
   /** List returns for an organization. */
-  async list(orgId: string | null, userKind: string) {
+  async list(orgId: string | null, _userKind: string) {
     let queryStr = `SELECT * FROM returns WHERE 1=1`;
     const params: unknown[] = [];
-    if (userKind !== 'platform_admin' && orgId) {
+    if (orgId) {
       queryStr += ` AND organization_id = $${params.length + 1}`;
       params.push(orgId);
     }

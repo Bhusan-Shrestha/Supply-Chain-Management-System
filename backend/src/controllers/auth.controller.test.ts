@@ -8,7 +8,6 @@ import { hashPassword, sha256, comparePassword } from '../utils/crypto.js';
 // Hoisted mocks.
 const mockFindByEmail = vi.hoisted(() => vi.fn());
 const mockCreateSession = vi.hoisted(() => vi.fn());
-const mockCreateCustomer = vi.hoisted(() => vi.fn());
 const mockResetFailedAttempts = vi.hoisted(() => vi.fn());
 const mockRecordFailedAttempt = vi.hoisted(() => vi.fn());
 const mockGetPermissions = vi.hoisted(() => vi.fn());
@@ -29,7 +28,6 @@ vi.mock('../models/auth.model.js', () => ({
   authModel: {
     findByEmail: mockFindByEmail,
     createSession: mockCreateSession,
-    createCustomer: mockCreateCustomer,
     resetFailedAttempts: mockResetFailedAttempts,
     recordFailedAttempt: mockRecordFailedAttempt,
     getPermissions: mockGetPermissions,
@@ -205,34 +203,6 @@ describe('authController.me', () => {
     expect(res.json).toHaveBeenCalledWith({
       id: USER_ID, email: 'a@b.com', kind: 'org_admin', organizationId: ORG_ID, permissions: ['product.view'],
     });
-  });
-});
-
-describe('authController.registerCustomer', () => {
-  it('creates a customer account', async () => {
-    mockEmailTaken.mockResolvedValue(false);
-    mockCreateCustomer.mockResolvedValue(undefined);
-    const res = makeRes();
-    await authController.registerCustomer(
-      makeReq({ body: { name: 'New User', email: 'new@example.com', mobile: '9876543210', password: 'SecurePass123!' } }),
-      res,
-    );
-    expect(res.statusCalls).toContain(201);
-    const calls = mockCreateCustomer.mock.calls[0];
-    expect(typeof calls[0]).toBe('string');
-    expect(calls[1]).toBe('New User');
-    expect(calls[2]).toBe('new@example.com');
-    expect(typeof calls[3]).toBe('string');
-  });
-
-  it('rejects when email is already taken', async () => {
-    mockEmailTaken.mockResolvedValue(true);
-    await expect(
-      authController.registerCustomer(
-        makeReq({ body: { name: 'New User', email: 'taken@example.com', mobile: '9876543210', password: 'SecurePass123!' } }),
-        makeRes(),
-      ),
-    ).rejects.toMatchObject({ statusCode: 409, code: 'email_taken' });
   });
 });
 

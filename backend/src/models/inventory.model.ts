@@ -5,10 +5,10 @@ import { camelizeKeys, camelizeRows } from '../utils/camel.js';
 
 export const inventoryModel = {
   /** List warehouses. */
-  async listWarehouses(orgId: string | null, platformAdmin: boolean) {
+  async listWarehouses(orgId: string | null, _platformAdmin: boolean) {
     const result = await pool.query(
-      `SELECT * FROM warehouses WHERE $1::boolean OR organization_id = $2 ORDER BY name`,
-      [platformAdmin, orgId],
+      `SELECT * FROM warehouses WHERE organization_id = $1 ORDER BY name`,
+      [orgId],
     );
     return camelizeRows(result.rows);
   },

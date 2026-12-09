@@ -143,7 +143,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
             )}
             {(order.status === 'Pending' || order.status === 'Approved' || order.status === 'Processing') && (
               <Button
-                variant="outline"
+                variant="secondary"
                 loading={workingId === orderId}
                 onClick={() => void transition('reject')}
                 disabled={workingId !== null}
@@ -190,7 +190,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
             )}
             {canClaim && (
               <Button
-                variant="outline"
+                variant="secondary"
                 onClick={() => (window.location.href = `/orders/${orderId}/claims`)}
               >
                 File Claim
@@ -233,7 +233,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
               <dt className="text-ink-soft text-sm">Seller Organization</dt>
               <dd className="text-ink">{order.sellerOrganizationType}</dd>
               <dt className="text-ink-soft text-sm">Buyer Organization</dt>
-              <dd className="text-ink">{order.buyerOrganizationType ?? 'Customer'}</dd>
+              <dd className="text-ink">{order.buyerOrganizationType ?? 'Organization'}</dd>
               <dt className="text-ink-soft text-sm">Subtotal</dt>
               <dd className="text-ink font-mono">{formatNpr(order.subtotal)}</dd>
               <dt className="text-ink-soft text-sm">VAT</dt>
@@ -273,7 +273,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
             )}
             {(order.status === 'Pending' || order.status === 'Approved' || order.status === 'Processing') && (
               <Button
-                variant="outline"
+                variant="secondary"
                 className="w-full mb-3"
                 loading={workingId === orderId}
                 onClick={() => void transition('reject')}

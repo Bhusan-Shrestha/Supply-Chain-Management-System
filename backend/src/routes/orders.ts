@@ -19,6 +19,7 @@ router.post('/orders/:id/approve', authenticate, requireAuth, requirePermission(
 router.post('/orders/:id/reject', authenticate, requireAuth, requirePermission('order.reject'), asyncHandler(orderController.reject.bind(orderController)));
 router.post('/orders/:id/cancel', authenticate, requireAuth, requirePermission('order.cancel'), asyncHandler(orderController.cancel.bind(orderController)));
 router.post('/orders/:id/process', authenticate, requireAuth, requirePermission('order.process'), asyncHandler(orderController.process.bind(orderController)));
+router.post('/orders/:id/ship', authenticate, requireAuth, requirePermission('order.process'), asyncHandler(orderController.ship.bind(orderController)));
 router.post('/orders/:id/receive', authenticate, requireAuth, requirePermission('order.receive'), asyncHandler(orderController.receive.bind(orderController)));
 router.post('/orders/:id/complete', authenticate, requireAuth, requirePermission('order.process'), asyncHandler(orderController.complete.bind(orderController)));
 router.post('/orders/:id/reopen', authenticate, requireAuth, requirePermission('order.cancel'), asyncHandler(orderController.reopen.bind(orderController)));router.get('/cart', authenticate, requireAuth, asyncHandler(orderController.getCart.bind(orderController)));

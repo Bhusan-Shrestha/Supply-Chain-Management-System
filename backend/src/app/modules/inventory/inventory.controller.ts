@@ -30,17 +30,15 @@ export const inventoryController = {
   async listWarehouses(req: AuthRequest, res: Response) {
     const user = req.user;
     const orgId = user?.organizationId ?? null;
-    const isPlatform = user?.kind === 'platform_admin';
-    const warehouses = await inventoryRepository.listWarehouses(orgId, isPlatform);
+    const warehouses = await inventoryRepository.listWarehouses(orgId, false);
     res.json(warehouses);
   },
 
   async getWarehouse(req: AuthRequest, res: Response) {
     const user = req.user;
     const orgId = user?.organizationId ?? null;
-    const isPlatform = user?.kind === 'platform_admin';
     const warehouse = await inventoryRepository.getWarehouse(
-      req.params.id as string, orgId, isPlatform,
+      req.params.id as string, orgId, false,
     );
     if (!warehouse) {
       throw Object.assign(new Error('Warehouse not found'), { statusCode: 404, isOperational: true });
@@ -59,16 +57,14 @@ export const inventoryController = {
   async listStockMovements(req: AuthRequest, res: Response) {
     const user = req.user;
     const orgId = user?.organizationId ?? null;
-    const isPlatform = user?.kind === 'platform_admin';
-    const movements = await inventoryRepository.listStockMovements(orgId, isPlatform);
+    const movements = await inventoryRepository.listStockMovements(orgId, false);
     res.json(movements);
   },
 
   async getInventorySummary(req: AuthRequest, res: Response) {
     const user = req.user;
     const orgId = user?.organizationId ?? null;
-    const isPlatform = user?.kind === 'platform_admin';
-    const summary = await inventoryRepository.getInventorySummary(orgId, isPlatform);
+    const summary = await inventoryRepository.getInventorySummary(orgId, false);
     res.json(summary);
   },
 };

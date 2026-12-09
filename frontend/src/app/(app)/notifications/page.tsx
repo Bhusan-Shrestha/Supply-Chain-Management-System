@@ -18,7 +18,7 @@ const notificationsResponseSchema = z.object({
   data: z.array(
     z.object({
       id: z.string(),
-      userId: z.string(),
+      userId: z.string().nullable(),
       title: z.string(),
       message: z.string(),
       read: z.boolean(),

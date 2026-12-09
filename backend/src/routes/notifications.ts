@@ -2,7 +2,6 @@ import type { Request, Response, NextFunction } from 'express';
 import { Router } from 'express';
 import { authenticate, requireAuth, requirePermission } from '../middleware/auth.js';
 import { notificationController } from '../controllers/notification.controller.js';
-import { outboxProcessor } from '../services/outbox.service.js';
 
 const router: Router = Router();
 
@@ -17,12 +16,6 @@ router.post('/notifications/:id/read', authenticate, requireAuth, asyncHandler(n
 // Data retention cleanup (platform admin only)
 router.post('/maintenance/cleanup/notifications', authenticate, requireAuth, requirePermission('platform.audit.view'), asyncHandler(notificationController.cleanupNotifications.bind(notificationController)));
 router.post('/maintenance/cleanup/audit-events', authenticate, requireAuth, requirePermission('platform.audit.view'), asyncHandler(notificationController.cleanupAuditEvents.bind(notificationController)));
-
-// Outbox processing - publish pending outbox entries as email jobs (platform admin only)
-router.post('/maintenance/outbox/process', authenticate, requireAuth, requirePermission('platform.audit.view'), asyncHandler(async (_req, res) => {
-  const processed = await outboxProcessor.process();
-  res.json({ processed });
-}));
 
 export default router;
 

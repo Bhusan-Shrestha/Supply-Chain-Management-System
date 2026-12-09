@@ -6,7 +6,6 @@ import { PasswordRequirements, passwordChecks } from '@/components/ui/password-i
 import { ApiError } from '@/lib/problem';
 import { createSessionManager } from '@/lib/session';
 import { AuthProvider } from '@/providers/auth';
-import { CustomerRegisterForm } from './customer-register-form';
 import { LoginForm } from './login-form';
 
 const replace = vi.fn();
@@ -22,8 +21,8 @@ const okSession = () => ({
     id: uuidv7(),
     name: 'Sita Sharma',
     email: 'sita@example.com',
-    kind: 'customer',
-    organization: null,
+    kind: 'org_admin',
+    organization: { id: uuidv7(), name: 'Test Org', type: 'retailer' },
     permissions: ['order.view'],
   },
 });
@@ -185,98 +184,6 @@ describe('LoginForm', () => {
       'aria-pressed',
       'true',
     );
-  });
-});
-
-describe('CustomerRegisterForm', () => {
-  it('uses POST as a safe fallback when JavaScript is unavailable', () => {
-    render(<CustomerRegisterForm />);
-    expect(screen.getByRole('button', { name: 'Create account' }).closest('form')).toHaveAttribute(
-      'method',
-      'post',
-    );
-  });
-
-  it('can reveal the password', async () => {
-    render(<CustomerRegisterForm />);
-    const field = screen.getByLabelText('Password');
-    expect(field).toHaveAttribute('type', 'password');
-    await userEvent.click(screen.getAllByRole('button', { name: 'Show password' })[0]!);
-    expect(field).toHaveAttribute('type', 'text');
-    expect(screen.getByRole('button', { name: 'Hide password' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-  });
-
-  it('shows the password rules live', async () => {
-    render(<CustomerRegisterForm />);
-    const rules = screen.getByRole('list');
-    expect(rules).toHaveTextContent('10 or more characters');
-    await userEvent.type(screen.getByLabelText('Password'), 'Xk9!vQ2#mLpz');
-    expect(screen.getByText('All password rules are met.')).toBeInTheDocument();
-  });
-
-  it('catches a password that does not match, and a mobile number that is not Nepali', async () => {
-    render(<CustomerRegisterForm />);
-    await userEvent.type(screen.getByLabelText('Full name'), 'Sita Sharma');
-    await userEvent.type(screen.getByLabelText('Email'), 'sita@example.com');
-    await userEvent.type(screen.getByLabelText('Mobile number'), '12345');
-    await userEvent.type(screen.getByLabelText('Password'), 'Xk9!vQ2#mLpz');
-    await userEvent.type(screen.getByLabelText('Repeat password'), 'Different1!pass');
-    await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
-    expect(await screen.findByText('Enter a valid Nepal mobile number')).toBeInTheDocument();
-    expect(await screen.findByText('The passwords do not match')).toBeInTheDocument();
-  });
-
-  it('sends the registration without the repeat field and shows the next step', async () => {
-    const fetchMock = vi.fn(() =>
-      Promise.resolve(
-        new Response(JSON.stringify({ status: 'approved', emailVerificationRequired: true }), {
-          status: 201,
-          headers: { 'content-type': 'application/json' },
-        }),
-      ),
-    );
-    vi.stubGlobal('fetch', fetchMock);
-    render(<CustomerRegisterForm />);
-    await userEvent.type(screen.getByLabelText('Full name'), 'Sita Sharma');
-    await userEvent.type(screen.getByLabelText('Email'), 'sita@example.com');
-    await userEvent.type(screen.getByLabelText('Mobile number'), '+977 9841234567');
-    await userEvent.type(screen.getByLabelText('Password'), 'Xk9!vQ2#mLpz');
-    await userEvent.type(screen.getByLabelText('Repeat password'), 'Xk9!vQ2#mLpz');
-    await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
-    expect(await screen.findByText('Your account is ready')).toBeInTheDocument();
-    expect(screen.getByText('sita@example.com')).toBeInTheDocument();
-    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(JSON.parse(init.body as string)).toEqual({
-      name: 'Sita Sharma',
-      email: 'sita@example.com',
-      mobile: '9841234567',
-      password: 'Xk9!vQ2#mLpz',
-    });
-  });
-
-  it('puts a duplicate-email answer on the email field', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() =>
-        Promise.resolve(
-          new Response(JSON.stringify({ code: 'email_taken', title: 'Conflict' }), {
-            status: 409,
-            headers: { 'content-type': 'application/json' },
-          }),
-        ),
-      ),
-    );
-    render(<CustomerRegisterForm />);
-    await userEvent.type(screen.getByLabelText('Full name'), 'Sita Sharma');
-    await userEvent.type(screen.getByLabelText('Email'), 'sita@example.com');
-    await userEvent.type(screen.getByLabelText('Mobile number'), '9841234567');
-    await userEvent.type(screen.getByLabelText('Password'), 'Xk9!vQ2#mLpz');
-    await userEvent.type(screen.getByLabelText('Repeat password'), 'Xk9!vQ2#mLpz');
-    await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
-    expect(await screen.findByText(/already exists/)).toBeInTheDocument();
   });
 });
 

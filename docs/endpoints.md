@@ -22,7 +22,6 @@ Complete endpoint reference for the Express 5 modular monolith. API base URL: `h
 | Method | Path | Permission | Description |
 |--------|------|------------|-------------|
 | POST | `/api/v1/auth/register/organization` | public | Register new organization (pending approval) |
-| POST | `/api/v1/auth/register/customer` | public | Register new customer account |
 
 ### Email Verification
 
@@ -48,7 +47,6 @@ Complete endpoint reference for the Express 5 modular monolith. API base URL: `h
 
 All transactional emails (verification links, password reset links) are sent via **Mailpit** SMTP at `localhost:1025`. The Mailpit web UI is available at `http://localhost:8025` for inspecting sent emails during development.
 
-
 ---
 
 ## Identity and organizations
@@ -63,8 +61,6 @@ All transactional emails (verification links, password reset links) are sent via
 | PUT | `/api/v1/users/:id` | `user.update` | Update user |
 | POST | `/api/v1/users/:id/deactivate` | `user.deactivate` | Deactivate user |
 | POST | `/api/v1/users/:id/activate` | `user.update` | Activate user |
-| POST | `/api/v1/users/:id/lock` | `platform.user.lock` | Lock user account |
-| POST | `/api/v1/users/:id/unlock` | `platform.user.lock` | Unlock user account |
 | POST | `/api/v1/users/:id/permissions` | `permission.assign` | Set user permissions |
 
 ### Groups
@@ -84,17 +80,17 @@ All transactional emails (verification links, password reset links) are sent via
 | GET | `/api/v1/organizations` | `org.view` | List organizations (tenant-scoped) |
 | GET | `/api/v1/organizations/:id` | `org.view` | Get organization details |
 | POST | `/api/v1/organizations/register` | public | Register new organization (pending approval) |
-| POST | `/api/v1/organizations/:id/decision` | `platform.organization.review` | Approve/reject organization |
-| POST | `/api/v1/organizations/:id/suspend` | `platform.organization.suspend` | Suspend organization |
-| POST | `/api/v1/organizations/:id/reactivate` | `platform.organization.suspend` | Reactivate organization |
+| POST | `/api/v1/organizations/:id/decision` | `org.view` | Approve/reject own organization |
+| POST | `/api/v1/organizations/:id/suspend` | `org.view` | Suspend own organization |
+| POST | `/api/v1/organizations/:id/reactivate` | `org.view` | Reactivate own organization |
 
 ### Trade Rules
 
 | Method | Path | Permission | Description |
 |--------|------|------------|-------------|
 | GET | `/api/v1/trade-rules` | authenticated | List trade rules |
-| POST | `/api/v1/trade-rules` | `platform.organization.review` | Create trade rule |
-| PATCH | `/api/v1/trade-rules/:id` | `platform.organization.review` | Enable or disable a trade rule (`{ "allowed": boolean }`) |
+| POST | `/api/v1/trade-rules` | authenticated | Create trade rule |
+| PATCH | `/api/v1/trade-rules/:id` | authenticated | Enable or disable a trade rule (`{ "allowed": boolean }`) |
 | GET | `/api/v1/trade-rules/check` | authenticated | Check if trade is allowed between org types |
 
 ### Reference Data (Nepal)
@@ -292,6 +288,7 @@ The Locations & Depots screen uses the `/warehouses` endpoints; there is no sepa
 | POST | `/api/v1/returns/:id/complete-pickup` | `return.receive` | Mark pickup as completed |
 | POST | `/api/v1/returns/:id/return-stock` | `return.receive` | Mark stock as returned |
 | POST | `/api/v1/returns/:id/issue-credit-note` | `credit.manage` | Issue credit note for approved return |
+
 ---
 
 ## Orders
@@ -313,7 +310,7 @@ The Locations & Depots screen uses the `/warehouses` endpoints; there is no sepa
 | GET | `/api/v1/orders` | `order.view` | List orders for the caller's organization or orders they created |
 | GET | `/api/v1/orders/seller` | `order.view` | List orders by seller |
 | GET | `/api/v1/orders/buyer` | `order.view` | List orders by buyer |
-| GET | `/api/v1/orders/:id` | `order.view` | Get order details only when the caller is a party, creator, or platform administrator |
+| GET | `/api/v1/orders/:id` | `order.view` | Get order details only when the caller is a party or creator |
 | POST | `/api/v1/orders` | `order.create` | Create order (idempotent); server validates organization types and derives line prices and VAT from the seller's active catalog |
 
 Order creation accepts `sellerOrganizationId`, optional matching `buyerOrganizationId`, `paymentTerm`, `idempotencyKey`, and `lines` containing only `productId` and `quantity`. The buyer organization is taken from the authenticated user; client-supplied organization types, product details, prices, and totals are not accepted.
@@ -430,8 +427,7 @@ Order state changes lock the order row, verify that the caller belongs to the re
 |--------|------|------------|-------------|
 | GET | `/api/v1/dashboards` | `dashboard.view` | List dashboard snapshots |
 | POST | `/api/v1/dashboards` | `dashboard.view` | Create dashboard snapshot |
-| GET | `/api/v1/dashboards/organization` | `dashboard.view` | Organization dashboard: aggregated metrics (orders by status, stock, customers) |
-| GET | `/api/v1/dashboards/platform` | `platform.dashboard.view` | Platform dashboard: org-wide metrics (org counts, order totals, users by kind, product count) |
+| GET | `/api/v1/dashboards/organization` | `dashboard.view` | Organization dashboard: aggregated metrics (orders by status, stock) |
 
 ### Export Jobs
 
@@ -450,7 +446,6 @@ Order state changes lock the order row, verify that the caller belongs to the re
 | GET | `/api/v1/audit-events/:id` | `audit.view` | Get audit event details |
 | POST | `/api/v1/audit-events` | `audit.view` | Create audit event |
 | GET | `/api/v1/audit-events/stats` | `audit.view` | Audit statistics (by action, resource type, date) |
-
 
 ---
 
@@ -481,7 +476,6 @@ Order state changes lock the order row, verify that the caller belongs to the re
 | POST | `/api/v1/auth/verify-email` |
 | POST | `/api/v1/auth/request-verify-email` |
 | POST | `/api/v1/auth/register/organization` |
-| POST | `/api/v1/auth/register/customer` |
 | GET | `/api/v1/reference/provinces` |
 | GET | `/api/v1/reference/districts` |
 | GET | `/api/v1/reference/local-levels` |

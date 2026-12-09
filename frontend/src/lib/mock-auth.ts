@@ -1,7 +1,5 @@
 import {
-  CUSTOMER_PERMISSIONS,
   ORG_PERMISSIONS,
-  PLATFORM_PERMISSIONS,
   uuidv7,
   type Permission,
   type SessionResponse,
@@ -32,24 +30,7 @@ const orgs = {
   retailer: org('Valley Retail Mart', 'retailer'),
 };
 
-const MEMBER_PERMISSIONS: Permission[] = [
-  'product.view',
-  'inventory.view',
-  'order.view',
-  'order.create',
-  'order.receive',
-  'dashboard.view',
-];
-
 const users: Record<string, SessionUser> = {
-  'platform@scms.test': {
-    id: ids['platform@scms.test']!,
-    name: 'Anita Gurung',
-    email: 'platform@scms.test',
-    kind: 'platform_admin',
-    organization: null,
-    permissions: [...PLATFORM_PERMISSIONS],
-  },
   'manufacturer@scms.test': {
     id: ids['manufacturer@scms.test']!,
     name: 'Binod Thapa',
@@ -70,17 +51,9 @@ const users: Record<string, SessionUser> = {
     id: ids['retailer@scms.test']!,
     name: 'Sunita Karki',
     email: 'retailer@scms.test',
-    kind: 'member',
+    kind: 'org_admin',
     organization: orgs.retailer,
-    permissions: MEMBER_PERMISSIONS,
-  },
-  'customer@scms.test': {
-    id: ids['customer@scms.test']!,
-    name: 'Sita Sharma',
-    email: 'customer@scms.test',
-    kind: 'customer',
-    organization: null,
-    permissions: [...CUSTOMER_PERMISSIONS],
+    permissions: ORG_PERMISSIONS,
   },
 };
 

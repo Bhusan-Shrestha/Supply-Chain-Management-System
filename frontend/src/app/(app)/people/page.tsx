@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
-import { Plus, Search, UserCog, Users, X } from 'lucide-react';
+import {
+  Edit2 as EditIcon,
+  Plus,
+  Search,
+  Trash2,
+  UserCog,
+  Users,
+  X,
+} from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -29,7 +37,6 @@ const usersResponseSchema = z.array(
 
 type User = z.infer<typeof usersResponseSchema>[number];
 
-
 const createUserSchema = z.object({
   name: z.string().trim().min(2).max(100),
   email: z.string().trim().email(),
@@ -41,10 +48,13 @@ function PeopleContent() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const canCreate = useCan('user.create');
   const canView = useCan('user.view');
+  const canUpdate = useCan('user.update');
+  const canDeactivate = useCan('user.deactivate');
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -84,6 +94,41 @@ function PeopleContent() {
       });
   };
 
+  const onUpdateUser = (values: z.infer<typeof createUserSchema> & { active: boolean }) => {
+    setFormError(null);
+    if (!editingUserId) return;
+    void api
+      .put(`/users/${editingUserId}`, {
+        name: values.name,
+        email: values.email,
+        permissions: values.permissions,
+      })
+      .then(() => {
+        setEditingUserId(null);
+        setModalOpen(false);
+        return loadUsers();
+      })
+      .catch((err) => {
+        if (err instanceof ApiError) setFormError(err.userMessage);
+        else setFormError('Unable to update user');
+      });
+  };
+
+  const toggleUserActive = async (id: string, currentlyActive: boolean) => {
+    const action = currentlyActive ? 'deactivate' : 'activate';
+    try {
+      await api.post(`/users/${id}/${action}`, {});
+      await loadUsers();
+    } catch (err) {
+      if (err instanceof ApiError) setFailure(err);
+    }
+  };
+
+  const editUser = (user: User) => {
+    setEditingUserId(user.id);
+    setModalOpen(true);
+  };
+
   return (
     <div>
       <PageHeader
@@ -92,7 +137,7 @@ function PeopleContent() {
         actions={
           <div className="flex flex-wrap gap-2">
             {canCreate && (
-              <Button onClick={() => setModalOpen(true)}>
+              <Button onClick={() => { setEditingUserId(null); setModalOpen(true); }}>
                 <Plus className="mr-1.5 size-4" /> Add user
               </Button>
             )}
@@ -126,7 +171,9 @@ function PeopleContent() {
           title={search ? 'No matching people' : 'No team members yet'}
           action={
             canCreate && !search ? (
-              <Button onClick={() => setModalOpen(true)}>Add your first team member</Button>
+              <Button onClick={() => { setEditingUserId(null); setModalOpen(true); }}>
+                Add your first team member
+              </Button>
             ) : undefined
           }
         >
@@ -142,6 +189,7 @@ function PeopleContent() {
                   <th className="px-5 py-3.5">Email</th>
                   <th className="px-5 py-3.5">Permissions</th>
                   <th className="px-5 py-3.5">State</th>
+                  {canUpdate || canDeactivate ? <th className="px-5 py-3.5 text-right">Action</th> : null}
                 </tr>
               </thead>
               <tbody className="divide-y divide-rail">
@@ -166,6 +214,30 @@ function PeopleContent() {
                     <td className="whitespace-nowrap px-5 py-3.5">
                       <Badge tone={u.active ? 'ok' : 'neutral'}>{u.active ? 'Active' : 'Inactive'}</Badge>
                     </td>
+                    {canUpdate || canDeactivate ? (
+                      <td className="whitespace-nowrap px-5 py-3.5 text-right">
+                        <div className="flex gap-2 justify-end">
+                          {canUpdate && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => editUser(u)}
+                            >
+                              <EditIcon className="mr-1 size-3" /> Edit
+                            </Button>
+                          )}
+                          {canDeactivate && (
+                            <Button
+                              size="sm"
+                              variant={u.active ? 'secondary' : 'secondary'}
+                              onClick={() => toggleUserActive(u.id, u.active)}
+                            >
+                              {u.active ? 'Deactivate' : 'Activate'}
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
@@ -179,14 +251,16 @@ function PeopleContent() {
           <div className="w-full max-w-lg rounded-sm border border-rail-strong bg-surface shadow-xl">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
-                <SheetTitle>Add team member</SheetTitle>
+                <SheetTitle>{editingUserId ? 'Edit team member' : 'Add team member'}</SheetTitle>
                 <p className="mt-1 text-xs text-ink-soft">
-                  Invite a person to your organization with permissions.
+                  {editingUserId
+                    ? 'Update the team member details below.'
+                    : 'Invite a person to your organization with permissions.'}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={() => { setModalOpen(false); setEditingUserId(null); }}
                 className="rounded-sm p-1.5 text-ink-soft hover:bg-sunken hover:text-ink"
                 aria-label="Close"
               >
@@ -200,11 +274,17 @@ function PeopleContent() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   const fd = new FormData(e.currentTarget);
-                  onCreate({
+                  const values = {
                     name: fd.get('name') as string,
                     email: fd.get('email') as string,
                     permissions: (fd.get('permissions') as string).split(',').map((s) => s.trim()).filter(Boolean),
-                  });
+                    active: fd.get('active') === 'on',
+                  };
+                  if (editingUserId) {
+                    onUpdateUser(values);
+                  } else {
+                    onCreate({ name: values.name, email: values.email, permissions: values.permissions });
+                  }
                 }}
                 noValidate
                 className="space-y-4"
@@ -224,17 +304,31 @@ function PeopleContent() {
                       placeholder="e.g. order.view, inventory.view"
                       name="permissions"
                       className="text-xs font-mono"
+                      defaultValue={editingUserId ? filtered.find((u) => u.id === editingUserId)?.permissions.join(', ') : ''}
                     />
                   )}
                 </Field>
+                {editingUserId && (
+                  <label className="flex items-center gap-2 text-sm text-ink-soft">
+                    <input
+                      type="checkbox"
+                      name="active"
+                      className="size-4 accent-[var(--signal)]"
+                      defaultChecked={filtered.find((u) => u.id === editingUserId)?.active ?? true}
+                    />
+                    <span>Active</span>
+                  </label>
+                )}
                 <p className="text-xs text-ink-soft">
                   Permission keys come from your organization's groups. Ask an administrator if unsure.
                 </p>
                 <SheetFooter className="border-t border-rail pt-4 flex justify-end gap-3">
-                  <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
+                  <Button type="button" variant="secondary" onClick={() => { setModalOpen(false); setEditingUserId(null); }}>
                     Cancel
                   </Button>
-                  <Button type="submit">Add user</Button>
+                  <Button type="submit">
+                    {editingUserId ? 'Save changes' : 'Add user'}
+                  </Button>
                 </SheetFooter>
               </form>
             </SheetBody>

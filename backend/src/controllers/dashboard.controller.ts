@@ -18,20 +18,6 @@ export const dashboardController = {
     res.json(data);
   },
 
-  /** Customer dashboard: the customer's own orders. */
-  async getCustomerDashboard(req: Request, res: Response) {
-    const userId = req.user?.id;
-    if (!userId) throw Object.assign(new Error('Authentication required'), { statusCode: 401, isOperational: true });
-    const data = await dashboardModel.getCustomerDashboard(userId);
-    res.json(data);
-  },
-
-  /** Platform dashboard: org-wide metrics (platform admin only). */
-  async getPlatformDashboard(_req: Request, res: Response) {
-    const data = await dashboardModel.getPlatformDashboard();
-    res.json(data);
-  },
-
   /** List dashboard snapshots for org. */
   async listDashboards(req: Request, res: Response) {
     const orgId = req.user?.organizationId ?? null;
@@ -73,7 +59,7 @@ export const dashboardController = {
     const result = await pool.query(queryStr, params);
     const hasMore = result.rows.length > limit;
     const rows = hasMore ? result.rows.slice(0, -1) : result.rows;
-    const nextCursor = rows.length > 0 ? rows[rows.length - 1].created_at : undefined;
+    const nextCursor = rows.length > 0 ? rows[rows.length - 1].createdAt : undefined;
 
     res.json({
       items: camelizeRows(rows),
@@ -85,7 +71,7 @@ export const dashboardController = {
   async createExport(req: Request, res: Response) {
     const { type, reportType } = z.object({
       type: z.enum(['pdf', 'excel']),
-      reportType: z.enum(['orders', 'inventory', 'customers']),
+      reportType: z.enum(['orders', 'inventory']),
     }).parse(req.body);
     const id = crypto.randomUUID();
     const orgId = req.user?.organizationId ?? null;
@@ -130,47 +116,4 @@ export const dashboardController = {
     const created = await dashboardModel.replyReview(id, req.params.id as string, orgId, comment, user.id, user.email);
     res.status(201).json(created);
   },
-
-  /** List users. */
-  async listUsers(_req: Request, res: Response) {
-    const users = await dashboardModel.listUsers();
-    res.json(users);
-  },
-
-  /** Create a user. */
-  async createUser(req: Request, res: Response) {
-    const { name, email, password, kind, organizationId } = z.object({
-      name: z.string().min(1).max(120),
-      email: z.string().email(),
-      password: z.string().min(10).max(128),
-      kind: z.enum(['customer', 'org_admin', 'member']),
-      organizationId: z.string().uuid().optional(),
-    }).parse(req.body);
-    const id = crypto.randomUUID();
-    const created = await dashboardModel.createUser(id, {
-      name, email, password, kind, organizationId,
-    }, organizationId ?? null);
-    res.status(201).json(created);
-  },
-
-  /** List groups. */
-  async listGroups(_req: Request, res: Response) {
-    const groups = await dashboardModel.listGroups();
-    res.json(groups);
-  },
-
-  /** Create a group. */
-  async createGroup(req: Request, res: Response) {
-    const { name, description, permissions } = z.object({
-      name: z.string().min(1).max(80),
-      description: z.string().optional(),
-      permissions: z.array(z.string()).default([]),
-    }).parse(req.body);
-    const id = crypto.randomUUID();
-    const orgId = req.user?.organizationId ?? null;
-    const created = await dashboardModel.createGroup(id, orgId, { name, description, permissions });
-    res.status(201).json(created);
-  },
 };
-
-

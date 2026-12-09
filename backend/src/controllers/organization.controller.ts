@@ -43,11 +43,29 @@ export const organizationController = {
     const user = req.user;
     const org = await organizationModel.findById(req.params.id as string);
     if (!org) throw Object.assign(new Error('Organization not found'), { statusCode: 404, isOperational: true });
-    // Tenant isolation: non-platform admins can only view their own org
-    if (user.kind !== 'platform_admin' && org.id !== user.organizationId) {
+    // Tenant isolation: users can only view their own org
+    if (org.id !== user.organizationId) {
       throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
     }
     res.json(org);
+  },
+
+  async update(req: Request, res: Response) {
+    const user = req.user;
+    const org = await organizationModel.findById(req.params.id as string);
+    if (!org) throw Object.assign(new Error('Organization not found'), { statusCode: 404, isOperational: true });
+    // Users can only update their own org
+    if (org.id !== user.organizationId) {
+      throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
+    }
+    const { name, type, panVat, mobile } = z.object({
+      name: z.string().min(2).max(120).optional(),
+      type: z.enum(['manufacturer', 'wholesaler', 'retailer']).optional(),
+      panVat: z.string().min(1).max(60).optional(),
+      mobile: z.string().min(1).max(30).optional(),
+    }).parse(req.body);
+    const updated = await organizationModel.update(req.params.id as string, { name, type, panVat, mobile });
+    res.json(updated);
   },
 
   async register(req: Request, res: Response) {
@@ -75,6 +93,9 @@ export const organizationController = {
     const user = req.user;
     const org = await organizationModel.findById(req.params.id as string);
     if (!org) throw Object.assign(new Error('Organization not found'), { statusCode: 404, isOperational: true });
+    if (org.id !== user.organizationId) {
+      throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
+    }
     const oldStatus = org.status;
     const approved = status === 'approved';
     await organizationModel.decide(req.params.id as string, status, reason);

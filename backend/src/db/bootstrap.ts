@@ -6,7 +6,8 @@ import { config } from '../config/index.js';
 const migrationLockId = 734923846;
 
 const organizationAdminPermissions = [
-  'org.view', 'org.update', 'user.view', 'user.create', 'user.update', 'user.deactivate',
+  'org.view', 'org.update',
+  'user.view', 'user.create', 'user.update', 'user.deactivate',
   'user.reset_password', 'group.view', 'group.manage', 'permission.assign', 'product.view',
   'product.create', 'product.update', 'product.delete', 'price.update', 'batch.manage',
   'pricing.manage', 'discount.manage', 'review.reply', 'warehouse.view',
@@ -75,41 +76,6 @@ const demoOrganizations = [
 
 const demoUsers = [
   {
-    name: 'Anita Gurung',
-    email: 'platform@scms.test',
-    phone: '+977-9801000010',
-    kind: 'platform_admin',
-    organizationKey: null,
-    permissions: [
-      // Platform-specific permissions
-      'platform.organization.view',
-      'platform.organization.review',
-      'platform.organization.suspend',
-      'platform.user.lock',
-      'platform.dashboard.view',
-      'platform.audit.view',
-      'platform.category.manage',
-      'platform.reference.manage',
-      'platform.review.moderate',
-      // Organization permissions (platform admin should have all org permissions)
-      'org.view', 'org.update',
-      'user.view', 'user.create', 'user.update', 'user.deactivate', 'user.reset_password',
-      'group.view', 'group.manage', 'permission.assign',
-      'product.view', 'product.create', 'product.update', 'product.delete', 'price.update',
-      'batch.manage', 'pricing.manage', 'discount.manage', 'review.reply',
-      'warehouse.view', 'warehouse.manage', 'location.manage',
-      'inventory.view', 'stock.receive', 'stock.adjust', 'stock.transfer',
-      'production.view', 'bom.manage', 'production.run',
-      'order.view', 'order.create', 'order.approve', 'order.reject', 'order.cancel',
-      'order.process', 'order.receive',
-      'shipment.view', 'shipment.create', 'shipment.assign', 'shipment.dispatch', 'shipment.deliver',
-      'credit.manage', 'statement.view',
-      'return.request', 'return.view', 'return.decide', 'return.receive',
-      'approval.manage_rules', 'approval.decide',
-      'dashboard.view', 'report.view', 'report.export', 'audit.view',
-    ],
-  },
-  {
     name: 'Binod Thapa',
     email: 'manufacturer@scms.test',
     phone: '+977-9801000011',
@@ -129,36 +95,9 @@ const demoUsers = [
     name: 'Sunita Karki',
     email: 'retailer@scms.test',
     phone: '+977-9801000013',
-    kind: 'member',
+    kind: 'org_admin',
     organizationKey: 'retailer',
-    permissions: [
-      'product.view',
-      'inventory.view',
-      'order.view',
-      'order.create',
-      'order.receive',
-      'dashboard.view',
-    ],
-  },
-  {
-    name: 'Sita Sharma',
-    email: 'customer@scms.test',
-    phone: '+977-9801000014',
-    kind: 'customer',
-    organizationKey: null,
-    permissions: [
-      'order.view',
-      'order.create',
-      'order.cancel',
-      'order.receive',
-      'return.request',
-      'return.view',
-      'review.write',
-      'cart.manage',
-      'address.manage',
-      'notification.view',
-      'dashboard.view',
-    ],
+    permissions: organizationAdminPermissions,
   },
 ] as const;
 
