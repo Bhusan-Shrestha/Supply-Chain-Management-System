@@ -13,6 +13,7 @@ coverage/
 secrets/
 backend/secrets/
 backend/.env
+minio/
 backend/src/generated/
 frontend/.env
 frontend/.env.local

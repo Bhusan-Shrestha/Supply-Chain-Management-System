@@ -568,8 +568,7 @@ INSERT INTO reference_provinces (id, name, code) VALUES
   (gen_random_uuid(), 'Lumbini', 'LU'),
   (gen_random_uuid(), 'Madhesh', 'MD'),
   (gen_random_uuid(), 'Sudurpashchim', 'SU'),
-  (gen_random_uuid(), 'Koshi', 'KO'),
-  (gen_random_uuid(), 'Karnali', 'KR')
+  (gen_random_uuid(), 'Koshi', 'KO')
 ON CONFLICT (code) DO NOTHING;
 
 -- Insert reference data (Nepal districts - sample for Bagmati province)

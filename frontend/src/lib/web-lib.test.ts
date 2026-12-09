@@ -25,6 +25,7 @@ const session = (
     id: uuidv7(),
     name: 'Sita Sharma',
     email: 'sita@example.com',
+    phone: null,
     kind: 'customer',
     organization: null,
     permissions: ['order.view'],

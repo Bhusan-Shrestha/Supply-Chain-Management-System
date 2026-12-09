@@ -69,7 +69,6 @@ export const NAV: NavGroup[] = [
         icon: LayoutDashboard,
         href: '/dashboard',
         status: 'ready',
-        anyOf: ['dashboard.view'],
       },
     ],
   },
@@ -337,7 +336,6 @@ export const NAV: NavGroup[] = [
     id: 'account',
     items: [
       { id: 'account', label: 'Account', icon: CircleUser, href: '/account', status: 'ready' },
-      { id: 'settings', label: 'Settings', icon: KeyRound, href: '/settings', status: 'ready' },
     ],
   },
 ];
