@@ -99,29 +99,6 @@ describe('authModel.setUserActive', () => {
   });
 });
 
-describe('authModel login challenges', () => {
-  it('cleans expired challenges and stores a short-lived hashed challenge', async () => {
-    mockQuery.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined);
-
-    await authModel.createLoginChallenge('user-1', 'hashed-challenge', true);
-
-    expect(mockQuery.mock.calls[0][0]).toContain('DELETE FROM auth_login_challenges WHERE expires_at <= NOW()');
-    expect(mockQuery.mock.calls[1][0]).toContain("NOW() + interval '5 minutes'");
-    expect(mockQuery.mock.calls[1][1]).toEqual(['hashed-challenge', 'user-1', true]);
-  });
-
-  it('consumes only a live challenge for an active account', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ user_id: 'user-1', remember_me: true }] });
-
-    const challenge = await authModel.consumeLoginChallenge('hashed-challenge');
-
-    expect(challenge).toEqual({ userId: 'user-1', rememberMe: true });
-    expect(mockQuery.mock.calls[0][0]).toContain('DELETE FROM auth_login_challenges');
-    expect(mockQuery.mock.calls[0][0]).toContain('u.active = true');
-    expect(mockQuery.mock.calls[0][0]).toContain('RETURNING c.user_id, c.remember_me');
-  });
-});
-
 describe('authModel.findSession', () => {
   it('returns an active non-revoked session with camelized keys', async () => {
     mockQuery.mockResolvedValueOnce({

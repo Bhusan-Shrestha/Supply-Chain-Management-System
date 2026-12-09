@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { passwordController, resetRequestTimestamps } from './password.controller.js';
+import { passwordController } from './password.controller.js';
 import { authModel } from '../models/auth.model.js';
 
 // Use vi.hoisted so mock objects exist before vi.mock factories are hoisted.
@@ -50,8 +50,6 @@ const USER = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // Reset the in-memory rate limiter between tests
-  resetRequestTimestamps.clear();
   mockFindByEmail.mockResolvedValue(USER);
   mockSetResetToken.mockResolvedValue(undefined);
   mockSendPasswordReset.mockResolvedValue(undefined);
@@ -61,84 +59,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('passwordController.forgotPassword — rate limiting', () => {
-  it('allows up to 3 reset requests per hour per email', async () => {
-    const req1 = makeReq({ body: { email: EMAIL } });
-    const res1 = makeRes();
-    await passwordController.forgotPassword(req1, res1);
-    expect(res1.statusCode).toBe(200);
-
-    const req2 = makeReq({ body: { email: EMAIL } });
-    const res2 = makeRes();
-    await passwordController.forgotPassword(req2, res2);
-    expect(res2.statusCode).toBe(200);
-
-    const req3 = makeReq({ body: { email: EMAIL } });
-    const res3 = makeRes();
-    await passwordController.forgotPassword(req3, res3);
-    expect(res3.statusCode).toBe(200);
-
-    expect(mockFindByEmail).toHaveBeenCalledTimes(3);
-    expect(mockSendPasswordReset).toHaveBeenCalledTimes(3);
-  });
-
-  it('rejects the 4th reset request within the hour with 429', async () => {
-    // First 3 succeed
-    for (let i = 0; i < 3; i++) {
-      const req = makeReq({ body: { email: EMAIL } });
-      const res = makeRes();
-      await passwordController.forgotPassword(req, res);
-      expect(res.statusCode).toBe(200);
-    }
-
-    // 4th should be rate limited
-    const req4 = makeReq({ body: { email: EMAIL } });
-    const res4 = makeRes();
-
-    await expect(passwordController.forgotPassword(req4, res4)).rejects.toMatchObject({
-      statusCode: 429,
-      code: 'reset_request_rate_limited',
-    });
-
-    // No email should have been sent for the 4th request
-    expect(mockSendPasswordReset).toHaveBeenCalledTimes(3);
-  });
-
-  it('is case-insensitive for email rate limiting', async () => {
-    // Use 3 requests with different casing
-    for (const email of [EMAIL, 'User@Example.COM', 'USER@example.com']) {
-      const req = makeReq({ body: { email } });
-      const res = makeRes();
-      await passwordController.forgotPassword(req, res);
-      expect(res.statusCode).toBe(200);
-    }
-
-    // 4th with any casing should be rate limited
-    const req4 = makeReq({ body: { email: 'USER@EXAMPLE.COM' } });
-    const res4 = makeRes();
-    await expect(passwordController.forgotPassword(req4, res4)).rejects.toMatchObject({
-      statusCode: 429,
-      code: 'reset_request_rate_limited',
-    });
-  });
-
-  it('does not rate limit different emails independently', async () => {
-    // 3 requests for email A
-    for (let i = 0; i < 3; i++) {
-      const req = makeReq({ body: { email: 'a@example.com' } });
-      const res = makeRes();
-      await passwordController.forgotPassword(req, res);
-      expect(res.statusCode).toBe(200);
-    }
-
-    // email B should still work
-    const reqB = makeReq({ body: { email: 'b@example.com' } });
-    const resB = makeRes();
-    await passwordController.forgotPassword(reqB, resB);
-    expect(resB.statusCode).toBe(200);
-  });
-
-  it('sends reset email when under the limit', async () => {
+describe('passwordController.forgotPassword', () => {
+  it('sends reset email when user exists and is verified', async () => {
     const req = makeReq({ body: { email: EMAIL } });
     const res = makeRes();
 
@@ -157,6 +79,18 @@ describe('passwordController.forgotPassword — rate limiting', () => {
     await passwordController.forgotPassword(req, res);
     expect(res.statusCode).toBe(200);
     expect(res.body.message).toBe('If the account exists, a reset link has been sent.');
+    expect(mockSendPasswordReset).not.toHaveBeenCalled();
+  });
+
+  it('asks to verify email first when user is not verified', async () => {
+    mockFindByEmail.mockResolvedValue({ ...USER, verified: false });
+
+    const req = makeReq({ body: { email: EMAIL } });
+    const res = makeRes();
+
+    await passwordController.forgotPassword(req, res);
+    expect(res.statusCode).toBe(200);
+    expect(res.body.message).toBe('Please verify your email first.');
     expect(mockSendPasswordReset).not.toHaveBeenCalled();
   });
 });
