@@ -7,7 +7,6 @@ import { camelizeKeys, camelizeRows } from '../utils/camel.js';
 import { logger } from '../utils/logger.js';
 import { tradeRuleModel } from './tradeRule.model.js';
 import { orderStatusHistoryModel } from './orderStatusHistory.model.js';
-import { outboxModel } from './outbox.model.js';
 
 type OrderPriceRow = {
   id: string;
@@ -95,13 +94,9 @@ export const orderModel = {
   /** Validate trade rules between seller and buyer organization types. */
   async validateTrade(sellerType: string, buyerType: string | null) {
     if (!buyerType) {
-      const rule = await tradeRuleModel.check(sellerType, 'customer');
-      if (!rule.allowed) {
-        throw Object.assign(new Error(`Trade not allowed: ${rule.reason}`), {
-          statusCode: 400, isOperational: true, code: 'trade_not_allowed',
-        });
-      }
-      return;
+      throw Object.assign(new Error('Buyer organization type is required'), {
+        statusCode: 400, isOperational: true, code: 'trade_not_allowed',
+      });
     }
     const rule = await tradeRuleModel.check(sellerType, buyerType);
     if (!rule.allowed) {
@@ -554,52 +549,6 @@ export const orderModel = {
         }
       }
 
-      const orderDetail = await client.query<{
-        order_number: string;
-        organization_id: string;
-        seller_organization_id: string;
-        buyer_organization_id: string | null;
-        buyer_email: string | null;
-        buyer_name: string | null;
-      }>(
-        `SELECT o.order_number, o.organization_id, o.seller_organization_id, o.buyer_organization_id,
-                u.email AS buyer_email, u.name AS buyer_name
-         FROM orders o
-         LEFT JOIN users u ON o.buyer_organization_id IS NOT NULL AND u.organization_id = o.buyer_organization_id
-         WHERE o.id = $1`,
-        [id],
-      );
-      const orderDetailRows = orderDetail?.rows ?? [];
-      const detailOrder = orderDetailRows[0];
-      if (detailOrder) {
-        const eventMap: Record<string, { eventType: string; emailJobType: string | null }> = {
-          Approved: { eventType: 'order.approved', emailJobType: 'order_confirmation' },
-          Rejected: { eventType: 'order.rejected', emailJobType: 'order_rejected' },
-          Processing: { eventType: 'order.processing', emailJobType: null },
-          Shipped: { eventType: 'order.shipped', emailJobType: 'order_shipped' },
-          Received: { eventType: 'order.received', emailJobType: 'order_delivered' },
-          Completed: { eventType: 'order.completed', emailJobType: null },
-          Cancelled: { eventType: 'order.cancelled', emailJobType: 'order_cancelled' },
-        };
-        const mapping = eventMap[status];
-        if (mapping) {
-          await outboxModel.create(client, {
-            aggregateType: 'order',
-            aggregateId: id,
-            eventType: mapping.eventType,
-            payload: {
-              orderId: id,
-              orderNumber: detailOrder.order_number,
-              buyerEmail: detailOrder.buyer_email ?? null,
-              buyerName: detailOrder.buyer_name ?? null,
-              organizationId: detailOrder.organization_id,
-              reason: reason ?? null,
-              emailJobType: mapping.emailJobType,
-            },
-          });
-        }
-      }
-
       await client.query('COMMIT');
     } catch (err) {
       await client.query('ROLLBACK');
@@ -614,13 +563,15 @@ export const orderModel = {
 
       const notifications: Array<{ orgId: string | null; title: string; message: string }> = [];
 
+      // Accepted (Approved) - notify buyer
       if (status === 'Approved' && currentOrder!.buyer_organization_id) {
         notifications.push({
           orgId: currentOrder!.buyer_organization_id,
-          title: 'Order Approved',
-          message: `Your order ${orderNumber} has been approved by the seller.`,
+          title: 'Order Accepted',
+          message: `Your order ${orderNumber} has been accepted by the seller.`,
         });
       }
+      // Rejected - notify buyer
       if (status === 'Rejected' && currentOrder!.buyer_organization_id) {
         notifications.push({
           orgId: currentOrder!.buyer_organization_id,
@@ -628,13 +579,15 @@ export const orderModel = {
           message: `Your order ${orderNumber} has been rejected${reason ? `. Reason: ${reason}` : ''}.`,
         });
       }
+      // Packing / Processing - notify buyer
       if (status === 'Processing' && currentOrder!.buyer_organization_id) {
         notifications.push({
           orgId: currentOrder!.buyer_organization_id,
-          title: 'Order Processing',
-          message: `Your order ${orderNumber} is being prepared and packed.`,
+          title: 'Order Packing',
+          message: `Your order ${orderNumber} is being packed by the seller.`,
         });
       }
+      // Shipped - notify buyer
       if (status === 'Shipped' && currentOrder!.buyer_organization_id) {
         notifications.push({
           orgId: currentOrder!.buyer_organization_id,
@@ -642,13 +595,7 @@ export const orderModel = {
           message: `Your order ${orderNumber} has been shipped.`,
         });
       }
-      if (status === 'Cancelled' && currentOrder!.seller_organization_id) {
-        notifications.push({
-          orgId: currentOrder!.seller_organization_id,
-          title: 'Order Cancelled',
-          message: `Order ${orderNumber} has been cancelled${reason ? `. Reason: ${reason}` : ''}.`,
-        });
-      }
+      // Received - notify seller
       if (status === 'Received' && currentOrder!.seller_organization_id) {
         notifications.push({
           orgId: currentOrder!.seller_organization_id,
@@ -656,21 +603,13 @@ export const orderModel = {
           message: `Order ${orderNumber} has been received by the buyer.`,
         });
       }
-      if (status === 'Completed') {
-        if (currentOrder!.buyer_organization_id) {
-          notifications.push({
-            orgId: currentOrder!.buyer_organization_id,
-            title: 'Order Completed',
-            message: `Order ${orderNumber} has been completed and payment settled.`,
-          });
-        }
-        if (currentOrder!.seller_organization_id) {
-          notifications.push({
-            orgId: currentOrder!.seller_organization_id,
-            title: 'Order Completed',
-            message: `Order ${orderNumber} has been completed and payment settled.`,
-          });
-        }
+      // Cancelled - notify seller
+      if (status === 'Cancelled' && currentOrder!.seller_organization_id) {
+        notifications.push({
+          orgId: currentOrder!.seller_organization_id,
+          title: 'Order Cancelled',
+          message: `Order ${orderNumber} has been cancelled${reason ? `. Reason: ${reason}` : ''}.`,
+        });
       }
 
       for (const n of notifications) {

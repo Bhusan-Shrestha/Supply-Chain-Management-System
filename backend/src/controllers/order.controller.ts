@@ -17,7 +17,7 @@ export const orderController = {
     const status = req.query.status as string | undefined;
     const user = req.user;
     const result = await orderModel.listOrders(
-      user.kind ?? 'customer', user.organizationId ?? null, user.id, status, limit, offset,
+      user.kind ?? 'org_admin', user.organizationId ?? null, user.id, status, limit, offset,
     );
     res.json(result);
   },
@@ -94,7 +94,7 @@ export const orderController = {
       });
     }
     const sellerOrganizationType = sellerOrg.type;
-    const buyerOrganizationType = buyerOrg?.type ?? 'customer';
+    const buyerOrganizationType = buyerOrg?.type ?? 'org_admin';
 
     await orderModel.validateTrade(sellerOrganizationType, buyerOrganizationType);
     const pricedOrder = await orderModel.priceOrderLines(sellerOrganizationId, lines);
@@ -165,6 +165,16 @@ export const orderController = {
       null, user.organizationId ?? null,
     );
     res.json({ id: req.params.id, status: 'Processing' });
+  },
+
+  /** Ship an order (Processing → Shipped). */
+  async ship(req: Request, res: Response) {
+    const user = req.user;
+    await orderModel.transitionStatus(
+      req.params.id as string, 'Shipped', 'Processing', 'seller', user.id, user.email,
+      null, user.organizationId ?? null,
+    );
+    res.json({ id: req.params.id, status: 'Shipped' });
   },
 
   async receive(req: Request, res: Response) {

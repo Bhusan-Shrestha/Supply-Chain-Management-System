@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { getMongo } from '../db/mongo.js';
-import { sendMail, sendVerifyEmail, sendPasswordReset } from '../utils/mail.js';
+import { sendVerifyEmail, sendPasswordReset } from '../utils/mail.js';
 
 /**
  * Email job queue for retryable email delivery.
@@ -10,7 +10,7 @@ import { sendMail, sendVerifyEmail, sendPasswordReset } from '../utils/mail.js';
  */
 export const emailJobModel = {
   /** Create an email job. */
-  async createJob(jobType: 'verify_email' | 'password_reset' | 'order_confirmation' | 'order_rejected' | 'order_shipped' | 'order_delivered' | 'order_cancelled' | 'credit_note' | 'approval_decision',
+  async createJob(jobType: 'verify_email' | 'password_reset',
     to: string, templateData: Record<string, unknown>, options: { organizationId?: string; userId?: string } = {}) {
     const db = getMongo();
     const job = {
@@ -116,88 +116,6 @@ export async function processEmailJob(job: any): Promise<void> {
       break;
     case 'password_reset':
       await sendPasswordReset(job.to, job.templateData.token, job.templateData.userName);
-      break;
-    case 'order_confirmation':
-      await sendMail({
-        to: job.to,
-        subject: `Order Confirmation - ${job.templateData.orderNumber}`,
-        text: `Your order ${job.templateData.orderNumber} has been confirmed. Total: ${job.templateData.total}`,
-        html: `
-          <h2>Order Confirmation</h2>
-          <p>Your order <strong>${job.templateData.orderNumber}</strong> has been confirmed.</p>
-          <p>Total: ${job.templateData.total}</p>
-        `,
-      });
-      break;
-    case 'order_rejected':
-      await sendMail({
-        to: job.to,
-        subject: `Order Rejected - ${job.templateData.orderNumber}`,
-        text: `Your order ${job.templateData.orderNumber} has been rejected. Reason: ${job.templateData.reason ?? 'No reason provided'}`,
-        html: `
-          <h2>Order Rejected</h2>
-          <p>Your order <strong>${job.templateData.orderNumber}</strong> has been rejected.</p>
-          ${job.templateData.reason ? `<p>Reason: ${job.templateData.reason}</p>` : ''}
-        `,
-      });
-      break;
-    case 'order_shipped':
-      await sendMail({
-        to: job.to,
-        subject: `Order Shipped - ${job.templateData.orderNumber}`,
-        text: `Your order ${job.templateData.orderNumber} has been shipped.`,
-        html: `
-          <h2>Order Shipped</h2>
-          <p>Your order <strong>${job.templateData.orderNumber}</strong> has been shipped.</p>
-        `,
-      });
-      break;
-    case 'order_delivered':
-      await sendMail({
-        to: job.to,
-        subject: `Order Delivered - ${job.templateData.orderNumber}`,
-        text: `Your order ${job.templateData.orderNumber} has been delivered.`,
-        html: `
-          <h2>Order Delivered</h2>
-          <p>Your order <strong>${job.templateData.orderNumber}</strong> has been delivered.</p>
-        `,
-      });
-      break;
-    case 'order_cancelled':
-      await sendMail({
-        to: job.to,
-        subject: `Order Cancelled - ${job.templateData.orderNumber}`,
-        text: `Your order ${job.templateData.orderNumber} has been cancelled. Reason: ${job.templateData.reason ?? 'No reason provided'}`,
-        html: `
-          <h2>Order Cancelled</h2>
-          <p>Your order <strong>${job.templateData.orderNumber}</strong> has been cancelled.</p>
-          ${job.templateData.reason ? `<p>Reason: ${job.templateData.reason}</p>` : ''}
-        `,
-      });
-      break;
-    case 'credit_note':
-      await sendMail({
-        to: job.to,
-        subject: `Credit Note Issued - ${job.templateData.amount}`,
-        text: `A credit note of ${job.templateData.amount} has been issued. Reason: ${job.templateData.reason}`,
-        html: `
-          <h2>Credit Note Issued</h2>
-          <p>A credit note of <strong>${job.templateData.amount}</strong> has been issued.</p>
-          <p>Reason: ${job.templateData.reason}</p>
-        `,
-      });
-      break;
-    case 'approval_decision':
-      await sendMail({
-        to: job.to,
-        subject: `Organization ${job.templateData.decision}`,
-        text: `Your organization registration has been ${job.templateData.decision}. ${job.templateData.reason ?? ''}`,
-        html: `
-          <h2>Organization ${job.templateData.decision.charAt(0).toUpperCase() + job.templateData.decision.slice(1)}</h2>
-          <p>Your organization registration has been <strong>${job.templateData.decision}</strong>.</p>
-          ${job.templateData.reason ? `<p>Reason: ${job.templateData.reason}</p>` : ''}
-        `,
-      });
       break;
     default:
       throw new Error(`Unknown email job type: ${job.jobType}`);

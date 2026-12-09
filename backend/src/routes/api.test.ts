@@ -8,7 +8,6 @@ const mockAuthController = vi.hoisted(() => ({
   refresh: vi.fn(),
   logout: vi.fn(),
   me: vi.fn(),
-  registerCustomer: vi.fn(),
   registerOrganization: vi.fn(),
 }));
 const mockPasswordController = vi.hoisted(() => ({

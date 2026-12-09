@@ -31,7 +31,7 @@ export const outboxProcessor = {
         // Create an email job if the event has an associated email job type
         if (payload.emailJobType && payload.buyerEmail) {
           await emailJobModel.createJob(
-            payload.emailJobType as 'order_confirmation' | 'order_rejected' | 'order_shipped' | 'order_delivered' | 'order_cancelled',
+            payload.emailJobType as 'verify_email' | 'password_reset',
             payload.buyerEmail,
             {
               orderNumber: payload.orderNumber,

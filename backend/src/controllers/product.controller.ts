@@ -12,7 +12,7 @@ export const productController = {
     const limit = Math.min(Number(req.query.limit ?? 50), 100);
     const offset = Number(req.query.offset ?? 0);
     const search = req.query.search ?? '';
-    const userKind = req.user?.kind ?? 'customer';
+    const userKind = req.user?.kind ?? 'org_admin';
     const orgId = req.user?.organizationId ?? null;
     const result = await catalogModel.listProducts(userKind, orgId, String(search), limit, offset);
     res.json(result);
@@ -148,7 +148,7 @@ export const productController = {
 
     // Find best price tier
     const user = req.user;
-    const tiers = await catalogModel.listPriceTiers(user?.kind ?? 'customer', user?.organizationId ?? null);
+    const tiers = await catalogModel.listPriceTiers(user?.kind ?? 'org_admin', user?.organizationId ?? null);
     const orgTiers = tiers.filter(
       (t: any) => t.productId === productId && t.organizationId === product.organizationId && t.active,
     );
@@ -187,7 +187,7 @@ export const productController = {
   async traceBatch(req: Request, res: Response) {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const orgId = req.user?.organizationId ?? null;
-    const result = await catalogModel.traceBatch(id, orgId, req.user?.kind ?? 'customer');
+    const result = await catalogModel.traceBatch(id, orgId, req.user?.kind ?? 'org_admin');
     res.json(result);
   },
 

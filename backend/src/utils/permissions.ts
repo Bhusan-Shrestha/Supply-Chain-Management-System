@@ -15,6 +15,7 @@ const organizationPermissions = new Set([
   'approval.manage_rules', 'approval.decide',
   'dashboard.view', 'report.view', 'report.export', 'audit.view',
   'notification.view',
+  'address.manage', 'review.write', 'cart.manage',
 ]);
 
 export function isPermissionAssignable(_targetKind: string, permission: string): boolean {
