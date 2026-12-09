@@ -120,7 +120,7 @@ export function CustomerRegisterForm() {
         </Alert>
       )}
 
-      <form onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
+      <form onSubmit={onSubmit} noValidate method="post" className="mt-6 space-y-4">
         <Field label="Full name" error={errors.name?.message}>
           {(c) => <Input {...c} autoComplete="name" autoFocus {...register('name')} />}
         </Field>
