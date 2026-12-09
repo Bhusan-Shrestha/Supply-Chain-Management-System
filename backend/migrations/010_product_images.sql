@@ -15,3 +15,8 @@ CREATE TABLE IF NOT EXISTS product_images (
 CREATE INDEX IF NOT EXISTS idx_product_images_product ON product_images(product_id);
 CREATE INDEX IF NOT EXISTS idx_product_images_org ON product_images(organization_id);
 CREATE INDEX IF NOT EXISTS idx_product_images_primary ON product_images(product_id, is_primary);
+
+-- Add object_name and purpose columns to files table for MinIO upload tracking
+ALTER TABLE files
+  ADD COLUMN IF NOT EXISTS object_name TEXT,
+  ADD COLUMN IF NOT EXISTS purpose VARCHAR(50);
