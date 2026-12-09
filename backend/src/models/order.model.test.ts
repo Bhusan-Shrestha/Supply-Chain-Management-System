@@ -93,8 +93,8 @@ describe('orderModel order visibility', () => {
     const result = await orderModel.getOrder('order-1', 'org_admin', 'org-1', 'user-1');
 
     expect(result).toBeNull();
-    expect(mockQuery.mock.calls[0][0]).toContain('seller_organization_id = $3');
-    expect(mockQuery.mock.calls[0][1]).toEqual(['order-1', false, 'org-1', 'user-1']);
+    expect(mockQuery.mock.calls[0][0]).toContain('seller_organization_id = $2');
+    expect(mockQuery.mock.calls[0][1]).toEqual(['order-1', 'org-1', 'user-1']);
     expect(mockQuery).toHaveBeenCalledTimes(1);
   });
 });

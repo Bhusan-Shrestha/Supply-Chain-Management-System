@@ -21,6 +21,8 @@ const notificationsResponseSchema = z.object({
   data: z.array(
     z.object({
       id: z.string(),
+      organizationId: z.string(),
+      userId: z.string().nullable(),
       title: z.string(),
       message: z.string(),
       read: z.boolean(),
@@ -39,9 +41,7 @@ export function NotificationMenu() {
   const loadNotifications = async () => {
     setLoading(true);
     try {
-      const res = await api.get('/notifications', notificationsResponseSchema, {
-        params: { limit: 10 },
-      });
+      const res = await api.get(`/notifications?limit=10`, notificationsResponseSchema);
       setNotifications(res.data);
       setUnreadCount(res.data.filter((n) => !n.read).length);
     } catch {

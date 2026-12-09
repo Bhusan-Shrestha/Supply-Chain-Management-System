@@ -233,7 +233,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
               <dt className="text-ink-soft text-sm">Seller Organization</dt>
               <dd className="text-ink">{order.sellerOrganizationType}</dd>
               <dt className="text-ink-soft text-sm">Buyer Organization</dt>
-              <dd className="text-ink">{order.buyerOrganizationType ?? 'Customer'}</dd>
+              <dd className="text-ink">{order.buyerOrganizationType ?? 'Organization'}</dd>
               <dt className="text-ink-soft text-sm">Subtotal</dt>
               <dd className="text-ink font-mono">{formatNpr(order.subtotal)}</dd>
               <dt className="text-ink-soft text-sm">VAT</dt>

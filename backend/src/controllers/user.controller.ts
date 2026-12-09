@@ -11,10 +11,12 @@ export const userController = {
     if (actor.kind !== 'org_admin') {
       throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
     }
-    const { name, email, permissions } = z.object({
+    const { name, email, permissions, organizationId, kind } = z.object({
       name: z.string().min(1).max(120),
       email: z.string().email(),
       permissions: z.array(z.string()).default([]),
+      organizationId: z.string().uuid().optional(),
+      kind: z.string().optional(),
     }).parse(req.body);
 
     assertPermissionsAllowed(permissions);
@@ -22,8 +24,13 @@ export const userController = {
     if (!orgId) {
       throw Object.assign(new Error('No organization'), { statusCode: 400, isOperational: true });
     }
+    if (organizationId && organizationId !== orgId) {
+      throw Object.assign(new Error('Cannot create user in another organization'), {
+        statusCode: 403, isOperational: true,
+      });
+    }
     const created = await authModel.createUser({
-      name, email, kind: 'org_admin', organizationId: orgId, permissions,
+      name, email, kind: kind ?? 'org_admin', organizationId: orgId, permissions,
     });
     res.status(201).json(created);
   },
@@ -52,11 +59,18 @@ export const userController = {
       throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
     }
 
-    const { name, email, phone } = z.object({
+    const { name, email, phone, organizationId } = z.object({
       name: z.string().min(1).max(120).optional(),
       email: z.string().email().optional(),
       phone: z.string().max(30).optional().nullable(),
+      organizationId: z.string().uuid().optional(),
     }).parse(req.body);
+
+    if (organizationId && organizationId !== actor.organizationId) {
+      throw Object.assign(new Error('Cannot move user to another organization'), {
+        statusCode: 403, isOperational: true,
+      });
+    }
 
     await authModel.updateUser(req.params.id as string, {
       name, email, phone: phone ?? undefined, kind: 'org_admin', organizationId: actor.organizationId!,
