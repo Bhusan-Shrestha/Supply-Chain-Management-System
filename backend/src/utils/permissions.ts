@@ -14,6 +14,7 @@ const organizationPermissions = new Set([
   'return.request', 'return.view', 'return.decide', 'return.receive',
   'approval.manage_rules', 'approval.decide',
   'dashboard.view', 'report.view', 'report.export', 'audit.view',
+  'notification.view',
 ]);
 
 const customerPermissions = new Set([

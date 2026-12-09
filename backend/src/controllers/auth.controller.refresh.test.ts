@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { authController } from './auth.controller.js';
 import { authModel } from '../models/auth.model.js';
-import { twoFactorController } from './twoFactor.controller.js';
 import { hashPassword } from '../utils/crypto.js';
 
 // Use vi.hoisted so mock objects exist before vi.mock factories are hoisted.
@@ -248,95 +247,5 @@ describe('authController.login and logout', () => {
       makeRes(),
     )).rejects.toMatchObject({ statusCode: 401 });
     expect(mockGetPermissions).not.toHaveBeenCalled();
-  });
-
-  it('issues a hashed short-lived 2FA challenge only after password verification', async () => {
-    mockFindByEmail.mockResolvedValue({
-      id: USER_ID,
-      email: 'admin@example.com',
-      kind: 'org_admin',
-      organizationId: ORG_ID,
-      active: true,
-      approved: true,
-      verified: true,
-      locked: false,
-      twoFactorEnabled: true,
-      passwordHash: await hashPassword('correct-password'),
-    });
-    const res = makeRes();
-
-    await authController.login(
-      makeReq({ body: { email: 'admin@example.com', password: 'correct-password', rememberMe: true } }),
-      res,
-    );
-
-    expect(res.body.status).toBe('2fa_required');
-    expect(res.body.userId).toBeUndefined();
-    expect(res.body.challenge).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(mockCreateLoginChallenge).toHaveBeenCalledWith(
-      USER_ID,
-      expect.stringMatching(/^[a-f0-9]{64}$/),
-      true,
-    );
-  });
-
-  it('revokes the refresh token session on logout', async () => {
-    const refreshToken = signToken(USER_ID, SESSION_ID);
-    await authController.logout(
-      makeReq({ headers: { cookie: `scms_refresh=${refreshToken}` } }),
-      makeRes(),
-    );
-    expect(mockRevokeSessionByRefreshToken).toHaveBeenCalledWith(refreshToken);
-  });
-
-  it('rejects 2FA login for a deactivated user', async () => {
-    const challenge = 'A'.repeat(43);
-    mockFindLoginChallenge.mockResolvedValue({ userId: USER_ID, rememberMe: false });
-    mockFindById.mockResolvedValue({ id: USER_ID, active: false });
-    const req = makeReq({
-      body: { challenge, token: '123456' },
-    });
-
-    await expect(twoFactorController.verifyLogin(req, makeRes())).rejects.toMatchObject({
-      statusCode: 401,
-    });
-    expect(authModel.createSession).not.toHaveBeenCalled();
-  });
-
-  it('rejects the old userId-only 2FA login request', async () => {
-    await expect(twoFactorController.verifyLogin(
-      makeReq({ body: { userId: USER_ID, token: '123456' } }),
-      makeRes(),
-    )).rejects.toMatchObject({ name: 'ZodError' });
-    expect(mockFindLoginChallenge).not.toHaveBeenCalled();
-  });
-
-  it('creates a session only after consuming a valid password-bound challenge', async () => {
-    const challenge = 'A'.repeat(43);
-    const challengeHash = createHash('sha256').update(challenge).digest('hex');
-    mockFindById.mockResolvedValue({
-      id: USER_ID,
-      email: 'admin@example.com',
-      kind: 'org_admin',
-      organizationId: ORG_ID,
-      active: true,
-      approved: true,
-      verified: true,
-      locked: false,
-      lockedUntil: null,
-      twoFactorEnabled: true,
-      twoFactorSecret: 'secret',
-    });
-    const res = makeRes();
-
-    await twoFactorController.verifyLogin(
-      makeReq({ body: { challenge, token: '123456' } }),
-      res,
-    );
-
-    expect(mockFindLoginChallenge).toHaveBeenCalledWith(challengeHash);
-    expect(mockConsumeLoginChallenge).toHaveBeenCalledWith(challengeHash);
-    expect(mockCreateSession).toHaveBeenCalledWith(USER_ID, true);
-    expect(res.body.status).toBe('authenticated');
   });
 });

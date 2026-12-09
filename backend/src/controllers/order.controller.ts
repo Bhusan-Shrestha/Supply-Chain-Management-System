@@ -1,4 +1,4 @@
-// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -29,6 +29,22 @@ export const orderController = {
     );
     if (!order) throw Object.assign(new Error('Order not found'), { statusCode: 404, isOperational: true });
     res.json(order);
+  },
+
+  async getTracking(req: Request, res: Response) {
+    const user = req.user;
+    const tracking = await orderModel.getTracking(
+      req.params.id as string, user.kind, user.organizationId ?? null, user.id,
+    );
+    if (!tracking) throw Object.assign(new Error('Order not found'), { statusCode: 404, isOperational: true });
+    res.json(tracking);
+  },
+
+  async trackingSearch(req: Request, res: Response) {
+    const user = req.user;
+    const { q } = z.object({ q: z.string().min(1).max(100) }).parse(req.query);
+    const results = await orderModel.trackingSearch(q, user.kind, user.organizationId ?? null, user.id);
+    res.json(results);
   },
 
   async create(req: Request, res: Response) {
@@ -95,6 +111,7 @@ export const orderController = {
       total: pricedOrder.total, idempotencyKey,
     });
     await orderModel.createOrderLines(id, pricedOrder.lines);
+    await orderModel.reserveOrderStock(id, sellerOrganizationId);
 
     // Record initial status history
     await pool.query(
@@ -152,9 +169,16 @@ export const orderController = {
 
   async receive(req: Request, res: Response) {
     const user = req.user;
+    const { receivedQuantities, discrepancyReason } = z.object({
+      receivedQuantities: z.array(z.object({
+        productId: z.string().uuid(),
+        quantity: z.number().int().min(0),
+      })).optional(),
+      discrepancyReason: z.string().max(500).optional(),
+    }).parse(req.body);
     await orderModel.transitionStatus(
       req.params.id as string, 'Received', 'Shipped', 'buyer', user.id, user.email,
-      null, user.organizationId ?? null,
+      discrepancyReason ?? null, user.organizationId ?? null, receivedQuantities,
     );
     res.json({ id: req.params.id, status: 'Received' });
   },
@@ -278,5 +302,3 @@ export const orderController = {
     res.json(notes);
   },
 };
-
-

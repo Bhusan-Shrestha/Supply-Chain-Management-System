@@ -109,7 +109,6 @@ export type CreatePriceTierInput = z.infer<typeof createPriceTierSchema>;
 /** Unit conversion: how many of `toUnit` equal one `fromUnit`. */
 export const unitConversionSchema = z.strictObject({
   id: uuidSchema,
-  organizationId: uuidSchema,
   fromUnit: z.string().trim().min(1).max(30),
   toUnit: z.string().trim().min(1).max(30),
   factor: z.number().positive('Conversion factor must be positive'),
@@ -122,7 +121,6 @@ export const createUnitConversionSchema = z.strictObject({
   fromUnit: z.string().trim().min(1).max(30),
   toUnit: z.string().trim().min(1).max(30),
   factor: z.number().positive('Conversion factor must be positive'),
-  active: z.boolean().default(true),
 });
 export type CreateUnitConversionInput = z.infer<typeof createUnitConversionSchema>;
 
@@ -148,3 +146,23 @@ export const priceQuoteSchema = z.strictObject({
   tierApplied: z.number().int().min(0).nullable().optional(),
 });
 export type PriceQuote = z.infer<typeof priceQuoteSchema>;
+
+export const productImageSchema = z.strictObject({
+  id: uuidSchema,
+  productId: uuidSchema,
+  organizationId: uuidSchema,
+  imageUrl: z.string().url(),
+  altText: cleanText(200, 0).nullable(),
+  sortOrder: z.number().int().min(0),
+  isPrimary: z.boolean(),
+  createdAt: isoDateTimeSchema,
+});
+export type ProductImage = z.infer<typeof productImageSchema>;
+
+export const createProductImageSchema = z.strictObject({
+  productId: uuidSchema,
+  imageUrl: z.string().url(),
+  altText: cleanText(200, 0).optional(),
+  isPrimary: z.boolean().default(false),
+});
+export type CreateProductImageInput = z.infer<typeof createProductImageSchema>;

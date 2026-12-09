@@ -225,8 +225,6 @@ CREATE TABLE IF NOT EXISTS orders (
   buyer_organization_id UUID REFERENCES organizations(id) ON DELETE SET NULL,
   buyer_organization_type VARCHAR(30),
   status VARCHAR(30) NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Approved', 'Rejected', 'Cancelled', 'Processing', 'Shipped', 'Received', 'Completed')),
-  payment_term VARCHAR(20) NOT NULL DEFAULT 'FULL' CHECK (payment_term IN ('FULL', 'ADVANCE', 'CREDIT')),
-  payment_status VARCHAR(30) NOT NULL DEFAULT 'pending' CHECK (payment_status IN ('pending', 'paid', 'partial', 'overdue', 'refunded')),
   subtotal VARCHAR(20) NOT NULL DEFAULT '0.00',
   vat_amount VARCHAR(20) NOT NULL DEFAULT '0.00',
   total VARCHAR(20) NOT NULL DEFAULT '0.00',
@@ -250,32 +248,6 @@ CREATE TABLE IF NOT EXISTS order_lines (
   vat_amount VARCHAR(20) NOT NULL DEFAULT '0.00',
   line_total VARCHAR(20) NOT NULL DEFAULT '0.00',
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
-);
-
--- Payments
-CREATE TABLE IF NOT EXISTS payments (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  order_id UUID NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-  organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-  amount VARCHAR(20) NOT NULL DEFAULT '0.00',
-  payment_method VARCHAR(20) NOT NULL DEFAULT 'FULL' CHECK (payment_method IN ('FULL', 'ADVANCE', 'QR', 'CASH', 'CREDIT')),
-  proof_submitted BOOLEAN NOT NULL DEFAULT false,
-  proof_verified BOOLEAN NOT NULL DEFAULT false,
-  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
-);
-
--- Payment Proofs
-CREATE TABLE IF NOT EXISTS payment_proofs (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  order_id UUID NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-  organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-  payment_id UUID NOT NULL REFERENCES payments(id) ON DELETE CASCADE,
-  proof_image VARCHAR(255) NOT NULL,
-  proof_type VARCHAR(20) NOT NULL DEFAULT 'OTHER' CHECK (proof_type IN ('QR', 'CASH', 'OTHER')),
-  submitted_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
-  verified BOOLEAN NOT NULL DEFAULT false,
-  verified_by UUID REFERENCES users(id) ON DELETE SET NULL,
-  verified_at TIMESTAMP WITH TIME ZONE
 );
 
 -- Returns
@@ -459,8 +431,6 @@ CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 CREATE INDEX IF NOT EXISTS idx_order_lines_order ON order_lines(order_id);
 CREATE INDEX IF NOT EXISTS idx_stock_movements_product ON stock_movements(product_id);
 CREATE INDEX IF NOT EXISTS idx_shipments_order ON shipments(order_id);
-CREATE INDEX IF NOT EXISTS idx_payments_order ON payments(order_id);
-CREATE INDEX IF NOT EXISTS idx_payments_org ON payments(organization_id);
 CREATE INDEX IF NOT EXISTS idx_files_org ON files(organization_id);
 CREATE INDEX IF NOT EXISTS idx_dashboards_org ON dashboards(organization_id);
 CREATE INDEX IF NOT EXISTS idx_exports_org ON exports(organization_id);
