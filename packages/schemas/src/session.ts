@@ -44,16 +44,7 @@ export const sessionResponseSchema = z.object({
 });
 export type SessionResponse = z.infer<typeof sessionResponseSchema>;
 
-export const twoFactorLoginChallengeResponseSchema = z.strictObject({
-  status: z.literal('2fa_required'),
-  challenge: z.string().min(32),
-});
-export type TwoFactorLoginChallengeResponse = z.infer<typeof twoFactorLoginChallengeResponseSchema>;
-
-export const loginResponseSchema = z.union([
-  sessionResponseSchema,
-  twoFactorLoginChallengeResponseSchema,
-]);
+export const loginResponseSchema = sessionResponseSchema;
 
 /** Fields shared by customer sign-up and the first administrator of an organization. */
 export const accountFields = z.strictObject({

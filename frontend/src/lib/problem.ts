@@ -21,6 +21,9 @@ const FRIENDLY: Record<string, string> = {
   forbidden: 'You do not have permission to do this.',
   unauthorized: 'Your session has ended. Sign in again to continue.',
   bad_response: 'The server sent a response this app does not understand. Try again later.',
+  validation_failed: 'Please fix the errors below and try again.',
+  request_failed: 'Your request could not be completed. Please try again.',
+  internal_error: 'Something went wrong on our side. Please try again later.',
 };
 
 /** An error answered by the API (problem+json), or a failure to reach it at all. */
@@ -58,7 +61,7 @@ export class ApiError extends Error {
     if (this.status >= 500 || this.status === 0) {
       return 'Something went wrong on our side. Try again, and share the reference below if it keeps happening.';
     }
-    return this.detail ?? this.title;
+    return this.detail ?? this.title ?? 'Something went wrong. Please try again.';
   }
 
   /** Server-side field errors keyed by field name, for example { email: "..." }. */
