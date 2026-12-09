@@ -1,6 +1,7 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import { Pool, type PoolClient } from 'pg';
+import { logger } from '../utils/logger.js';
 
 const connectionString =
   process.env.DATABASE_URL ||
@@ -14,8 +15,7 @@ export const pool = new Pool({
 });
 
 pool.on('error', (err) => {
-  console.error('Unexpected PostgreSQL idle client error', err);
-  process.exit(-1);
+  logger.error({ event: 'postgres.idle_client_error', error: String(err) }, 'Unexpected PostgreSQL idle client error');
 });
 
 export async function query(text: string, params?: unknown[]): Promise<any[]> {

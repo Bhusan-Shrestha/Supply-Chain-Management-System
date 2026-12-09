@@ -9,26 +9,33 @@ ENV CI=false
 ENV PNPM_ENABLE_PRE_POST_SCRIPTS=true
 RUN echo "enable-pre-post-scripts=true" > .npmrc
 
-COPY package.json pnpm-lock.yaml* ./
+# Install workspace dependencies (root lockfile + backend package manifest)
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY backend/package.json ./backend/package.json
+COPY packages/schemas/package.json ./packages/schemas/package.json
+
 RUN pnpm install --no-frozen-lockfile --ignore-scripts
 
-COPY . .
+# Copy source for workspace packages needed by backend
+COPY backend ./backend
+COPY packages/schemas ./packages/schemas
 
+WORKDIR /app/backend
 RUN pnpm run build
 
 # Stage 2: Runtime
 FROM node:22-alpine AS runner
 
-WORKDIR /app
+WORKDIR /app/backend
 
 ENV NODE_ENV=production
 
 RUN corepack enable && corepack prepare pnpm@12.18.0 --activate
 
-COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/pnpm-lock.yaml* ./pnpm-lock.yaml*
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/migrations ./migrations
+COPY --from=builder /app/backend/package.json ./package.json
+COPY --from=builder /app/pnpm-lock.yaml ./pnpm-lock.yaml
+COPY --from=builder /app/backend/dist ./dist
+COPY --from=builder /app/backend/migrations ./migrations
 COPY --from=builder /app/node_modules ./node_modules
 
 EXPOSE 4000

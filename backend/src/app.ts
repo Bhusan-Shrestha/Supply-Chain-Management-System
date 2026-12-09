@@ -13,6 +13,7 @@ import { authenticate, notFound, errorHandler } from './middleware/auth.js';
 
 import { apiVersioning } from './middleware/apiVersion.js';
 import { apiRateLimiter, rateLimitLogger } from './middleware/rateLimit.js';
+import { csrfProtection } from './middleware/csrf.js';
 import healthRoutes from './routes/health.js';
 import authRoutes from './routes/auth.js';
 import organizationRoutes from './routes/organizations.js';
@@ -50,7 +51,7 @@ export async function buildApp(): Promise<express.Application> {
   // required for rate limiting to work per-client instead of per-proxy.
   app.set('trust proxy', true);
 
-  app.use(express.json({ limit: '10mb' }));
+  app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true }));
   app.use(compression());
   app.use(securityHeaders);
@@ -108,6 +109,9 @@ export async function buildApp(): Promise<express.Application> {
   app.use('/api/v1', apiRateLimiter);
   // Rate limit logging only (for observability)
   app.use('/api/v1', rateLimitLogger);
+
+  // CSRF protection (double-submit cookie) for state-changing requests
+  app.use('/api/v1', csrfProtection);
 
   // New domain modules (app/modules/ structure per ADR-002) — mounted before flat routes
   // so they take precedence for overlapping paths during migration

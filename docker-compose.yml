@@ -74,8 +74,8 @@ services:
   # ===== Backend (single Express app) =====
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     restart: unless-stopped
     env_file:
       - backend/.env

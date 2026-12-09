@@ -6,35 +6,6 @@ import { isPermissionAssignable } from '../utils/permissions.js';
 import { z } from 'zod';
 
 export const userController = {
-  async create(req: Request, res: Response) {
-    const actor = req.user;
-    if (actor.kind !== 'org_admin') {
-      throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
-    }
-    const { name, email, permissions, organizationId, kind } = z.object({
-      name: z.string().min(1).max(120),
-      email: z.string().email(),
-      permissions: z.array(z.string()).default([]),
-      organizationId: z.string().uuid().optional(),
-      kind: z.string().optional(),
-    }).parse(req.body);
-
-    assertPermissionsAllowed(permissions);
-    const orgId = actor.organizationId;
-    if (!orgId) {
-      throw Object.assign(new Error('No organization'), { statusCode: 400, isOperational: true });
-    }
-    if (organizationId && organizationId !== orgId) {
-      throw Object.assign(new Error('Cannot create user in another organization'), {
-        statusCode: 403, isOperational: true,
-      });
-    }
-    const created = await authModel.createUser({
-      name, email, kind: kind ?? 'org_admin', organizationId: orgId, permissions,
-    });
-    res.status(201).json(created);
-  },
-
   async list(req: Request, res: Response) {
     const user = req.user;
     const users = await authModel.listUsers(user.organizationId ?? null, user.kind);

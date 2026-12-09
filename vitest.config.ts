@@ -15,6 +15,7 @@ export default defineConfig({
             'packages/**/*.test.ts',
             'backend/src/**/*.test.ts',
           ],
+          setupFiles: ['./backend/src/setup.ts'],
         },
       },
       {

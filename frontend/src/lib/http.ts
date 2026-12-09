@@ -58,9 +58,20 @@ export async function rawRequest<T = undefined>(
   let attempts = 0;
   const maxAttempts = MAX_RETRIES + 1;
 
+  // Read CSRF token from cookie for state-changing requests (double-submit cookie pattern).
+  const method = opts.method ?? 'GET';
+  const isStateChanging = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
+  if (isStateChanging && typeof document !== 'undefined') {
+    const csrfToken = document.cookie
+      .split(';')
+      .map((part) => part.trim().split('='))
+      .find(([key]) => key === 'csrf_token')?.[1];
+    if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+  }
+
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      const init: RequestInit = { method: opts.method ?? 'GET', headers, credentials: 'same-origin' };
+      const init: RequestInit = { method, headers, credentials: 'same-origin' };
       if (opts.body !== undefined) init.body = JSON.stringify(opts.body);
       if (opts.signal) init.signal = opts.signal;
       res = await fetch(`${BASE}${path}`, init);
@@ -73,10 +84,9 @@ export async function rawRequest<T = undefined>(
     const payload: unknown = res.status === 204 ? undefined : await res.json().catch(() => undefined);
 
     if (res.status === 429 && (opts.method ?? 'GET') === 'GET' && attempt < maxAttempts - 1) {
-      // Rate limited — wait and retry
-      const retryAfter = parseRetryAfter(res.headers.get('Retry-After'));
-      await new Promise((resolve) => setTimeout(resolve, retryAfter ?? 1000));
-      continue;
+      // Rate limited — surface it to the caller instead of retrying.
+      // Retrying fights the server's rate limit and can amplify load during an outage.
+      throw apiErrorFromResponse(res.status, payload, requestId);
     }
 
     if (!res.ok) throw apiErrorFromResponse(res.status, payload, requestId);

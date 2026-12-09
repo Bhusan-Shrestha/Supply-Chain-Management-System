@@ -23,21 +23,21 @@ router.post(
   '/organizations/:id/decision',
   authenticate,
   requireAuth,
-  requirePermission('platform.organization.review'),
+  requirePermission('org.update'),
   asyncHandler(organizationController.decide.bind(organizationController)),
 );
 router.post(
   '/organizations/:id/suspend',
   authenticate,
   requireAuth,
-  requirePermission('platform.organization.suspend'),
+  requirePermission('org.update'),
   asyncHandler(organizationController.suspend.bind(organizationController)),
 );
 router.post(
   '/organizations/:id/reactivate',
   authenticate,
   requireAuth,
-  requirePermission('platform.organization.suspend'),
+  requirePermission('org.update'),
   asyncHandler(organizationController.reactivate.bind(organizationController)),
 );
 

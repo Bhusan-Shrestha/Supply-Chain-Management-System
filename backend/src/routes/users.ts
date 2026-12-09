@@ -9,7 +9,6 @@ function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => P
   return (req: Request, res: Response, next: NextFunction) => Promise.resolve(fn(req, res, next)).catch(next);
 }
 
-router.post('/users', authenticate, requireAuth, requirePermission('user.create'), asyncHandler(userController.create.bind(userController)));
 router.get('/users', authenticate, requireAuth, requirePermission('user.view'), asyncHandler(userController.list.bind(userController)));
 router.get('/users/:id', authenticate, requireAuth, requirePermission('user.view'), asyncHandler(userController.getById.bind(userController)));
 router.put('/users/:id', authenticate, requireAuth, requirePermission('user.update'), asyncHandler(userController.update.bind(userController)));

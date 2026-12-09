@@ -4,11 +4,37 @@ import type { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
 import { jwt } from '../utils/jwt.js';
 
+/**
+ * Paths that do not require authentication. All other /api/v1 paths require a valid JWT.
+ * Kept here so a new route added later cannot accidentally be left unauthenticated.
+ */
+const PUBLIC_PATHS = new Set([
+  '/api/v1/auth/login',
+  '/api/v1/auth/refresh',
+  '/api/v1/auth/logout',
+  '/api/v1/auth/verify-email',
+  '/api/v1/auth/request-verify-email',
+  '/api/v1/auth/forgot-password',
+  '/api/v1/auth/reset-password',
+  '/api/v1/auth/register/organization',
+  '/api/v1/reference/provinces',
+  '/api/v1/reference/districts',
+  '/api/v1/reference/local-levels',
+  '/api/v1/reference/marketplace',
+]);
+
 export function authenticate(req: Request, _res: Response, next: NextFunction): void {
+  const isPublic = PUBLIC_PATHS.has(req.path);
+
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return next();
+    if (isPublic) return next();
+    const err: any = new Error('Authentication required');
+    err.statusCode = 401;
+    err.isOperational = true;
+    return next(err);
   }
+
   const token = authHeader.slice(7);
   try {
     const payload: any = jwt.verifyToken(token);
@@ -21,7 +47,11 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
       permissions: Array.isArray(payload.payload.permissions) ? payload.payload.permissions : [],
     };
   } catch {
-    // Invalid token — treat as unauthenticated
+    if (isPublic) return next();
+    const err: any = new Error('Invalid or expired token');
+    err.statusCode = 401;
+    err.isOperational = true;
+    return next(err);
   }
   next();
 }

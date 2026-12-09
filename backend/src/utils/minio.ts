@@ -25,18 +25,6 @@ export async function ensureBucket(): Promise<void> {
   const exists = await client.bucketExists(config.MINIO_BUCKET);
   if (!exists) {
     await client.makeBucket(config.MINIO_BUCKET, 'us-east-1');
-    await client.setBucketPolicy(config.MINIO_BUCKET, JSON.stringify({
-      Version: '2012-10-17',
-      Statement: [
-        {
-          Sid: 'PublicRead',
-          Effect: 'Allow',
-          Principal: '*',
-          Action: ['s3:GetObject'],
-          Resource: [`arn:aws:s3:::${config.MINIO_BUCKET}/*`],
-        },
-      ],
-    }));
   }
   bucketInitialized = true;
 }
