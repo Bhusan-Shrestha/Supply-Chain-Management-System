@@ -31,7 +31,6 @@ router.get('/auth/me', authenticate, requireAuth, authController.me);
 router.get('/me', authenticate, requireAuth, authController.me);
 
 // Public registration
-router.post('/auth/register/customer', authController.registerCustomer);
 router.post('/auth/register/organization', authController.registerOrganization);
 
 // Email verification

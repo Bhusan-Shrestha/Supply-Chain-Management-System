@@ -11,6 +11,13 @@ function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => P
 
 router.get('/organizations', authenticate, requireAuth, asyncHandler(organizationController.list.bind(organizationController)));
 router.get('/organizations/:id', authenticate, requireAuth, asyncHandler(organizationController.getById.bind(organizationController)));
+router.put(
+  '/organizations/:id',
+  authenticate,
+  requireAuth,
+  requirePermission('org.update'),
+  asyncHandler(organizationController.update.bind(organizationController)),
+);
 router.post('/organizations/register', asyncHandler(organizationController.register.bind(organizationController)));
 router.post(
   '/organizations/:id/decision',

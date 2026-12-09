@@ -8,8 +8,7 @@ const STOPS = [
     text: 'Makes the goods. Sells to wholesalers and to other manufacturers.',
   },
   { label: 'Wholesaler', text: 'Buys in bulk and supplies retailers.' },
-  { label: 'Retailer', text: 'Keeps the shelves stocked and sells to customers.' },
-  { label: 'Customer', text: 'Orders from any retailer and follows the delivery.' },
+  { label: 'Retailer', text: 'Keeps the shelves stocked.' },
 ];
 
 /**

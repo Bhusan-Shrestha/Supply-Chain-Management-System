@@ -78,20 +78,26 @@ scms/
 
 ### Authentication
 - `POST /api/v1/auth/login` - Sign in; returns an access token
-- `POST /api/v1/auth/register/organization` - Register organization
-- `POST /api/v1/auth/register/customer` - Register customer
+- `POST /api/v1/auth/refresh` - Refresh access token using refresh token
+- `POST /api/v1/auth/logout` - Logout
 - `POST /api/v1/auth/verify-email` - Verify email
 - `POST /api/v1/auth/request-verify-email` - Request verification email
 - `POST /api/v1/auth/forgot-password` - Request password reset
 - `POST /api/v1/auth/reset-password` - Reset password
-- `POST /api/v1/auth/logout` - Logout
 
 ### Organizations
-- `GET /api/v1/organizations` - List organizations
+- `GET /api/v1/organizations` - List organizations (own org only)
+- `GET /api/v1/organizations/:id` - Get organization details
 - `POST /api/v1/organizations/register` - Register organization (pending approval)
-- `GET /api/v1/organizations/:id` - Get organization
-- `POST /api/v1/organizations/:id/suspend` - Suspend organization
-- `POST /api/v1/organizations/:id/reactivate` - Reactivate organization
+- `POST /api/v1/organizations/:id/decision` - Approve/reject own organization
+- `POST /api/v1/organizations/:id/suspend` - Suspend own organization
+- `POST /api/v1/organizations/:id/reactivate` - Reactivate own organization
+
+### Trade Rules
+- `GET /api/v1/trade-rules` - List trade rules
+- `POST /api/v1/trade-rules` - Create trade rule
+- `PATCH /api/v1/trade-rules/:id` - Enable or disable a trade rule (`{ "allowed": boolean }`)
+- `GET /api/v1/trade-rules/check` - Check if trade is allowed between org types
 
 ### Inventory
 - `GET /api/v1/warehouses` - List warehouses
@@ -109,6 +115,27 @@ scms/
 - `POST /api/v1/orders` - Create order
 - `GET /api/v1/orders/:id` - Get order
 - `POST /api/v1/orders/:id/reopen` - Reopen order
+- `POST /api/v1/orders/:id/approve` - Approve order
+- `POST /api/v1/orders/:id/reject` - Reject order
+- `POST /api/v1/orders/:id/cancel` - Cancel order
+- `POST /api/v1/orders/:id/process` - Process order
+- `POST /api/v1/orders/:id/receive` - Receive order
+- `POST /api/v1/orders/:id/complete` - Complete order
+
+### Cart
+- `GET /api/v1/cart` - Get cart
+- `POST /api/v1/cart` - Create cart
+- `POST /api/v1/cart/lines` - Add cart line
+- `DELETE /api/v1/cart/lines/:productId` - Remove cart line
+- `DELETE /api/v1/cart` - Clear cart
+
+### Users (organization only)
+- `GET /api/v1/users` - List users in organization
+- `GET /api/v1/users/:id` - Get user details
+- `PUT /api/v1/users/:id` - Update user
+- `POST /api/v1/users/:id/deactivate` - Deactivate user
+- `POST /api/v1/users/:id/activate` - Activate user
+- `POST /api/v1/users/:id/permissions` - Set user permissions
 
 ### Chat
 - `GET /api/v1/chat/messages` - Get chat messages
@@ -129,6 +156,4 @@ pnpm --filter scms-backend exec vitest run
 pnpm exec vitest run --project web
 ```
 
-This repository is configured for local development. It does not include CI/CD
-pipelines or production deployment automation.
-
+This repository is configured for local development. It does not include CI/CD pipelines or production deployment automation.

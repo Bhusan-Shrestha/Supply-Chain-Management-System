@@ -11,7 +11,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: { default: 'SCMS', template: '%s · SCMS' },
   description:
-    'Orders, stock, and shipments for manufacturers, wholesalers, retailers and customers.',
+    'Orders, stock, and shipments for manufacturers, wholesalers, and retailers.',
 };
 
 export const viewport: Viewport = {

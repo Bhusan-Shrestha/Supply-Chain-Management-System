@@ -10,7 +10,14 @@ import { Card } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Table } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
@@ -131,7 +138,7 @@ export default async function OrderClaimsPage({
             <Field
               label="Reason"
               hint="Describe the issue (minimum 2 characters)."
-              error={formError}
+              error={formError ?? undefined}
             >
               {({ id }) => (
                 <textarea
@@ -205,7 +212,7 @@ export default async function OrderClaimsPage({
                         <div className="flex gap-2">
                           <Button
                             size="sm"
-                            variant="outline"
+                            variant="secondary"
                             onClick={() => decideClaim(claim.id, 'approve')}
                             loading={filing}
                             disabled={filing}
@@ -214,7 +221,7 @@ export default async function OrderClaimsPage({
                           </Button>
                           <Button
                             size="sm"
-                            variant="outline"
+                            variant="secondary"
                             onClick={() => decideClaim(claim.id, 'reject')}
                             loading={filing}
                             disabled={filing}

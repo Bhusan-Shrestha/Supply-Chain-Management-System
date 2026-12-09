@@ -15,11 +15,6 @@ router.get('/users/:id', authenticate, requireAuth, requirePermission('user.view
 router.put('/users/:id', authenticate, requireAuth, requirePermission('user.update'), asyncHandler(userController.update.bind(userController)));
 router.post('/users/:id/deactivate', authenticate, requireAuth, requirePermission('user.deactivate'), asyncHandler(userController.deactivate.bind(userController)));
 router.post('/users/:id/activate', authenticate, requireAuth, requirePermission('user.update'), asyncHandler(userController.activate.bind(userController)));
-router.post('/users/:id/lock', authenticate, requireAuth, requirePermission('platform.user.lock'), asyncHandler(userController.lock.bind(userController)));
-router.post('/users/:id/unlock', authenticate, requireAuth, requirePermission('platform.user.lock'), asyncHandler(userController.unlock.bind(userController)));
 router.post('/users/:id/permissions', authenticate, requireAuth, requirePermission('permission.assign'), asyncHandler(userController.setPermissions.bind(userController)));
 
 export default router;
-
-
-

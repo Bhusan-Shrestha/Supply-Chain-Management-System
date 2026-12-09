@@ -15,7 +15,7 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
     req.user = {
       id: payload.payload.sub ?? '',
       email: payload.payload.email ?? '',
-      kind: payload.payload.kind ?? 'customer',
+      kind: payload.payload.kind ?? 'org_admin',
       organizationId: payload.payload.org ?? null,
       organizationType: payload.payload.orgType ?? null,
       permissions: Array.isArray(payload.payload.permissions) ? payload.payload.permissions : [],

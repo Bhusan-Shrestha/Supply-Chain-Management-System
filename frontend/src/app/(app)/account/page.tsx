@@ -62,11 +62,7 @@ export default function AccountPage() {
             <SheetDescription>
               {user.kind === 'org_admin'
                 ? 'As administrator you hold every organization permission.'
-                : user.kind === 'member'
-                  ? 'Set by the groups your administrator put you in. Ask them if something is missing.'
-                  : user.kind === 'platform_admin'
-                    ? 'Platform permissions. They never apply inside an organization.'
-                    : 'What a customer account can do.'}
+                : 'Set by the groups your administrator put you in. Ask them if something is missing.'}
             </SheetDescription>
           </SheetHeader>
           <SheetBody className="space-y-6">

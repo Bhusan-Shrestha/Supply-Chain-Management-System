@@ -1,4 +1,4 @@
-import { Building2, ChevronRight, ShoppingBag } from 'lucide-react';
+import { Building2, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import type { Route } from 'next';
 import type { LucideIcon } from 'lucide-react';
@@ -37,15 +37,12 @@ function Choice({
 export function RegisterChoice() {
   return (
     <div>
-      <h1 className="font-display text-4xl">Create your account</h1>
+      <h1 className="font-display text-4xl">Create your organization account</h1>
       <p className="mt-2 text-ink-soft">Choose how you will use SCMS.</p>
       <div className="mt-6 space-y-3">
         <Choice href="/register/organization" icon={Building2} title="Organization">
-          A manufacturer, wholesaler or retailer. The platform team approves new organizations
+          A manufacturer, wholesaler or retailer. The organization admin approves the account
           before the first sign-in.
-        </Choice>
-        <Choice href="/register/customer" icon={ShoppingBag} title="Customer">
-          Order from retailers and follow your deliveries. Ready as soon as you confirm your email.
         </Choice>
       </div>
       <p className="mt-6 text-sm text-ink-soft">

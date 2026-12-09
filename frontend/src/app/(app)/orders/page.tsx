@@ -292,7 +292,7 @@ function OrdersContent() {
                       {o.orderNumber}
                     </td>
                     <td className="px-5 py-3.5">
-                      <div className="font-medium text-ink">{o.buyerOrganizationType ?? 'Customer'}</div>
+                      <div className="font-medium text-ink">{o.buyerOrganizationType ?? 'Organization'}</div>
                       <div className="text-xs text-ink-soft">{o.buyerOrganizationId ?? '—'}</div>
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5">
