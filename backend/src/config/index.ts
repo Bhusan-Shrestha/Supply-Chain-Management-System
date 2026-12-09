@@ -39,8 +39,8 @@ if (config.NODE_ENV === 'production' &&
   throw new Error('JWT_SECRET must be explicitly configured with a unique secret of at least 32 characters in production');
 }
 
-if (config.SEED_DEMO_USERS === 'true' && config.NODE_ENV !== 'development') {
-  throw new Error('SEED_DEMO_USERS can only be enabled in development');
+if (config.SEED_DEMO_USERS === 'true' && config.NODE_ENV !== 'development' && config.NODE_ENV !== 'test') {
+  throw new Error('SEED_DEMO_USERS can only be enabled in development or test');
 }
 
 if (config.SEED_DEMO_USERS === 'true' &&

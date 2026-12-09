@@ -190,6 +190,46 @@ export const productController = {
     const result = await catalogModel.traceBatch(id, orgId, req.user?.kind ?? 'customer');
     res.json(result);
   },
+
+  /** List product images. */
+  async listProductImages(req: Request, res: Response) {
+    const { productId } = z.object({ productId: z.string().uuid() }).parse(req.params);
+    const orgId = req.user?.organizationId ?? null;
+    const images = await catalogModel.listProductImages(productId, orgId);
+    res.json(images);
+  },
+
+  /** Upload/add a product image (max 2). */
+  async createProductImage(req: Request, res: Response) {
+    const { productId } = z.object({ productId: z.string().uuid() }).parse(req.params);
+    const { imageUrl, altText, isPrimary } = z.object({
+      imageUrl: z.string().url(),
+      altText: z.string().min(1).max(200).optional(),
+      isPrimary: z.boolean().optional(),
+    }).parse(req.body);
+    const orgId = req.user?.organizationId ?? null;
+    const id = crypto.randomUUID();
+    const created = await catalogModel.createProductImage(id, productId, orgId, {
+      imageUrl, altText: altText ?? null, isPrimary: isPrimary ?? false,
+    });
+    res.status(201).json(created);
+  },
+
+  /** Delete a product image. */
+  async deleteProductImage(req: Request, res: Response) {
+    const { imageId } = z.object({ imageId: z.string().uuid() }).parse(req.params);
+    const orgId = req.user?.organizationId ?? null;
+    const deleted = await catalogModel.deleteProductImage(imageId, orgId);
+    res.json(deleted);
+  },
+
+  /** Set a product image as primary. */
+  async setPrimaryProductImage(req: Request, res: Response) {
+    const { imageId } = z.object({ imageId: z.string().uuid() }).parse(req.params);
+    const orgId = req.user?.organizationId ?? null;
+    const result = await catalogModel.setPrimaryProductImage(imageId, orgId);
+    res.json(result);
+  },
 };
 
 
