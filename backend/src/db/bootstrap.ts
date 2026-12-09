@@ -25,18 +25,51 @@ const demoOrganizations = [
     name: 'Himalayan Foods Pvt. Ltd.',
     type: 'manufacturer',
     panVat: 'SCMS-TEST-MANUFACTURER',
+    mobile: '+977-9801000001',
+    address: {
+      province: 'Bagmati',
+      districtId: 'e8ebf893-c6e8-4e5f-9cb1-f0defd107b3f',
+      localLevelId: '1d560dcf-80fa-4404-9c40-ce80ca9ffa12',
+      ward: 5,
+      tole: 'New Baneshwor',
+      houseNo: '123',
+      landmark: 'Near Bhatbhateni Supermarket',
+      postalCode: '44600',
+    },
   },
   {
     key: 'wholesaler',
     name: 'Kathmandu Wholesale Hub',
     type: 'wholesaler',
     panVat: 'SCMS-TEST-WHOLESALER',
+    mobile: '+977-9801000002',
+    address: {
+      province: 'Bagmati',
+      districtId: 'e8ebf893-c6e8-4e5f-9cb1-f0defd107b3f',
+      localLevelId: 'e82c5f4f-1e1f-41e2-8b49-20977b848029',
+      ward: 3,
+      tole: 'Pulchowk',
+      houseNo: '456',
+      landmark: 'Near Engineering College',
+      postalCode: '44700',
+    },
   },
   {
     key: 'retailer',
     name: 'Valley Retail Mart',
     type: 'retailer',
     panVat: 'SCMS-TEST-RETAILER',
+    mobile: '+977-9801000003',
+    address: {
+      province: 'Bagmati',
+      districtId: 'e8ebf893-c6e8-4e5f-9cb1-f0defd107b3f',
+      localLevelId: 'd67926e2-e96f-4373-ae17-57de4eb1ad0b',
+      ward: 7,
+      tole: 'Durbar Marg',
+      houseNo: '789',
+      landmark: 'Near Hotel Yak & Yeti',
+      postalCode: '44600',
+    },
   },
 ] as const;
 
@@ -44,6 +77,7 @@ const demoUsers = [
   {
     name: 'Anita Gurung',
     email: 'platform@scms.test',
+    phone: '+977-9801000010',
     kind: 'platform_admin',
     organizationKey: null,
     permissions: [
@@ -78,6 +112,7 @@ const demoUsers = [
   {
     name: 'Binod Thapa',
     email: 'manufacturer@scms.test',
+    phone: '+977-9801000011',
     kind: 'org_admin',
     organizationKey: 'manufacturer',
     permissions: organizationAdminPermissions,
@@ -85,6 +120,7 @@ const demoUsers = [
   {
     name: 'Rajesh Maharjan',
     email: 'wholesaler@scms.test',
+    phone: '+977-9801000012',
     kind: 'org_admin',
     organizationKey: 'wholesaler',
     permissions: organizationAdminPermissions,
@@ -92,6 +128,7 @@ const demoUsers = [
   {
     name: 'Sunita Karki',
     email: 'retailer@scms.test',
+    phone: '+977-9801000013',
     kind: 'member',
     organizationKey: 'retailer',
     permissions: [
@@ -106,6 +143,7 @@ const demoUsers = [
   {
     name: 'Sita Sharma',
     email: 'customer@scms.test',
+    phone: '+977-9801000014',
     kind: 'customer',
     organizationKey: null,
     permissions: [
