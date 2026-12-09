@@ -69,6 +69,7 @@ export const NAV: NavGroup[] = [
         icon: LayoutDashboard,
         href: '/dashboard',
         status: 'ready',
+        kinds: ['org_admin', 'member'],
       },
     ],
   },

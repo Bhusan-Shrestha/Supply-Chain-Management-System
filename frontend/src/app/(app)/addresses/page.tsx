@@ -18,13 +18,13 @@ import { useCan } from '@/providers/auth';
 import { api } from '@/lib/api';
 import { ApiError } from '@/lib/problem';
 import { PROVINCES } from '@scms/schemas';
-import { useDistricts, useLocalLevels } from '@/features/reference/use-reference';
+import { useDistricts } from '@/features/reference/use-reference';
 
 /** Fields the backend accepts (identity-service /api/v1/addresses). */
 const backendAddressSchema = z.object({
   province: z.enum(PROVINCES),
   districtId: z.string().uuid(),
-  localLevelId: z.string().uuid(),
+  localLevelId: z.string().min(1, 'Enter a municipality or rural municipality').max(100),
   ward: z.number().int().min(1).max(40),
   tole: z.string().min(1).max(120),
   houseNo: z.string().max(20).optional(),
@@ -92,7 +92,6 @@ function AddressesContent() {
   const province = addressForm.watch('province');
   const districtId = addressForm.watch('districtId');
   const districts = useDistricts(province);
-  const localLevels = useLocalLevels(districtId || undefined);
 
   const loadAddresses = useCallback(async () => {
     setLoading(true);
@@ -336,22 +335,9 @@ function AddressesContent() {
                       </select>
                     )}
                   </Field>
-                  <Field label="Local level" error={errors.localLevelId?.message}>
+                  <Field label="Municipality or rural municipality" hint="Type the name, e.g. Kathmandu Metropolitan City" error={errors.localLevelId?.message}>
                     {(c) => (
-                      <select
-                        {...c}
-                        {...register('localLevelId')}
-                        disabled={!districtId || localLevels.isFetching}
-                        className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
-                        required
-                      >
-                        <option value="">
-                          {localLevels.isFetching ? 'Loading local levels' : 'Choose a local level'}
-                        </option>
-                        {localLevels.data?.map((level) => (
-                          <option key={level.id} value={level.id}>{level.name}</option>
-                        ))}
-                      </select>
+                      <Input {...c} {...register('localLevelId')} placeholder="e.g. Kathmandu Metropolitan City" required />
                     )}
                   </Field>
                 </div>
