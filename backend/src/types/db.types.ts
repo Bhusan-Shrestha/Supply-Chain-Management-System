@@ -217,6 +217,17 @@ export type DbFile = {
   updatedAt: Date;
 };
 
+export type DbProductImage = {
+  id: string;
+  productId: string;
+  organizationId: string;
+  imageUrl: string;
+  altText: string | null;
+  sortOrder: number;
+  isPrimary: boolean;
+  createdAt: Date;
+};
+
 export type DbNotification = {
   id: string;
   organizationId: string;

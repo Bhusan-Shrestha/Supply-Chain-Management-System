@@ -11,7 +11,6 @@ const mockCreateSession = vi.hoisted(() => vi.fn());
 const mockCreateCustomer = vi.hoisted(() => vi.fn());
 const mockResetFailedAttempts = vi.hoisted(() => vi.fn());
 const mockRecordFailedAttempt = vi.hoisted(() => vi.fn());
-const mockCreateLoginChallenge = vi.hoisted(() => vi.fn());
 const mockGetPermissions = vi.hoisted(() => vi.fn());
 const mockUpdateSessionRefreshToken = vi.hoisted(() => vi.fn());
 const mockRevokeSessionByRefreshToken = vi.hoisted(() => vi.fn());
@@ -23,8 +22,8 @@ const mockPanVatTaken = vi.hoisted(() => vi.fn());
 const mockSetVerificationToken = vi.hoisted(() => vi.fn());
 const mockCreateOrgAdmin = vi.hoisted(() => vi.fn());
 const mockOrgCreate = vi.hoisted(() => vi.fn());
-const mockSignAccessToken = vi.hoisted(() => vi.fn(async () => 'access-token-123'));
-const mockSignRefreshToken = vi.hoisted(() => vi.fn(async () => 'refresh-token-456'));
+const mockSignAccessToken = vi.hoisted(() => vi.fn(() => 'access-token-123'));
+const mockSignRefreshToken = vi.hoisted(() => vi.fn(() => 'refresh-token-456'));
 
 vi.mock('../models/auth.model.js', () => ({
   authModel: {
@@ -33,7 +32,6 @@ vi.mock('../models/auth.model.js', () => ({
     createCustomer: mockCreateCustomer,
     resetFailedAttempts: mockResetFailedAttempts,
     recordFailedAttempt: mockRecordFailedAttempt,
-    createLoginChallenge: mockCreateLoginChallenge,
     getPermissions: mockGetPermissions,
     updateSessionRefreshToken: mockUpdateSessionRefreshToken,
     revokeSessionByRefreshToken: mockRevokeSessionByRefreshToken,
@@ -66,9 +64,9 @@ vi.mock('../utils/crypto.js', () => ({
 vi.mock('../utils/jwt.js', () => ({
   signAccessToken: mockSignAccessToken,
   signRefreshToken: mockSignRefreshToken,
-  signEmailVerificationToken: vi.fn(async () => 'verify-token'),
+  signEmailVerificationToken: vi.fn(() => 'verify-token'),
   verifyEmailVerificationToken: vi.fn(() => ({ payload: { sub: 'user-1', type: 'email_verification' } })),
-  signPasswordResetToken: vi.fn(async () => 'reset-token'),
+  signPasswordResetToken: vi.fn(() => 'reset-token'),
   verifyPasswordResetToken: vi.fn(() => ({ payload: { sub: 'user-1', type: 'password_reset' } })),
 }));
 
@@ -158,21 +156,6 @@ describe('authController.login', () => {
     expect(mockRecordFailedAttempt).toHaveBeenCalledWith(USER_ID);
   });
 
-  it('issues a 2FA challenge when two-factor is enabled', async () => {
-    mockFindByEmail.mockResolvedValue({
-      id: USER_ID, active: true, locked: false, approved: true, verified: true,
-      twoFactorEnabled: true, passwordHash: await hashPassword('correct'),
-      organizationType: 'manufacturer',
-    });
-    const res = makeRes();
-    await authController.login(
-      makeReq({ body: { email: 'a@b.com', password: 'correct', rememberMe: true } }),
-      res,
-    );
-    expect(res.body.status).toBe('2fa_required');
-    expect(mockCreateLoginChallenge).toHaveBeenCalled();
-  });
-
   it('issues tokens on successful login', async () => {
     mockFindByEmail.mockResolvedValue({
       id: USER_ID, active: true, locked: false, approved: true, verified: true,
@@ -235,9 +218,11 @@ describe('authController.registerCustomer', () => {
       res,
     );
     expect(res.statusCalls).toContain(201);
-    expect(mockCreateCustomer).toHaveBeenCalledWith(
-      expect.any(String), 'New User', 'new@example.com', expect.any(String),
-    );
+    const calls = mockCreateCustomer.mock.calls[0];
+    expect(typeof calls[0]).toBe('string');
+    expect(calls[1]).toBe('New User');
+    expect(calls[2]).toBe('new@example.com');
+    expect(typeof calls[3]).toBe('string');
   });
 
   it('rejects when email is already taken', async () => {

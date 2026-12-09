@@ -77,7 +77,9 @@ describe('orderModel.priceOrderLines', () => {
 
 describe('orderModel order visibility', () => {
   it('scopes customer order lists to the authenticated creator', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [] });
+    mockQuery
+      .mockResolvedValueOnce({ rows: [{ total: '0' }] }) // COUNT query
+      .mockResolvedValueOnce({ rows: [] }); // data query
 
     await orderModel.listOrders('customer', null, 'customer-1', undefined, 50, 0);
 
@@ -116,7 +118,7 @@ describe('orderModel.transitionStatus', () => {
     expect(mockConnect).toHaveBeenCalledTimes(1);
     expect(mockQuery).toHaveBeenCalledWith('BEGIN');
     expect(mockQuery).toHaveBeenCalledWith(
-      `SELECT status, seller_organization_id, buyer_organization_id, created_by
+      `SELECT status, order_number, seller_organization_id, buyer_organization_id, created_by
          FROM orders WHERE id = $1 FOR UPDATE`,
       ['order-1'],
     );
@@ -193,7 +195,7 @@ describe('orderModel.transitionStatus', () => {
     );
   });
 
-  it('creates stock reservations when transitioning to Processing', async () => {
+  it('transitions to Processing without creating stock reservations (stock reserved at Pending)', async () => {
     mockQuery
       .mockResolvedValueOnce(undefined) // BEGIN
       .mockResolvedValueOnce({ rows: [{
@@ -202,28 +204,19 @@ describe('orderModel.transitionStatus', () => {
       }] }) // current status and party check
       .mockResolvedValueOnce({ rowCount: 1 }) // UPDATE
       .mockResolvedValueOnce(undefined) // history insert
-      .mockResolvedValueOnce({ rows: [{ seller_organization_id: 'org-1' }] }) // seller org lookup
-      .mockResolvedValueOnce({ rows: [{ product_id: 'p1', quantity: 5 }, { product_id: 'p2', quantity: 3 }] }) // stock lines
-      .mockResolvedValueOnce({ rows: [{ warehouse_id: 'wh-1', available: 100 }] }) // stock balances for p1
-      .mockResolvedValueOnce(undefined) // INSERT stock reservation p1
-      .mockResolvedValueOnce(undefined) // UPDATE stock balance p1
-      .mockResolvedValueOnce({ rows: [{ warehouse_id: 'wh-1', available: 100 }] }) // stock balances for p2
-      .mockResolvedValueOnce(undefined) // INSERT stock reservation p2
-      .mockResolvedValueOnce(undefined) // UPDATE stock balance p2
       .mockResolvedValueOnce({ rows: [{ order_number: 'ORD-001', organization_id: 'org-1', seller_organization_id: 'org-1', buyer_organization_id: null, buyer_email: 'buyer@example.com', buyer_name: 'Buyer User' }] }) // order detail for outbox
       .mockResolvedValueOnce(undefined); // COMMIT
 
-    await orderModel.transitionStatus(
+    const result = await orderModel.transitionStatus(
       'order-1', 'Processing', 'Approved', 'seller', 'u1', 'Alice', 'x', 'org-1',
     );
 
+    expect(result).toEqual({ id: 'order-1', status: 'Processing' });
+    // No stock reservations should be created in transitionStatus (done at Pending via reserveOrderStock)
     const reservationCalls = mockQuery.mock.calls.filter((call: any[]) =>
       call[0].includes('INSERT INTO stock_reservations'),
     );
-    expect(reservationCalls).toHaveLength(2);
-    expect(reservationCalls[0][0]).toContain('order_id');
-    const reservationSql = reservationCalls.map((call: any[]) => call[0]);
-    expect(reservationSql.every((sql: string) => sql.includes('INSERT INTO stock_reservations'))).toBe(true);
+    expect(reservationCalls).toHaveLength(0);
   });
 
   it('releases stock reservations when transitioning to Cancelled', async () => {
