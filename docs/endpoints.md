@@ -10,8 +10,7 @@ Complete endpoint reference for the Express 5 modular monolith. API base URL: `h
 
 | Method | Path | Permission | Description |
 |--------|------|------------|-------------|
-| POST | `/api/v1/auth/login` | public | Authenticate user; returns a session or password-bound 2FA challenge |
-| POST | `/api/v1/auth/2fa-verify` | public | Complete login with a password-bound, single-use challenge and TOTP code |
+| POST | `/api/v1/auth/login` | public | Authenticate user; returns an access token |
 | POST | `/api/v1/auth/refresh` | public | Refresh access token using refresh token |
 | POST | `/api/v1/auth/logout` | public | Logout and revoke refresh token |
 | POST | `/api/v1/auth/verify-email` | public | Verify email with token |

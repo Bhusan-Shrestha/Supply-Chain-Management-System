@@ -18,9 +18,6 @@ vi.mock('../models/auth.model.js', () => ({
     revokeAllSessions: vi.fn(),
     revokeSessionByRefreshToken: vi.fn(),
     updateSessionRefreshToken: vi.fn(),
-    createLoginChallenge: vi.fn(),
-    findLoginChallenge: vi.fn(),
-    consumeLoginChallenge: vi.fn(),
     createSession: vi.fn(),
     getPermissions: vi.fn(),
     findByEmail: vi.fn(),
@@ -29,20 +26,10 @@ vi.mock('../models/auth.model.js', () => ({
   },
 }));
 
-vi.mock('../utils/totp.js', () => ({
-  generateSecret: vi.fn(),
-  generateRecoveryCodes: vi.fn(),
-  getAuthUrl: vi.fn(),
-  verifyToken: vi.fn(() => true),
-}));
-
 const mockFindSession = vi.mocked(authModel.findSession);
 const mockRevokeAllSessions = vi.mocked(authModel.revokeAllSessions);
 const mockRevokeSessionByRefreshToken = vi.mocked(authModel.revokeSessionByRefreshToken);
 const mockUpdateSessionRefreshToken = vi.mocked(authModel.updateSessionRefreshToken);
-const mockCreateLoginChallenge = vi.mocked(authModel.createLoginChallenge);
-const mockFindLoginChallenge = vi.mocked(authModel.findLoginChallenge);
-const mockConsumeLoginChallenge = vi.mocked(authModel.consumeLoginChallenge);
 const mockCreateSession = vi.mocked(authModel.createSession);
 const mockGetPermissions = vi.mocked(authModel.getPermissions);
 const mockFindByEmail = vi.mocked(authModel.findByEmail);
@@ -120,8 +107,6 @@ beforeEach(() => {
     lockedUntil: null,
   });
   mockCreateSession.mockResolvedValue(SESSION_ID);
-  mockFindLoginChallenge.mockResolvedValue({ userId: USER_ID, rememberMe: true });
-  mockConsumeLoginChallenge.mockResolvedValue({ userId: USER_ID, rememberMe: true });
 });
 
 afterEach(() => {

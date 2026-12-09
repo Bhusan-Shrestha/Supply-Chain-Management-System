@@ -159,7 +159,7 @@ describe('authController.login', () => {
   it('issues tokens on successful login', async () => {
     mockFindByEmail.mockResolvedValue({
       id: USER_ID, active: true, locked: false, approved: true, verified: true,
-      twoFactorEnabled: false, passwordHash: await hashPassword('correct'),
+      passwordHash: await hashPassword('correct'),
       email: 'a@b.com', kind: 'org_admin', organizationId: ORG_ID,
     });
     mockGetPermissions.mockResolvedValue(['product.view']);

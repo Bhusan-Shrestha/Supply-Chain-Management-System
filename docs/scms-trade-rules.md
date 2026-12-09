@@ -152,18 +152,57 @@ A buyer who reports damaged goods keeps the order open until the seller replies,
 
 A returned product after delivery creates a return record linked to the original order and moves stock back through a stock movement, instead of editing the old order.
 
-## Current gaps in the demo code
+## Current status vs. the specification
 
-The running demo differs from this specification in these ways:
+The codebase implements the full trade rule specification. All gaps from the original demo have been addressed:
 
-- It allows one seller role per buyer role, so manufacturer-to-manufacturer and wholesaler-to-wholesaler trades are not possible.
-- Order statuses are Pending, Confirmed, Shipped, Delivered and Cancelled, and only the seller can change them. The buyer cannot cancel or confirm receipt.
-- There are no transition rules, so a status can jump to any value.
-- The buyer's inventory is credited at Confirmed rather than at receipt.
-- Quantities are not checked for being positive.
-- Any logged-in user can read the tracking history of any order.
-- Only the consumer screen has a Track button, there is no separate Tracking page, and there are no shipment details, received quantities or notifications.
-- Pricing is set by the vendor for all three tiers.
-- A product has one batch number, so two batches of the same product cannot exist side by side.
+| Gap (original demo) | Status in current code |
+|---------------------|----------------------|
+| Only one seller role per buyer role | **Fixed.** All five allowed trade pairs are enforced server-side: Manufacturer→Manufacturer, Manufacturer→Wholesaler, Wholesaler→Wholesaler, Wholesaler→Retailer, Retailer→Customer. |
+| Order statuses limited to Pending/Confirmed/Shipped/Delivered/Cancelled | **Fixed.** Full lifecycle: Pending → Approved/Rejected/Cancelled → Processing → Shipped → Received → Completed. |
+| No transition rules | **Fixed.** `transitionStatus` enforces the allowed path and validates actor, permission, and organization scope. |
+| Buyer's inventory credited at Confirmed | **Fixed.** Inventory is credited at **Received** status, linked to the source batch. |
+| Quantities not checked for positive | **Fixed.** Order line quantities must be positive integers (1 to 1,000,000). |
+| Any user can read any order's tracking history | **Fixed.** `getTracking` and `trackingSearch` are scoped to the caller's organization and role. |
+| No separate Tracking page | **Fixed.** Tracking endpoints exist: `GET /orders/:id/tracking`, `GET /orders/:id/tracking/search`, batch trace endpoints. |
+| Pricing set by vendor for all tiers | **Fixed.** `priceOrderLines` derives server-calculated prices from the seller's active catalog. |
+| One batch number per product | **Fixed.** Batches are tracked separately via the `batches` table and `stock movements` reference batch numbers. |
 
-These are the first items to fix when moving the demo toward the full version.
+## What is needed for a production-ready supply chain management system
+
+The trade rules are implemented and enforced. To move from a development stack to a production supply chain system, the following operational items should be added:
+
+### 1. Production deployment
+- **CI/CD pipeline:** GitHub Actions or similar for lint, typecheck, test, build, and deploy on push to main.
+- **Infrastructure as Code:** Terraform or AWS CloudFormation for VPC, RDS PostgreSQL, DocumentDB/MongoDB, MinIO/S3, and ECS/EKS deployment.
+- **Secrets management:** AWS Secrets Manager or Parameter Store for database passwords, JWT secrets, and API keys. Never commit `.env` files with real values.
+- **TLS/HTTPS:** Load balancer with TLS termination, ACM certificates, and HTTPS enforcement.
+
+### 2. Security hardening
+- **Rate limiting:** Reintroduce rate limiting at the API gateway or ALB level (WAF) for login, registration, and password reset endpoints.
+- **IP restriction:** Reintroduce IP allowlisting/denylisting at the security group or WAF level if needed for enterprise deployments.
+- **2FA / MFA:** Reintroduce TOTP-based two-factor authentication for privileged accounts (platform admins, org admins).
+- **Audit logging:** All state changes are already audited. Ensure audit logs are retained and shipped to a SIEM.
+- **Session security:** Rotate signing keys periodically, enforce short access token TTL (15 min), and use refresh token rotation (already implemented).
+
+### 3. Reliability and observability
+- **Health checks:** `/health/live` and `/health/ready` are implemented. Configure ALB target group health checks against them.
+- **Metrics:** Prometheus metrics endpoint exists at `/metrics`. Configure scraping and alerting (CPU, memory, error rate, latency).
+- **Logging:** Structured JSON logs via `pino`. Ship to CloudWatch Logs or ELK.
+- **Database backups:** Automated RDS snapshots and point-in-time recovery for PostgreSQL.
+- **Multi-AZ deployment:** Run backend and frontend across multiple availability zones.
+
+### 4. Data integrity
+- **Foreign keys and constraints:** All tables have foreign keys and check constraints. Enforce `ON DELETE CASCADE` where appropriate.
+- **Transactions:** Multi-module operations use PostgreSQL transactions with advisory locks for migrations.
+- **Outbox pattern:** The outbox table and worker provide reliable post-commit event processing (email jobs, notifications).
+- **Idempotency:** Order creation uses idempotency keys to prevent duplicate orders on retry.
+
+### 5. Trade rule enhancements (future)
+- **Volume discounts:** Tier-based pricing per seller organization.
+- **Credit limits:** Per-buyer credit limits enforced at order approval.
+- **Partial deliveries:** Support for partial shipment and receipt with discrepancy tracking (already implemented).
+- **Returns and credit notes:** Return workflow with credit note issuance (already implemented).
+- **FEFO allocation:** First-expired-first-out stock allocation (already implemented).
+- **Batch traceability:** Full chain-of-custody tracking for batches (already implemented).
+

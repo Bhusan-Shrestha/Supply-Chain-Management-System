@@ -20,7 +20,7 @@ A modular monolith is not a single giant controller. Keep clear domain boundarie
 | ORM | Raw SQL with `pg` pool (parameterized queries; no ORM abstraction) |
 | Primary database | One PostgreSQL database for transactional business data |
 | Document database | MongoDB for chat/message history and selected document-oriented communication data |
-| Background jobs | Worker process from the same codebase; RabbitMQ only if justified by durable workload needs |
+| Background jobs | Worker process from the same codebase for email, exports, cleanup and notifications |
 | Email | Nodemailer provider interface; Mailpit locally |
 | Security | Argon2id, `jsonwebtoken` JWT (HS256) |
 | API contracts | OpenAPI 3.0.3 spec (`docs/openapi.json`) aligned with Zod schemas |
@@ -59,14 +59,14 @@ This is the target architecture. The current backend still uses `bcryptjs` for p
 backend/
 ├── src/
 │   ├── config/             Configuration loading/validation (index.ts)
-│   ├── db/                 PostgreSQL, MongoDB, Redis clients and startup migrations
-│   ├── middleware/         Auth, logging, error handling, rate limiting, IP restriction, API versioning
+│   ├── db/                 PostgreSQL, MongoDB clients and startup migrations
+│   ├── middleware/         Auth, logging, error handling, rate limiting, API versioning
 │   ├── models/             Data access layer (raw SQL queries per domain)
 │   ├── controllers/        Request handlers (business logic, delegates to models)
 │   ├── routes/             Express routers (thin, delegate to controllers)
 │   ├── services/           Business logic services (outbox, export)
 │   ├── socket/             Socket.IO server
-│   ├── utils/              Crypto, JWT, logger, camel-case helpers, TOTP
+│   ├── utils/              Crypto, JWT, logger, camel-case helpers
 │   ├── app.ts              App builder with all module routes
 │   └── server.ts           Entry point (migrations, development demo seed, database clients and HTTP server)
 ├── migrations/             SQL migration files
@@ -144,8 +144,6 @@ Start with a worker process from the same backend codebase for email, exports, c
 - Jobs are idempotent and track retry/completion state.
 - Use bounded retries and a failed-job/dead-letter strategy.
 - Never publish before the business transaction commits.
-
-RabbitMQ is optional. Add it only when a concrete workload/operational need justifies it, not to imitate microservices.
 
 ## 11. API, errors and observability
 

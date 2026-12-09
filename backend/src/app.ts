@@ -10,9 +10,9 @@ import { pool } from './db/postgres.js';
 import { connectMongo } from './db/mongo.js';
 import { requestLogger, securityHeaders } from './middleware/logging.js';
 import { authenticate, notFound, errorHandler } from './middleware/auth.js';
-import { ipRestriction } from './middleware/ipRestriction.js';
+
 import { apiVersioning } from './middleware/apiVersion.js';
-import { rateLimitLogger } from './middleware/rateLimit.js';
+import { apiRateLimiter, rateLimitLogger } from './middleware/rateLimit.js';
 import healthRoutes from './routes/health.js';
 import authRoutes from './routes/auth.js';
 import organizationRoutes from './routes/organizations.js';
@@ -39,7 +39,6 @@ import settingsRoutes from './routes/settings.js';
 import fileRoutes from './routes/files.js';
 // New domain modules (app/modules/ structure per ADR-002)
 import healthModuleRouter from './app/modules/health/index.js';
-import { apiRateLimiter } from './middleware/rateLimit.js';
 
 export async function buildApp(): Promise<express.Application> {
   await connectMongo();
@@ -100,9 +99,6 @@ export async function buildApp(): Promise<express.Application> {
   // (/health/ready) and the documented /health/live URLs work without a gateway.
   app.use(healthRoutes);
 
-  // IP restriction check (allowlist/denylist) for all /api/v1 routes
-  app.use('/api/v1', ipRestriction);
-
   // API versioning and deprecation headers
   app.use('/api/v1', apiVersioning);
 
@@ -140,7 +136,6 @@ export async function buildApp(): Promise<express.Application> {
   app.use('/api/v1', emailJobRoutes);
   app.use('/api/v1', auditRoutes);
   app.use('/api/v1', fileRoutes);
-  app.use('/api/v1', settingsRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

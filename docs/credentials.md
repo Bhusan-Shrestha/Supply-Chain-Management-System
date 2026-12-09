@@ -10,8 +10,6 @@ Set `SEED_DEMO_USERS=true` only for local development. Do not use shared demo cr
 
 ## Demo accounts
 
-for platform amninistrator the login is ```http://localhost:3000/master-administrator```
-
 | Email | Role | Kind | Organization | Organization Type | Can Access |
 |-------|------|------|--------------|-------------------|------------|
 | `platform@scms.test` | Platform Administrator | `platform_admin` | None | N/A | All platform features, audit, user management, category management, review moderation |
@@ -55,8 +53,9 @@ Do not use these shared development credentials outside a local development envi
 - `order.view`, `order.create`, `order.cancel`, `order.receive`
 - `return.request`, `return.view`
 - `review.write`, `cart.manage`, `address.manage`
+- `notification.view`
 
-## Optional frontend mock authentication
+### Optional frontend mock authentication
 
 `NEXT_PUBLIC_MOCK_AUTH=true` switches frontend sign-in to simulated accounts in browser storage. Mock authentication does not create database rows and does not authenticate against the backend. The default in `frontend/.env.example` is `false`.
 
@@ -79,6 +78,7 @@ After registration and approval, use:
 | Frontend (Next) | 3000 | http://localhost:3000 |
 | Backend API (Express monolith) | 4000 | http://localhost:4000 |
 | Mailpit (SMTP + Web UI) | 1025 / 8025 | http://localhost:8025 |
+| MinIO (API + Console) | 9000 / 9001 | http://localhost:9000 (API), http://localhost:9001 (Console) |
 | PostgreSQL | 5432 | localhost:5432 |
 | MongoDB | 27017 | localhost:27017 |
 
@@ -86,18 +86,19 @@ After registration and approval, use:
 
 | Service | Username | Password |
 |---------|----------|----------|
-| PostgreSQL | `postgres` | See `.env` (`PGPASSWORD`) |
+| PostgreSQL | `postgres` | See `backend/.env` (`PGPASSWORD`) |
 | MongoDB | `scms` | See `backend/.env` (`MONGO_ROOT_PASSWORD`) |
+| MinIO | `minioadmin` | See `backend/.env` (`MINIO_ROOT_PASSWORD`) |
 
 ## Manual Testing Checklist
 
 The checked items below are historical manual-test results, not a live check of the current database, Docker containers, or credentials. Verify the running development stack before relying on them.
 
 ### Authentication Flow
-- [x] Login with `platform@scms.test` / `Demo-Pass-123!`
-- [x] Login with `manufacturer@scms.test` / `Demo-Pass-123!`
-- [x] Login with `retailer@scms.test` / `Demo-Pass-123!`
-- [x] Login with `customer@scms.test` / `Demo-Pass-123!`
+- [x] Login with `platform@scms.test` / configured demo password
+- [x] Login with `manufacturer@scms.test` / configured demo password
+- [x] Login with `retailer@scms.test` / configured demo password
+- [x] Login with `customer@scms.test` / configured demo password
 - [x] Wrong password shows error
 - [x] Remember Me checkbox persists session
 - [x] Logout clears session
