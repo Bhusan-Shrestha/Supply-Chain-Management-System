@@ -13,9 +13,9 @@ router.get('/notifications', authenticate, requireAuth, asyncHandler(notificatio
 router.post('/notifications', authenticate, requireAuth, requirePermission('dashboard.view'), asyncHandler(notificationController.createNotification.bind(notificationController)));
 router.post('/notifications/:id/read', authenticate, requireAuth, asyncHandler(notificationController.markNotificationRead.bind(notificationController)));
 
-// Data retention cleanup (platform admin only)
-router.post('/maintenance/cleanup/notifications', authenticate, requireAuth, requirePermission('platform.audit.view'), asyncHandler(notificationController.cleanupNotifications.bind(notificationController)));
-router.post('/maintenance/cleanup/audit-events', authenticate, requireAuth, requirePermission('platform.audit.view'), asyncHandler(notificationController.cleanupAuditEvents.bind(notificationController)));
+// Data retention cleanup
+router.post('/maintenance/cleanup/notifications', authenticate, requireAuth, requirePermission('audit.view'), asyncHandler(notificationController.cleanupNotifications.bind(notificationController)));
+router.post('/maintenance/cleanup/audit-events', authenticate, requireAuth, requirePermission('audit.view'), asyncHandler(notificationController.cleanupAuditEvents.bind(notificationController)));
 
 export default router;
 

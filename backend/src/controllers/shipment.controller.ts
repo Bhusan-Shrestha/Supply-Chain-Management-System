@@ -95,7 +95,6 @@ export const shipmentController = {
         }
       }
     } catch (notifyErr) {
-      // eslint-disable-next-line no-console
       console.warn({ event: 'shipment.notification_failed', shipmentId: req.params.id, error: String(notifyErr) });
     }
 

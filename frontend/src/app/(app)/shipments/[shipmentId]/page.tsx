@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
@@ -88,7 +89,7 @@ export default async function ShipmentDetailPage({ params }: { params: Promise<{
                 <Input
                   type="text"
                   value={assignTo}
-                  onChange={(e) => setAssignTo(e.target.value)}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAssignTo(e.target.value)}
                   placeholder="Assign to user ID"
                   className="w-48"
                 />
@@ -180,7 +181,7 @@ export default async function ShipmentDetailPage({ params }: { params: Promise<{
                 <Input
                   type="text"
                   value={assignTo}
-                  onChange={(e) => setAssignTo(e.target.value)}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAssignTo(e.target.value)}
                   placeholder="Assign to user ID"
                 />
                 <Button
