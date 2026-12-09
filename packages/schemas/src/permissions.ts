@@ -1,12 +1,12 @@
 import { z } from 'zod';
 
-export const ROLE_KINDS = ['platform_admin', 'org_admin', 'member', 'customer'] as const;
+export const ROLE_KINDS = ['org_admin'] as const;
 export type RoleKind = (typeof ROLE_KINDS)[number];
 
 export const ORG_TYPES = ['manufacturer', 'wholesaler', 'retailer'] as const;
 export type OrgType = (typeof ORG_TYPES)[number];
 
-export const PARTY_TYPES = [...ORG_TYPES, 'customer'] as const;
+export const PARTY_TYPES = [...ORG_TYPES] as const;
 export type PartyType = (typeof PARTY_TYPES)[number];
 
 /**
@@ -59,6 +59,9 @@ export const PERMISSION_CATALOG = {
     'notification.view',
     'statement.view',
     'credit.manage',
+    'address.manage',
+    'review.write',
+    'cart.manage',
   ],
 } as const;
 
@@ -67,44 +70,14 @@ type OrgPermission = (typeof PERMISSION_CATALOG)[keyof typeof PERMISSION_CATALOG
 /** Every key organization admins can put in a group. */
 export const ORG_PERMISSIONS = Object.values(PERMISSION_CATALOG).flat();
 
-/** Only the platform super admin holds these. They can never be put in an organization group. */
-export const PLATFORM_PERMISSIONS = [
-  'platform.organization.view',
-  'platform.organization.review',
-  'platform.organization.suspend',
-  'platform.user.lock',
-  'platform.dashboard.view',
-  'platform.audit.view',
-  'audit.view',
-  'platform.category.manage',
-  'platform.reference.manage',
-  'platform.review.moderate',
-] as const;
-
-/** Customers have no groups, they get a fixed set. */
-export const CUSTOMER_ONLY_PERMISSIONS = ['review.write', 'cart.manage', 'address.manage'] as const;
-
-export const CUSTOMER_PERMISSIONS = [
-  'order.view',
-  'order.create',
-  'order.cancel',
-  'order.receive',
-  'return.request',
-  'return.view',
-  ...CUSTOMER_ONLY_PERMISSIONS,
-] as const;
-
-export const ALL_PERMISSIONS = [
-  ...ORG_PERMISSIONS,
-  ...PLATFORM_PERMISSIONS,
-  ...CUSTOMER_ONLY_PERMISSIONS,
-] as const;
+/** All permissions available in the system. */
+export const ALL_PERMISSIONS = [...ORG_PERMISSIONS] as const;
 
 export type Permission = (typeof ALL_PERMISSIONS)[number];
 
 export const permissionSchema = z.enum(ALL_PERMISSIONS);
 
-/** What a group editor may assign. Platform and customer-only keys are refused. */
+/** What a group editor may assign. */
 export const groupPermissionSchema = z.enum(ORG_PERMISSIONS as [OrgPermission, ...OrgPermission[]]);
 
 export const isPermission = (value: string): value is Permission =>

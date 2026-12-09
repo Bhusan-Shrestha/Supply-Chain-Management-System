@@ -17,22 +17,6 @@ const organizationPermissions = new Set([
   'notification.view',
 ]);
 
-const customerPermissions = new Set([
-  'order.view', 'order.create', 'order.cancel', 'order.receive',
-  'return.request', 'return.view', 'review.write', 'cart.manage', 'address.manage',
-  'dashboard.view',
-]);
-
-const platformPermissions = new Set([
-  ...organizationPermissions,
-  ...customerPermissions,
-  'platform.organization.view', 'platform.organization.review', 'platform.organization.suspend',
-  'platform.user.lock', 'platform.dashboard.view', 'platform.audit.view',
-  'platform.category.manage', 'platform.reference.manage', 'platform.review.moderate',
-]);
-
-export function isPermissionAssignable(targetKind: string, permission: string): boolean {
-  if (targetKind === 'customer') return customerPermissions.has(permission);
-  if (targetKind === 'platform_admin') return platformPermissions.has(permission);
+export function isPermissionAssignable(_targetKind: string, permission: string): boolean {
   return organizationPermissions.has(permission);
 }

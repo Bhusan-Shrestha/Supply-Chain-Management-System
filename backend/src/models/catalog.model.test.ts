@@ -10,10 +10,10 @@ vi.mock('../db/postgres.js', () => ({
 beforeEach(() => mockQuery.mockReset());
 
 describe('catalogModel tenant boundaries', () => {
-  it('scopes batch reads to the caller organization, including a null organization', async () => {
+  it('scopes batch reads to the caller organization', async () => {
     mockQuery.mockResolvedValue({ rows: [] });
 
-    await catalogModel.listBatches('customer', null);
+    await catalogModel.listBatches('org_admin', null);
 
     expect(mockQuery).toHaveBeenCalledWith(
       expect.stringContaining('WHERE b.organization_id IS NOT DISTINCT FROM $1'),
@@ -26,22 +26,11 @@ describe('catalogModel tenant boundaries', () => {
   it('scopes price-tier reads to the caller organization', async () => {
     mockQuery.mockResolvedValue({ rows: [] });
 
-    await catalogModel.listPriceTiers('member', 'org-1');
+    await catalogModel.listPriceTiers('org_admin', 'org-1');
 
     expect(mockQuery).toHaveBeenCalledWith(
       expect.stringContaining('WHERE organization_id IS NOT DISTINCT FROM $1'),
       ['org-1'],
-    );
-  });
-
-  it('lets platform admins list all batches without applying tenant scope', async () => {
-    mockQuery.mockResolvedValue({ rows: [] });
-
-    await catalogModel.listBatches('platform_admin', null);
-
-    expect(mockQuery).toHaveBeenCalledWith(
-      expect.not.stringContaining('WHERE b.organization_id'),
-      [],
     );
   });
 

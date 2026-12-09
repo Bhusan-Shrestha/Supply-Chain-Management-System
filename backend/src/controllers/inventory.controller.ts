@@ -11,7 +11,7 @@ export const inventoryController = {
   async listWarehouses(req: Request, res: Response) {
     const user = req.user;
     const warehouses = await inventoryModel.listWarehouses(
-      user.organizationId ?? null, user.kind === 'platform_admin',
+      user.organizationId ?? null, false,
     );
     res.json(warehouses);
   },
@@ -19,7 +19,7 @@ export const inventoryController = {
   async getWarehouse(req: Request, res: Response) {
     const user = req.user;
     const warehouse = await inventoryModel.getWarehouse(
-      req.params.id as string, user.organizationId ?? null, user.kind === 'platform_admin',
+      req.params.id as string, user.organizationId ?? null, false,
     );
     if (!warehouse) throw Object.assign(new Error('Warehouse not found'), { statusCode: 404, isOperational: true });
     res.json(warehouse);
@@ -41,7 +41,7 @@ export const inventoryController = {
   async listStockBalances(req: Request, res: Response) {
     const user = req.user;
     const balances = await inventoryModel.listStockBalances(
-      user.organizationId ?? null, user.kind === 'platform_admin',
+      user.organizationId ?? null, false,
     );
     res.json(balances);
   },
@@ -49,7 +49,7 @@ export const inventoryController = {
   async listStockMovements(req: Request, res: Response) {
     const user = req.user;
     const movements = await inventoryModel.listStockMovements(
-      user.organizationId ?? null, user.kind === 'platform_admin',
+      user.organizationId ?? null, false,
     );
     res.json(movements);
   },
@@ -57,7 +57,7 @@ export const inventoryController = {
   async getInventorySummary(req: Request, res: Response) {
     const user = req.user;
     const summary = await inventoryModel.getInventorySummary(
-      user.organizationId ?? null, user.kind === 'platform_admin',
+      user.organizationId ?? null, false,
     );
     res.json(summary);
   },
@@ -101,7 +101,7 @@ export const inventoryController = {
   async listStockTransfers(req: Request, res: Response) {
     const user = req.user;
     const transfers = await inventoryModel.listStockTransfers(
-      user.organizationId ?? null, user.kind === 'platform_admin',
+      user.organizationId ?? null, false,
     );
     res.json({ data: transfers, meta: { total: transfers.length } });
   },
@@ -132,7 +132,7 @@ export const inventoryController = {
   async listReservations(req: Request, res: Response) {
     const user = req.user;
     const reservations = await inventoryModel.listReservations(
-      user.organizationId ?? null, user.kind === 'platform_admin',
+      user.organizationId ?? null, false,
     );
     res.json(reservations);
   },
@@ -148,7 +148,7 @@ export const inventoryController = {
   async listNearExpiry(req: Request, res: Response) {
     const user = req.user;
     const nearExpiry = await inventoryModel.listNearExpiry(
-      user.organizationId ?? null, user.kind === 'platform_admin',
+      user.organizationId ?? null, false,
     );
     res.json(nearExpiry);
   },

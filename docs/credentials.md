@@ -12,11 +12,9 @@ Set `SEED_DEMO_USERS=true` only for local development. Do not use shared demo cr
 
 | Email | Role | Kind | Organization | Organization Type | Can Access |
 |-------|------|------|--------------|-------------------|------------|
-| `platform@scms.test` | Platform Administrator | `platform_admin` | None | N/A | All platform features, audit, user management, category management, review moderation |
-| `manufacturer@scms.test` | Manufacturer Admin | `org_admin` | Himalayan Foods Pvt. Ltd. | manufacturer | Products, inventory, orders, shipments, payments, returns, credit notes, chat |
-| `wholesaler@scms.test` | Wholesaler Admin | `org_admin` | Kathmandu Wholesale Hub | wholesaler | Products, inventory, orders, shipments, payments, returns, credit notes, chat |
-| `retailer@scms.test` | Retailer Staff | `member` | Valley Retail Mart | retailer | Products, inventory, orders, payments, chat, dashboard |
-| `customer@scms.test` | Customer | `customer` | None | N/A | Cart, orders, reviews, addresses |
+| `manufacturer@scms.test` | Organization Admin | `org_admin` | Himalayan Foods Pvt. Ltd. | manufacturer | Products, inventory, orders, shipments, payments, returns, credit notes, chat |
+| `wholesaler@scms.test` | Organization Admin | `org_admin` | Kathmandu Wholesale Hub | wholesaler | Products, inventory, orders, shipments, payments, returns, credit notes, chat |
+| `retailer@scms.test` | Organization Admin | `org_admin` | Valley Retail Mart | retailer | Products, inventory, orders, payments, chat, dashboard |
 
 ## Sign in locally
 
@@ -31,12 +29,7 @@ Do not use these shared development credentials outside a local development envi
 
 ### Permissions by Role
 
-**Platform Administrator** (`platform@scms.test`):
-- `platform.organization.view`, `platform.organization.review`, `platform.organization.suspend`
-- `platform.user.lock`, `platform.dashboard.view`, `platform.category.manage`
-- `platform.reference.manage`, `platform.review.moderate`, `platform.audit.view`
-
-**Organization Admin** (`manufacturer@scms.test`, `wholesaler@scms.test`):
+**Organization Admin** (`manufacturer@scms.test`, `wholesaler@scms.test`, `retailer@scms.test`):
 - All `ORG_PERMISSIONS` including: `order.view`, `order.create`, `order.approve`, `order.reject`, `order.cancel`, `order.process`, `order.receive`
 - `shipment.view`, `shipment.create`, `shipment.assign`, `shipment.dispatch`, `shipment.deliver`
 - `credit.manage`
@@ -45,27 +38,11 @@ Do not use these shared development credentials outside a local development envi
 - `inventory.view`, `stock.receive`, `stock.adjust`, `stock.transfer`
 - `audit.view`, `dashboard.view`, `report.view`, `report.export`
 
-**Member** (`retailer@scms.test`):
-- `product.view`, `inventory.view`, `order.view`, `order.create`, `order.receive`
-- `dashboard.view`
-
-**Customer** (`customer@scms.test`):
-- `order.view`, `order.create`, `order.cancel`, `order.receive`
-- `return.request`, `return.view`
-- `review.write`, `cart.manage`, `address.manage`
-- `notification.view`
-
-### Optional frontend mock authentication
-
-`NEXT_PUBLIC_MOCK_AUTH=true` switches frontend sign-in to simulated accounts in browser storage. Mock authentication does not create database rows and does not authenticate against the backend. The default in `frontend/.env.example` is `false`.
-
 ## Other real accounts
 
 Real accounts must be created through the registration flow:
+
 1. Organization registration: http://localhost:3000/register/organization
-2. Customer registration: http://localhost:3000/register/customer
-3. Platform admin approves the organization at http://localhost:3000/master-administrator
-4. Organization admin creates users and groups
 
 After registration and approval, use:
 - Email: The email used during registration
@@ -95,10 +72,9 @@ After registration and approval, use:
 The checked items below are historical manual-test results, not a live check of the current database, Docker containers, or credentials. Verify the running development stack before relying on them.
 
 ### Authentication Flow
-- [x] Login with `platform@scms.test` / configured demo password
 - [x] Login with `manufacturer@scms.test` / configured demo password
+- [x] Login with `wholesaler@scms.test` / configured demo password
 - [x] Login with `retailer@scms.test` / configured demo password
-- [x] Login with `customer@scms.test` / configured demo password
 - [x] Wrong password shows error
 - [x] Remember Me checkbox persists session
 - [x] Logout clears session
@@ -128,5 +104,5 @@ The checked items below are historical manual-test results, not a live check of 
 - [x] Each org only sees its own data
 
 ### Audit
-- [x] Platform admin can view audit log
+- [x] Organization admin can view audit log for own org
 - [x] All state changes create audit events

@@ -154,23 +154,6 @@ describe('API — Auth routes', () => {
     expect(mockAuthController.login).toHaveBeenCalledTimes(1);
   });
 
-  it('POST /api/v1/auth/register/customer — creates customer account', async () => {
-    mockAuthController.registerCustomer.mockImplementation((_req: Request, res: Response) => {
-      res.status(201).json({ status: 'approved', emailVerificationRequired: false });
-    });
-
-    const app = makeApp(authRoutes);
-    const res = await request(app).post('/api/v1/auth/register/customer').send({
-      name: 'Jane Doe',
-      email: 'jane@example.com',
-      mobile: '9800000000',
-      password: 'secret123456',
-    });
-
-    expect(res.status).toBe(201);
-    expect(res.body.status).toBe('approved');
-  });
-
   it('POST /api/v1/auth/verify-email — verifies with token', async () => {
     mockPasswordController.verifyEmail.mockImplementation((_req: Request, res: Response) => {
       res.json({ message: 'Email verified successfully.' });

@@ -36,7 +36,7 @@ const exportsResponseSchema = z.object({
 type Export = z.infer<typeof exportsResponseSchema>['items'][number];
 
 const createExportSchema = z.object({
-  type: z.enum(['orders', 'products', 'stock', 'customers']),
+  type: z.enum(['orders', 'products', 'stock']),
   reportType: z.enum(['monthly', 'quarterly', 'yearly']),
 });
 
@@ -52,7 +52,6 @@ const TYPE_LABEL: Record<string, string> = {
   orders: 'Orders',
   products: 'Products',
   stock: 'Stock',
-  customers: 'Customers',
 };
 
 const REPORT_LABEL: Record<string, string> = {
@@ -222,7 +221,6 @@ function ExportsContent() {
                       <option value="orders">Orders</option>
                       <option value="products">Products</option>
                       <option value="stock">Stock</option>
-                      <option value="customers">Customers</option>
                     </select>
                   )}
                 </Field>

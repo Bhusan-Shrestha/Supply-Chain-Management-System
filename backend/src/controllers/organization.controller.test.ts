@@ -29,7 +29,7 @@ vi.mock('../models/audit.model.js', () => ({
 
 function makeReq(overrides: any = {}): Request & { user?: any; params?: any; body?: any } {
   return {
-    user: { id: 'admin-1', email: 'admin@example.com', kind: 'platform_admin', organizationId: null },
+    user: { id: 'admin-1', email: 'admin@example.com', kind: 'org_admin', organizationId: 'org-1' },
     params: { id: 'org-1' },
     body: {},
     ...overrides,

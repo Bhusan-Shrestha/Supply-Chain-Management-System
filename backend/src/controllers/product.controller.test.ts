@@ -153,7 +153,7 @@ describe('productController.priceQuote', () => {
     });
   });
 
-  it('throws 403 when org mismatch and user is not platform_admin', async () => {
+  it('throws 403 when org mismatch and user is not org_admin', async () => {
     mockGetProduct.mockResolvedValue({
       id: PRODUCT_ID, sku: 'SKU-001', name: 'Widget', unit: 'piece',
       price: '10.00', vatApplicable: false, moq: 1, organizationId: 'other-org-id',
@@ -169,25 +169,6 @@ describe('productController.priceQuote', () => {
     await expect(productController.priceQuote(req as any, res as any)).rejects.toMatchObject({
       statusCode: 403,
     });
-  });
-
-  it('allows platform_admin to quote any org product', async () => {
-    mockGetProduct.mockResolvedValue({
-      id: PRODUCT_ID, sku: 'SKU-001', name: 'Widget', unit: 'piece',
-      price: '10.00', vatApplicable: false, moq: 1, organizationId: 'other-org-id',
-    });
-    mockListPriceTiers.mockResolvedValue([]);
-
-    const req = makeReq({
-      body: { productId: PRODUCT_ID, quantity: 1 },
-      user: { kind: 'platform_admin', organizationId: null },
-    });
-    const res = makeRes();
-
-    await productController.priceQuote(req as any, res as any);
-
-    expect(res.jsonCalls[0].unitPrice).toBe('10.00');
-    expect(res.jsonCalls[0].vatAmount).toBe('0.00');
   });
 
   it('skips VAT when vatApplicable is false', async () => {

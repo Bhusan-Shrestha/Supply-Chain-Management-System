@@ -139,15 +139,6 @@ export const authModel = {
     );
   },
 
-  /** Create a customer user. */
-  async createCustomer(id: string, name: string, email: string, passwordHash: string, approved: boolean = true, verified: boolean = true): Promise<void> {
-    await pool.query(
-      `INSERT INTO users (id, name, email, password_hash, kind, organization_id, approved, verified, active, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, NOW(), NOW())`,
-      [id, name, email.toLowerCase(), passwordHash, 'customer', null, approved, verified],
-    );
-  },
-
   /** Create an organization admin user. */
   async createOrgAdmin(id: string, orgId: string, name: string, email: string, passwordHash: string, permissions: string[]): Promise<void> {
     await pool.query(
@@ -157,14 +148,14 @@ export const authModel = {
     );
   },
 
-  /** Create a user. */
-  async createUser(input: { name: string; email: string; kind: string; organizationId: string | null; permissions: string[] }): Promise<{ id: string; name: string; email: string; kind: string; organizationId: string | null; permissions: string[] }> {
+  /** Create a user (org_admin only, organization required). */
+  async createUser(input: { name: string; email: string; kind: string; organizationId: string; permissions: string[] }): Promise<{ id: string; name: string; email: string; kind: string; organizationId: string; permissions: string[] }> {
     const id = randomUUID();
     const passwordHash = await sha256(randomUUID());
     await pool.query(
       `INSERT INTO users (id, name, email, password_hash, kind, organization_id, permissions, approved, verified, active, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, NOW(), NOW())`,
-      [id, input.name, input.email.toLowerCase(), passwordHash, input.kind, input.organizationId, JSON.stringify(input.permissions), input.kind === 'customer', input.kind === 'customer'],
+       VALUES ($1, $2, $3, $4, $5, $6, $7, false, true, true, NOW(), NOW())`,
+      [id, input.name, input.email.toLowerCase(), passwordHash, input.kind, input.organizationId, JSON.stringify(input.permissions)],
     );
     return { id, name: input.name, email: input.email, kind: input.kind, organizationId: input.organizationId, permissions: input.permissions };
   },
@@ -210,8 +201,8 @@ export const authModel = {
     );
   },
 
-  /** List users with optional org filter. */
-  async listUsers(orgId: string | null, userKind: string): Promise<{ items: DbUser[] }> {
+  /** List users in an organization. */
+  async listUsers(orgId: string | null, _userKind: string): Promise<{ items: DbUser[] }> {
     let queryStr = `
       SELECT u.id, u.name, u.email, u.phone, u.kind, u.organization_id, u.approved, u.verified,
              u.locked, u.active, u.created_at, u.updated_at, u.permissions,
@@ -221,7 +212,7 @@ export const authModel = {
       WHERE 1=1
     `;
     const params: unknown[] = [];
-    if (userKind !== 'platform_admin' && orgId) {
+    if (orgId) {
       queryStr += ` AND u.organization_id = $${params.length + 1}`;
       params.push(orgId);
     }
@@ -232,7 +223,7 @@ export const authModel = {
   },
 
   /** Update a user's name, email, phone, kind, organization. */
-  async updateUser(userId: string, updates: { name?: string; email?: string; phone?: string; kind?: string; organizationId?: string | null }): Promise<void> {
+  async updateUser(userId: string, updates: { name?: string; email?: string; phone?: string; kind?: string; organizationId: string }): Promise<void> {
     const fields: string[] = [];
     const params: unknown[] = [];
     let i = 1;
@@ -240,8 +231,7 @@ export const authModel = {
     if (updates.email !== undefined) { fields.push(`email = $${i++}`); params.push(updates.email.toLowerCase()); }
     if (updates.phone !== undefined) { fields.push(`phone = $${i++}`); params.push(updates.phone); }
     if (updates.kind !== undefined) { fields.push(`kind = $${i++}`); params.push(updates.kind); }
-    if (updates.organizationId !== undefined) { fields.push(`organization_id = $${i++}`); params.push(updates.organizationId); }
-    if (fields.length === 0) return;
+    fields.push(`organization_id = $${i++}`); params.push(updates.organizationId);
     fields.push(`updated_at = NOW()`);
     params.push(userId);
     await pool.query(`UPDATE users SET ${fields.join(', ')} WHERE id = $${i}`, params);

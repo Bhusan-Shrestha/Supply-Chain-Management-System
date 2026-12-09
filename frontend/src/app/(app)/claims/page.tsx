@@ -1,0 +1,241 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { z } from 'zod';
+import { Plus, Search, Undo2, X } from 'lucide-react';
+import { PageHeader } from '@/components/shell/page-header';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { RequirePermission } from '@/features/auth/guards';
+import { api } from '@/lib/api';
+import { formatDateTime } from '@/lib/format';
+import { ApiError } from '@/lib/problem';
+import { useCan } from '@/providers/auth';
+
+const claimsResponseSchema = z.array(
+  z.object({
+    id: z.string(),
+    orderId: z.string(),
+    organizationId: z.string(),
+    reason: z.string(),
+    amount: z.string().nullable(),
+    status: z.string(),
+    decisionBy: z.string().nullable(),
+    decisionReason: z.string().nullable(),
+    decidedAt: z.string().nullable(),
+    createdAt: z.string(),
+  }),
+);
+
+type Claim = z.infer<typeof claimsResponseSchema>[number];
+
+const createClaimSchema = z.object({
+  orderId: z.string().uuid(),
+  reason: z.string().min(2).max(500),
+  amount: z.string().regex(/^\d+(\.\d{1,2})?$/).optional(),
+});
+
+type CreateClaimInput = z.input<typeof createClaimSchema>;
+
+const STATUS_BADGE: Record<string, 'neutral' | 'ok' | 'warn' | 'danger' | 'info' | 'signal'> = {
+  open: 'neutral',
+  approved: 'ok',
+  rejected: 'danger',
+};
+
+function ClaimsContent() {
+  const [claims, setClaims] = useState<Claim[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [failure, setFailure] = useState<ApiError | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const canRequest = useCan('return.request');
+  const canView = useCan('return.view');
+  const canDecide = useCan('return.decide');
+
+  const loadClaims = useCallback(async () => {
+    setLoading(true);
+    setFailure(null);
+    try {
+      const res = await api.get(`/claims?limit=100${search ? `&search=${encodeURIComponent(search)}` : ''}`, claimsResponseSchema);
+      setClaims(res);
+    } catch (err) {
+      if (err instanceof ApiError) setFailure(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [search]);
+
+  useEffect(() => {
+    void loadClaims();
+  }, [loadClaims]);
+
+  const filtered = useMemo(() => {
+    if (!search.trim()) return claims;
+    const q = search.toLowerCase();
+    return claims.filter((c) => c.orderId.toLowerCase().includes(q) || c.reason.toLowerCase().includes(q));
+  }, [claims, search]);
+
+  const onRequest = async (values: z.infer<typeof createClaimSchema>) => {
+    setFormError(null);
+    try {
+      await api.post('/claims', values);
+      setModalOpen(false);
+      await loadClaims();
+    } catch (err) {
+      if (err instanceof ApiError) setFormError(err.userMessage);
+      else setFormError('Unable to create claim');
+    }
+  };
+
+  const decide = async (id: string, decision: 'approve' | 'reject', reason: string) => {
+    try {
+      await api.post(`/claims/${id}/decide`, { decision, reason });
+      await loadClaims();
+    } catch (err) {
+      if (err instanceof ApiError) setFailure(err);
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="Claims"
+        description="File claims for order issues and approve or reject them."
+        actions={
+          canRequest ? (
+            <Button onClick={() => setModalOpen(true)}>
+              <Plus className="mr-1.5 size-4" /> New claim
+            </Button>
+          ) : undefined
+        }
+      />
+
+      {failure && <Alert tone="danger" className="mb-6">{failure.userMessage}</Alert>}
+
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <div className="relative w-full max-w-sm">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by order ID or reason..."
+            className="h-10 w-full rounded-sm border border-rail-strong bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-faint hover:border-ink-faint focus:border-signal focus:outline-none"
+          />
+        </div>
+        <p className="text-xs text-ink-soft">{filtered.length} claim{filtered.length !== 1 ? 's' : ''}</p>
+      </div>
+
+      {loading ? (
+        <div className="py-12 text-center text-sm text-ink-soft">Loading claims...</div>
+      ) : filtered.length === 0 ? (
+        <EmptyState icon={Undo2} title="No claims">
+          File your first claim.
+        </EmptyState>
+      ) : (
+        <div className="rounded-sm border border-rail bg-surface divide-y divide-rail">
+          {filtered.map((c) => (
+            <div key={c.id} className="p-4">
+              <div className="flex items-start justify-between gap-3 mb-2">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-ink">{c.orderId}</span>
+                    <Badge tone={STATUS_BADGE[c.status] ?? 'neutral'} className="text-xs">
+                      {c.status}
+                    </Badge>
+                  </div>
+                  <p className="text-sm text-ink-soft">{c.reason}</p>
+                  {c.amount && <p className="text-xs text-ink-soft">Amount: {c.amount}</p>}
+                  <p className="text-xs text-ink-soft font-mono">{c.id}</p>
+                </div>
+                <div className="flex items-end gap-2">
+                  {c.status === 'open' && canDecide ? (
+                    <div className="flex gap-1">
+                      <Button size="sm" onClick={() => void decide(c.id, 'approve', '')}>
+                        Approve
+                      </Button>
+                      <Button size="sm" variant="danger" onClick={() => void decide(c.id, 'reject', '')}>
+                        Reject
+                      </Button>
+                    </div>
+                  ) : (
+                    <span className="text-xs text-ink-faint">—</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
+          <div className="w-full max-w-md rounded-sm border border-rail-strong bg-surface shadow-xl">
+            <SheetHeader className="flex flex-row items-center justify-between">
+              <div>
+                <SheetTitle>New Claim</SheetTitle>
+                <p className="mt-1 text-xs text-ink-soft">File a claim against an order.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="rounded-sm p-1.5 text-ink-soft hover:bg-sunken hover:text-ink"
+                aria-label="Close"
+              >
+                <X className="size-4" />
+              </button>
+            </SheetHeader>
+
+            <SheetBody>
+              {formError && <Alert tone="danger" className="mb-4">{formError}</Alert>}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const fd = new FormData(e.currentTarget);
+                  onRequest({
+                    orderId: (fd.get('orderId') as string) ?? '',
+                    reason: (fd.get('reason') as string) ?? '',
+                    amount: (fd.get('amount') as string | null) ?? undefined,
+                  });
+                }}
+                noValidate
+                className="space-y-4"
+              >
+                <Field label="Order ID" error={formError ?? undefined}>
+                  {(c) => <Input {...c} placeholder="Order UUID" name="orderId" required />}
+                </Field>
+                <Field label="Reason" error={formError ?? undefined}>
+                  {(c) => <Input {...c} placeholder="Why are you filing this claim?" name="reason" required />}
+                </Field>
+                <Field label="Claim amount (optional)" error={formError ?? undefined}>
+                  {(c) => <Input {...c} type="number" step="0.01" placeholder="0.00" name="amount" />}
+                </Field>
+                <SheetFooter className="border-t border-rail pt-4 flex justify-end gap-3">
+                  <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button type="submit">File claim</Button>
+                </SheetFooter>
+              </form>
+            </SheetBody>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function ClaimsPage() {
+  return (
+    <RequirePermission anyOf={['return.view', 'return.request', 'return.decide']}>
+      <ClaimsContent />
+    </RequirePermission>
+  );
+}

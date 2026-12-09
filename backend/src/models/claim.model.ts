@@ -5,14 +5,14 @@ import { camelizeKeys, camelizeRows } from '../utils/camel.js';
 
 export const claimModel = {
   /** List claims for an order or organization. */
-  async list(orderId: string | null, orgId: string | null, userKind: string) {
+  async list(orderId: string | null, orgId: string | null, _userKind: string) {
     let queryStr = `SELECT * FROM claims WHERE 1=1`;
     const params: unknown[] = [];
     if (orderId) {
       queryStr += ` AND order_id = $${params.length + 1}`;
       params.push(orderId);
     }
-    if (userKind !== 'platform_admin' && orgId) {
+    if (orgId) {
       queryStr += ` AND organization_id = $${params.length + 1}`;
       params.push(orgId);
     }

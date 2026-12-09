@@ -21,18 +21,16 @@ type OrderPriceRow = {
 
 export const orderModel = {
   /** List orders with optional org scope, status filter, pagination. */
-  async listOrders(userKind: string, orgId: string | null, userId: string, status: string | undefined,
+  async listOrders(_userKind: string, orgId: string | null, userId: string, status: string | undefined,
     limit: number, offset: number) {
     const params: unknown[] = [];
     const conditions: string[] = [];
-    if (userKind !== 'platform_admin') {
-      if (orgId) {
-        conditions.push(`(o.organization_id = $${params.length + 1} OR o.seller_organization_id = $${params.length + 1} OR o.buyer_organization_id = $${params.length + 1} OR o.created_by = $${params.length + 2})`);
-        params.push(orgId, userId);
-      } else {
-        conditions.push(`o.created_by = $${params.length + 1}`);
-        params.push(userId);
-      }
+    if (orgId) {
+      conditions.push(`(o.organization_id = $${params.length + 1} OR o.seller_organization_id = $${params.length + 1} OR o.buyer_organization_id = $${params.length + 1} OR o.created_by = $${params.length + 2})`);
+      params.push(orgId, userId);
+    } else {
+      conditions.push(`o.created_by = $${params.length + 1}`);
+      params.push(userId);
     }
     if (status) {
       conditions.push(`o.status = $${params.length + 1}`);
@@ -69,16 +67,15 @@ export const orderModel = {
   },
 
   /** Get one order with lines. */
-  async getOrder(id: string, userKind: string, orgId: string | null, userId: string) {
+  async getOrder(id: string, _userKind: string, orgId: string | null, userId: string) {
     const result = await pool.query(
       `SELECT * FROM orders
        WHERE id = $1 AND (
-         $2::boolean OR
-         ($3::uuid IS NOT NULL AND (
-           organization_id = $3 OR seller_organization_id = $3 OR buyer_organization_id = $3
-         )) OR created_by = $4
+         ($2::uuid IS NOT NULL AND (
+           organization_id = $2 OR seller_organization_id = $2 OR buyer_organization_id = $2
+         )) OR created_by = $3
        )`,
-      [id, userKind === 'platform_admin', orgId, userId],
+      [id, orgId, userId],
     );
     if (result.rows.length === 0) return null;
     const order = camelizeKeys(result.rows[0]);
@@ -768,7 +765,7 @@ export const orderModel = {
   },
 
   /** List orders by seller organization. */
-  async listOrdersBySeller(orgId: string | null, platformAdmin: boolean, limit: number, offset: number) {
+  async listOrdersBySeller(orgId: string | null, _platformAdmin: boolean, limit: number, offset: number) {
     const queryStr = `
       SELECT o.*,
         COALESCE((
@@ -783,16 +780,16 @@ export const orderModel = {
           FROM order_lines l WHERE l.order_id = o.id
         ), '[]'::json) AS lines
       FROM orders o
-      WHERE $1::boolean OR o.seller_organization_id = $2
+      WHERE o.seller_organization_id = $1
       ORDER BY o.created_at DESC
-      LIMIT $3 OFFSET $4
+      LIMIT $2 OFFSET $3
     `;
-    const result = await pool.query(queryStr, [platformAdmin, orgId, limit, offset]);
+    const result = await pool.query(queryStr, [orgId, limit, offset]);
     return { data: camelizeRows(result.rows), meta: { total: result.rows.length, page: Math.floor(offset / limit) + 1, limit } };
   },
 
   /** List orders by buyer organization. */
-  async listOrdersByBuyer(orgId: string | null, userId: string, platformAdmin: boolean,
+  async listOrdersByBuyer(orgId: string | null, userId: string, _platformAdmin: boolean,
     limit: number, offset: number) {
     const queryStr = `
       SELECT o.*,
@@ -808,13 +805,13 @@ export const orderModel = {
           FROM order_lines l WHERE l.order_id = o.id
         ), '[]'::json) AS lines
       FROM orders o
-      WHERE $3::boolean OR
+      WHERE
         ($1::uuid IS NOT NULL AND (o.buyer_organization_id = $1 OR o.organization_id = $1)) OR
         o.created_by = $2
       ORDER BY o.created_at DESC
-      LIMIT $4 OFFSET $5
+      LIMIT $3 OFFSET $4
     `;
-    const result = await pool.query(queryStr, [orgId, userId, platformAdmin, limit, offset]);
+    const result = await pool.query(queryStr, [orgId, userId, limit, offset]);
     return { data: camelizeRows(result.rows), meta: { total: result.rows.length, page: Math.floor(offset / limit) + 1, limit } };
   },
 
@@ -870,16 +867,15 @@ export const orderModel = {
   },
 
   /** Get tracking data for an order: status trail, shipment, and items.
-   * Only accessible to the buyer, the seller, or a platform admin. */
-  async getTracking(id: string, userKind: string, orgId: string | null, userId: string) {
+   * Only accessible to the buyer or the seller. */
+  async getTracking(id: string, _userKind: string, orgId: string | null, userId: string) {
     const orderResult = await pool.query(
       `SELECT * FROM orders WHERE id = $1 AND (
-        $2::boolean OR
-        ($3::uuid IS NOT NULL AND (
-          organization_id = $3 OR seller_organization_id = $3 OR buyer_organization_id = $3
-        )) OR created_by = $4
-      )`,
-      [id, userKind === 'platform_admin', orgId, userId],
+         ($2::uuid IS NOT NULL AND (
+           organization_id = $2 OR seller_organization_id = $2 OR buyer_organization_id = $2
+         )) OR created_by = $3
+       )`,
+      [id, orgId, userId],
     );
     if (orderResult.rows.length === 0) return null;
     const o = orderResult.rows[0];
@@ -908,55 +904,33 @@ export const orderModel = {
   },
 
   /** Search orders and batches for tracking. Returns matching orders and batches
-   * scoped to the caller's organization (unless platform admin). */
-  async trackingSearch(q: string, userKind: string, orgId: string | null, userId: string) {
-    const searchTerm = `%${q}%`;
+   * scoped to the caller's organization. */
+  async trackingSearch(_q: string, _userKind: string, orgId: string | null, userId: string) {
+    const searchTerm = `%${_q}%`;
     const orders: Array<{ type: string; id: string; number: string; status: string; orgId: string | null; sellerOrgId: string; buyerOrgId: string | null; createdAt: Date }> = [];
     const batches: Array<{ type: string; id: string; batchNumber: string; productId: string; orgId: string; currentQuantity: number; expiryDate: Date | null }> = [];
 
-    if (userKind === 'platform_admin') {
-      const orderResult = await pool.query(
-        `SELECT id, order_number, status, organization_id, seller_organization_id, buyer_organization_id, created_at
-         FROM orders WHERE order_number ILIKE $1 ORDER BY created_at DESC LIMIT 20`,
-        [searchTerm],
-      );
-      for (const row of orderResult.rows) {
-        orders.push({ type: 'order', id: row.id, number: row.order_number, status: row.status, orgId: row.organization_id, sellerOrgId: row.seller_organization_id, buyerOrgId: row.buyer_organization_id, createdAt: row.created_at });
-      }
-    } else {
-      const orderResult = await pool.query(
-        `SELECT id, order_number, status, organization_id, seller_organization_id, buyer_organization_id, created_at
-         FROM orders WHERE order_number ILIKE $1 AND (
-           organization_id = $2 OR seller_organization_id = $2 OR buyer_organization_id = $2 OR created_by = $3
-         ) ORDER BY created_at DESC LIMIT 20`,
-        [searchTerm, orgId, userId],
-      );
-      for (const row of orderResult.rows) {
-        orders.push({ type: 'order', id: row.id, number: row.order_number, status: row.status, orgId: row.organization_id, sellerOrgId: row.seller_organization_id, buyerOrgId: row.buyer_organization_id, createdAt: row.created_at });
-      }
+    const orderResult = await pool.query(
+      `SELECT id, order_number, status, organization_id, seller_organization_id, buyer_organization_id, created_at
+       FROM orders WHERE order_number ILIKE $1 AND (
+         organization_id = $2 OR seller_organization_id = $2 OR buyer_organization_id = $2 OR created_by = $3
+       ) ORDER BY created_at DESC LIMIT 20`,
+      [searchTerm, orgId, userId],
+    );
+    for (const row of orderResult.rows) {
+      orders.push({ type: 'order', id: row.id, number: row.order_number, status: row.status, orgId: row.organization_id, sellerOrgId: row.seller_organization_id, buyerOrgId: row.buyer_organization_id, createdAt: row.created_at });
     }
 
-    if (userKind === 'platform_admin') {
-      const batchResult = await pool.query(
-        `SELECT b.id, b.batch_number, b.product_id, b.organization_id, b.current_quantity, b.expiry_date
-         FROM batches b WHERE b.batch_number ILIKE $1 ORDER BY b.created_at DESC LIMIT 20`,
-        [searchTerm],
-      );
-      for (const row of batchResult.rows) {
-        batches.push({ type: 'batch', id: row.id, batchNumber: row.batch_number, productId: row.product_id, orgId: row.organization_id, currentQuantity: row.current_quantity, expiryDate: row.expiry_date });
-      }
-    } else {
-      const batchResult = await pool.query(
-        `SELECT b.id, b.batch_number, b.product_id, b.organization_id, b.current_quantity, b.expiry_date
-         FROM batches b JOIN products p ON b.product_id = p.id
-         WHERE b.batch_number ILIKE $1 AND p.organization_id = $2 ORDER BY b.created_at DESC LIMIT 20`,
-        [searchTerm, orgId],
-      );
-      for (const row of batchResult.rows) {
-        batches.push({ type: 'batch', id: row.id, batchNumber: row.batch_number, productId: row.product_id, orgId: row.organization_id, currentQuantity: row.current_quantity, expiryDate: row.expiry_date });
-      }
+    const batchResult = await pool.query(
+      `SELECT b.id, b.batch_number, b.product_id, b.organization_id, b.current_quantity, b.expiry_date
+       FROM batches b JOIN products p ON b.product_id = p.id
+       WHERE b.batch_number ILIKE $1 AND p.organization_id = $2 ORDER BY b.created_at DESC LIMIT 20`,
+      [searchTerm, orgId],
+    );
+    for (const row of batchResult.rows) {
+      batches.push({ type: 'batch', id: row.id, batchNumber: row.batch_number, productId: row.product_id, orgId: row.organization_id, currentQuantity: row.current_quantity, expiryDate: row.expiry_date });
     }
 
-    return { query: q, orders, batches };
+    return { query: _q, orders, batches };
   },
 };

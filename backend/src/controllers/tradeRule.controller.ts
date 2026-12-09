@@ -14,7 +14,7 @@ export const tradeRuleController = {
   async create(req: Request, res: Response) {
     const { sellerOrganizationType, buyerOrganizationType, allowed, reason } = z.object({
       sellerOrganizationType: z.enum(['manufacturer', 'wholesaler', 'retailer']),
-      buyerOrganizationType: z.enum(['manufacturer', 'wholesaler', 'retailer', 'customer']),
+      buyerOrganizationType: z.enum(['manufacturer', 'wholesaler', 'retailer']),
       allowed: z.boolean().default(true),
       reason: z.string().optional(),
     }).parse(req.body);
@@ -45,7 +45,7 @@ export const tradeRuleController = {
   async check(req: Request, res: Response) {
     const { sellerOrganizationType, buyerOrganizationType } = z.object({
       sellerOrganizationType: z.enum(['manufacturer', 'wholesaler', 'retailer']),
-      buyerOrganizationType: z.enum(['manufacturer', 'wholesaler', 'retailer', 'customer']),
+      buyerOrganizationType: z.enum(['manufacturer', 'wholesaler', 'retailer']),
     }).parse(req.query);
     const result = await tradeRuleModel.check(sellerOrganizationType, buyerOrganizationType);
     res.json(result);

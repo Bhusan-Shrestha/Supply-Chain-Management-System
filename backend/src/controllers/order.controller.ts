@@ -242,7 +242,7 @@ export const orderController = {
     const offset = Number(req.query.offset ?? 0);
     const user = req.user;
     const result = await orderModel.listOrdersBySeller(
-      user.organizationId ?? null, user.kind === 'platform_admin', limit, offset,
+      user.organizationId ?? null, false, limit, offset,
     );
     res.json(result);
   },
@@ -252,7 +252,7 @@ export const orderController = {
     const offset = Number(req.query.offset ?? 0);
     const user = req.user;
     const result = await orderModel.listOrdersByBuyer(
-      user.organizationId ?? null, user.id, user.kind === 'platform_admin', limit, offset,
+      user.organizationId ?? null, user.id, false, limit, offset,
     );
     res.json(result);
   },

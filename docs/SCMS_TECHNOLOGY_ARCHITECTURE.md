@@ -111,7 +111,7 @@ Each module owns its tables and model methods. Other modules call its public con
 
 `Browser → Express app → request ID/correlation middleware → authentication → request context → permission/tenant policy → Zod validation → controller → model → database`
 
-There is no gateway service. Express middleware performs request IDs, rate limiting and authentication. JWT validation and authorization run on every protected request. Organization scope derives from verified token context, never client input. Platform super-admin reads of organization business data are read-only and audited.
+There is no gateway service. Express middleware performs request IDs, rate limiting and authentication. JWT validation and authorization run on every protected request. Organization scope derives from verified token context, never client input. Platform-wide access is explicit and limited to organization administrators.
 
 Order, inventory, and shipment queries must apply that verified tenant context in the database query, including ID-based reads and mutations. Platform-wide access is explicit and limited to platform administrators.
 

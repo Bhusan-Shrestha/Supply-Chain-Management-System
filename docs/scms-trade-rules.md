@@ -1,6 +1,6 @@
 # SCMS trade rules: who sells to whom, and how an order moves
 
-This document describes the buying and selling rules of the Supply Chain Management System in plain text. It covers the five parties, the allowed trades, how an order flows from request to completion, and who is allowed to track what.
+This document describes the buying and selling rules of the Supply Chain Management System in plain text. It covers the parties, the allowed trades, how an order flows from request to completion, and who is allowed to track what.
 
 ## The parties
 
@@ -9,10 +9,6 @@ Manufacturer: makes or produces goods and sells them. A manufacturer can also bu
 Wholesaler: buys in bulk and resells in smaller lots. A wholesaler buys from manufacturers and from other wholesalers, and sells only to retailers.
 
 Retailer: buys from wholesalers and sells to customers.
-
-Customer: an individual, not an organization. A customer buys from retailers and cannot sell.
-
-Admin: the platform administrator. Admins approve organization accounts and see system-wide figures. They do not buy or sell.
 
 ## Allowed trades
 
@@ -24,9 +20,8 @@ Every order has a seller and a buyer. The server accepts an order only if the pa
 | Manufacturer | Wholesaler | Finished goods go into the distribution chain |
 | Wholesaler | Wholesaler | A wholesaler tops up stock from another wholesaler |
 | Wholesaler | Retailer | Bulk stock goes to a shop |
-| Retailer | Customer | The final sale |
 
-Any pair not in the table is rejected. A retailer cannot buy from a manufacturer, a customer cannot buy from a wholesaler, and nobody can order from their own organization. The check runs on the server for every order, so editing the request in the browser does not bypass it.
+Any pair not in the table is rejected. A retailer cannot buy from a manufacturer, and nobody can order from their own organization. The check runs on the server for every order, so editing the request in the browser does not bypass it.
 
 ## What each party buys from and sells to
 
@@ -35,8 +30,6 @@ A manufacturer buys from manufacturers and sells to manufacturers and wholesaler
 A wholesaler buys from manufacturers and wholesalers and sells to wholesalers and retailers.
 
 A retailer buys from wholesalers and sells to customers.
-
-A customer buys from retailers only.
 
 ## Prices
 
@@ -69,7 +62,7 @@ Tracking has two parts that work differently. Order tracking follows one order t
 
 ### Where the Tracking page is opened from
 
-Every order row for the buyer and the seller has a Track button that opens the page for that order. A customer opens it from My orders. A search box on the same page takes an order number, a batch number or a scanned QR code and opens the matching view. The delivery person opens it from their list of assigned deliveries.
+Every order row for the buyer and the seller has a Track button that opens the page for that order. A search box on the same page takes an order number, a batch number or a scanned QR code and opens the matching view. The delivery person opens it from their list of assigned deliveries.
 
 ### Order tracking view
 
@@ -102,8 +95,6 @@ The buyer sees Cancel while the order is Pending, and Confirm received once it i
 
 The delivery person sees the orders assigned to them and can set Dispatched, In transit and Delivered, and add a note.
 
-The admin can read any order but changes nothing here.
-
 Buttons for steps that are not allowed are not shown, and the server rejects them anyway if someone sends the request by hand.
 
 ### Product tracking view
@@ -118,9 +109,9 @@ Next to each holder the page shows how much of the batch they still hold and how
 
 ### Who sees what
 
-The buyer and the seller of an order can see its whole status trail, shipment and items. The admin can see any order. Other organizations cannot see it, and an organization sees only its own orders in the chain, never orders between two other parties.
+The buyer and the seller of an order can see its whole status trail, shipment and items. Other organizations cannot see it, and an organization sees only its own orders in the chain, never orders between two other parties.
 
-In product tracking, an organization sees the full chain for batches it has held, with prices hidden for trades it was not part of. A customer sees the origin, the batch and expiry, and a short list of steps such as made, sent to a wholesaler, sent to a retailer and sold. Customers do not see prices, quantities or contact details of the organizations in between.
+In product tracking, an organization sees the full chain for batches it has held, with prices hidden for trades it was not part of.
 
 ### Notifications
 
@@ -132,7 +123,7 @@ An order_tracking table with the order, the status, the user who made the change
 
 ### Tracking endpoints
 
-GET /orders/:id/tracking returns the trail, the shipment and the items, and only for the buyer, the seller and the admin.
+GET /orders/:id/tracking returns the trail, the shipment and the items, and only for the buyer and the seller.
 
 PATCH /orders/:id/status moves an order to its next status and checks the allowed path, the caller's role and the order's current state.
 
@@ -158,7 +149,7 @@ The codebase implements the full trade rule specification. All gaps from the ori
 
 | Gap (original demo) | Status in current code |
 |---------------------|----------------------|
-| Only one seller role per buyer role | **Fixed.** All five allowed trade pairs are enforced server-side: Manufacturer→Manufacturer, Manufacturer→Wholesaler, Wholesaler→Wholesaler, Wholesaler→Retailer, Retailer→Customer. |
+| Only one seller role per buyer role | **Fixed.** All four allowed trade pairs are enforced server-side: Manufacturer→Manufacturer, Manufacturer→Wholesaler, Wholesaler→Wholesaler, Wholesaler→Retailer. |
 | Order statuses limited to Pending/Confirmed/Shipped/Delivered/Cancelled | **Fixed.** Full lifecycle: Pending → Approved/Rejected/Cancelled → Processing → Shipped → Received → Completed. |
 | No transition rules | **Fixed.** `transitionStatus` enforces the allowed path and validates actor, permission, and organization scope. |
 | Buyer's inventory credited at Confirmed | **Fixed.** Inventory is credited at **Received** status, linked to the source batch. |
@@ -181,7 +172,7 @@ The trade rules are implemented and enforced. To move from a development stack t
 ### 2. Security hardening
 - **Rate limiting:** Reintroduce rate limiting at the API gateway or ALB level (WAF) for login, registration, and password reset endpoints.
 - **IP restriction:** Reintroduce IP allowlisting/denylisting at the security group or WAF level if needed for enterprise deployments.
-- **2FA / MFA:** Reintroduce TOTP-based two-factor authentication for privileged accounts (platform admins, org admins).
+- **2FA / MFA:** Reintroduce TOTP-based two-factor authentication for privileged accounts (org admins).
 - **Audit logging:** All state changes are already audited. Ensure audit logs are retained and shipped to a SIEM.
 - **Session security:** Rotate signing keys periodically, enforce short access token TTL (15 min), and use refresh token rotation (already implemented).
 
@@ -205,4 +196,3 @@ The trade rules are implemented and enforced. To move from a development stack t
 - **Returns and credit notes:** Return workflow with credit note issuance (already implemented).
 - **FEFO allocation:** First-expired-first-out stock allocation (already implemented).
 - **Batch traceability:** Full chain-of-custody tracking for batches (already implemented).
-

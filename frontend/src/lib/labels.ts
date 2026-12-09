@@ -1,10 +1,7 @@
 import type { OrgType, Permission, RoleKind } from '@scms/schemas';
 
 export const ROLE_LABEL: Record<RoleKind, string> = {
-  platform_admin: 'Platform administrator',
   org_admin: 'Organization administrator',
-  member: 'Team member',
-  customer: 'Customer',
 };
 
 export const ORG_TYPE_LABEL: Record<OrgType, string> = {

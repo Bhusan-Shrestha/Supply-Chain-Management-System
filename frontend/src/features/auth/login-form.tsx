@@ -30,7 +30,6 @@ export function LoginForm() {
   const [resendError, setResendError] = useState<string | null>(null);
   const nextPath =
     typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('next');
-  const signingInForMasterAdministration = nextPath === '/master-administrator';
 
   const form = useForm<Input, unknown>({
     resolver: zodResolver(loginRequestSchema),
@@ -102,13 +101,8 @@ export function LoginForm() {
     <div>
       <h1 className="font-display text-4xl">Sign in</h1>
       <p className="mt-2 text-ink-soft">
-        Use the account your organization set up for you, or your customer account.
+        Use the account your organization set up for you.
       </p>
-      {signingInForMasterAdministration && (
-        <Alert tone="info" className="mt-6">
-          Sign in with the platform administrator account to review and accept organization registrations.
-        </Alert>
-      )}
 
       {failure && !isEmailNotVerified && (
         <Alert
