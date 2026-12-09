@@ -34,6 +34,3 @@ router.delete('/products/images/:imageId', authenticate, requireAuth, requirePer
 router.post('/products/images/:imageId/primary', authenticate, requireAuth, requirePermission('product.update'), asyncHandler(productController.setPrimaryProductImage.bind(productController)));
 
 export default router;
-
-
-

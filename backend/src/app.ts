@@ -36,6 +36,7 @@ import approvalRoutes from './routes/approvals.js';
 import emailJobRoutes from './routes/emailJobs.js';
 import auditRoutes from './routes/audit.js';
 import settingsRoutes from './routes/settings.js';
+import fileRoutes from './routes/files.js';
 // New domain modules (app/modules/ structure per ADR-002)
 import healthModuleRouter from './app/modules/health/index.js';
 import { apiRateLimiter } from './middleware/rateLimit.js';
@@ -138,6 +139,8 @@ export async function buildApp(): Promise<express.Application> {
   app.use('/api/v1', approvalRoutes);
   app.use('/api/v1', emailJobRoutes);
   app.use('/api/v1', auditRoutes);
+  app.use('/api/v1', fileRoutes);
+  app.use('/api/v1', settingsRoutes);
 
   app.use(notFound);
   app.use(errorHandler);
