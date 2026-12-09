@@ -11,12 +11,6 @@ const mockShipmentModel = vi.hoisted(() => ({
   assignShipment: vi.fn(),
   dispatchShipment: vi.fn(),
   deliverShipment: vi.fn(),
-  recordPayment: vi.fn(),
-  listPayments: vi.fn(),
-  listPaymentProofs: vi.fn(),
-  verifyPayment: vi.fn(),
-  submitPaymentProof: vi.fn(),
-  verifyPaymentProof: vi.fn(),
 }));
 
 vi.mock('../models/shipment.model.js', () => ({
@@ -32,7 +26,7 @@ vi.mock('../middleware/auth.js', () => ({
       kind: 'org_admin',
       organizationId: 'org-1',
       organizationType: 'retailer',
-      permissions: ['shipment.view', 'shipment.manage', 'payment.view', 'payment.record', 'payment.upload_proof', 'payment.verify_proof'],
+      permissions: ['shipment.view', 'shipment.manage'],
     };
     next();
   }),
@@ -75,17 +69,6 @@ afterEach(() => {
 const UUID = '11111111-1111-4111-8111-111111111111';
 
 describe('API — Shipment routes', () => {
-  it('GET /api/v1/payments/proofs — lists payment proofs', async () => {
-    mockShipmentModel.listPaymentProofs.mockResolvedValue([]);
-
-    const app = makeApp();
-    const res = await request(app).get('/api/v1/payments/proofs');
-
-    expect(res.status).toBe(200);
-    expect(res.body.data).toEqual([]);
-    expect(mockShipmentModel.listPaymentProofs).toHaveBeenCalledWith('org-1', false, undefined, 'user-1');
-  });
-
   it('GET /api/v1/shipments — lists shipments', async () => {
     mockShipmentModel.listShipments.mockResolvedValue([
       { id: 's1', orderId: 'o1', carrier: 'FastDelivery', status: 'dispatched' },
@@ -176,43 +159,5 @@ describe('API — Shipment routes', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('delivered');
-  });
-
-  it('POST /api/v1/payments/:orderId/proof — submits payment proof', async () => {
-    mockShipmentModel.listPayments.mockResolvedValue([{ id: UUID, orderId: 'o1' }]);
-    mockShipmentModel.submitPaymentProof.mockResolvedValue({
-      id: UUID, orderId: 'o1', proofType: 'QR', verified: false,
-    });
-
-    const app = makeApp();
-    const res = await request(app).post(`/api/v1/payments/${UUID}/proof`).send({
-      proofImage: 'proof-image-data',
-      proofType: 'QR',
-    });
-
-    expect(res.status).toBe(201);
-    expect(res.body.proofType).toBe('QR');
-  });
-
-  it('POST /api/v1/payments/:orderId/proof/:proofId/verify — verifies payment proof', async () => {
-    mockShipmentModel.verifyPaymentProof.mockResolvedValue({ id: UUID, verified: true });
-
-    const app = makeApp();
-    const res = await request(app).post(`/api/v1/payments/${UUID}/proof/${UUID}/verify`).send({
-      verified: true,
-      reason: 'Valid proof',
-    });
-
-    expect(res.status).toBe(200);
-    expect(res.body.verified).toBe(true);
-    expect(mockShipmentModel.verifyPaymentProof).toHaveBeenCalledWith(
-      UUID,
-      UUID,
-      true,
-      'Valid proof',
-      'user-1',
-      'org-1',
-      false,
-    );
   });
 });

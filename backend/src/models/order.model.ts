@@ -118,7 +118,6 @@ export const orderModel = {
       buyerType: o.buyer_organization_type,
       orderDate: o.created_at,
       total: o.total,
-      paymentMethod: o.payment_term,
       status: o.status,
       statusTrail: history,
       shipment,
@@ -224,16 +223,16 @@ export const orderModel = {
     id: string; orderNumber: string; orgId: string; createdBy: string;
     sellerOrgId: string; sellerOrgType: string; buyerOrgId: string | null;
     buyerOrgType: string | null; subtotal: string;
-    vatAmount: string; total: string; idempotencyKey: string; paymentTerm?: string;
+    vatAmount: string; total: string; idempotencyKey: string;
   }) {
     await pool.query(
       `INSERT INTO orders (id, order_number, organization_id, seller_organization_id, seller_organization_type,
         buyer_organization_id, buyer_organization_type, created_by, status,
-        subtotal, vat_amount, total, idempotency_key, payment_term)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Pending', $9, $10, $11, $12, $13)`,
+        subtotal, vat_amount, total, idempotency_key)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Pending', $9, $10, $11, $12)`,
       [input.id, input.orderNumber, input.orgId, input.sellerOrgId, input.sellerOrgType,
         input.buyerOrgId, input.buyerOrgType, input.createdBy, input.subtotal,
-        input.vatAmount, input.total, input.idempotencyKey, input.paymentTerm ?? 'FULL'],
+        input.vatAmount, input.total, input.idempotencyKey],
     );
   },
 

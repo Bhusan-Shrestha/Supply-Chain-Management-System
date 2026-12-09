@@ -50,7 +50,7 @@ export const orderController = {
   async create(req: Request, res: Response) {
     const user = req.user;
     const {
-      sellerOrganizationId, buyerOrganizationId, lines, idempotencyKey, paymentTerm,
+      sellerOrganizationId, buyerOrganizationId, lines, idempotencyKey,
     } = z.strictObject({
       sellerOrganizationId: z.string().uuid(),
       buyerOrganizationId: z.string().uuid().nullable().optional(),
@@ -58,7 +58,6 @@ export const orderController = {
         productId: z.string().uuid(), quantity: z.number().int().min(1).max(1_000_000),
       })).min(1).max(100),
       idempotencyKey: z.string().min(1).max(128),
-      paymentTerm: z.enum(['FULL', 'ADVANCE', 'CREDIT']).default('FULL'),
     }).parse(req.body);
 
     const existing = await orderModel.findByIdempotencyKey(idempotencyKey);
@@ -109,7 +108,7 @@ export const orderController = {
       sellerOrgId: sellerOrganizationId, sellerOrgType: sellerOrganizationType,
       buyerOrgId, buyerOrgType: buyerOrganizationType,
       subtotal: pricedOrder.subtotal, vatAmount: pricedOrder.vatAmount,
-      total: pricedOrder.total, idempotencyKey, paymentTerm,
+      total: pricedOrder.total, idempotencyKey,
     });
     await orderModel.createOrderLines(id, pricedOrder.lines);
 

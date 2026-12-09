@@ -75,20 +75,6 @@ describe('orderModel.priceOrderLines', () => {
   });
 });
 
-describe('orderModel.verifyPayment', () => {
-  it('only verifies payments for orders sold by the caller organization', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [] });
-
-    await expect(orderModel.verifyPayment('payment-1', 'order-1', 'org-1', false))
-      .rejects.toMatchObject({ statusCode: 404 });
-
-    expect(mockQuery).toHaveBeenCalledWith(
-      expect.stringContaining('o.seller_organization_id = $3'),
-      ['payment-1', 'order-1', 'org-1', false],
-    );
-  });
-});
-
 describe('orderModel order visibility', () => {
   it('scopes customer order lists to the authenticated creator', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });

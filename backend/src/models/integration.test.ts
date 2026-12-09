@@ -150,11 +150,11 @@ describe('Integration — Order State Machine', () => {
     await pool.query(
       `INSERT INTO orders (id, order_number, organization_id, seller_organization_id,
         seller_organization_type, buyer_organization_id, buyer_organization_type,
-        status, payment_term, payment_status, subtotal, vat_amount, total, idempotency_key)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+        status, subtotal, vat_amount, total, idempotency_key)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [
         orderId, orderNumber, orgId, orgId, 'retailer',
-        orgId, 'retailer', 'Approved', 'FULL', 'pending',
+        orgId, 'retailer', 'Approved',
         '10.00', '1.30', '11.30', randomUUID(),
       ],
     );
@@ -222,11 +222,11 @@ describe('Integration — Order State Machine', () => {
     await pool.query(
       `INSERT INTO orders (id, order_number, organization_id, seller_organization_id,
         seller_organization_type, buyer_organization_id, buyer_organization_type,
-        status, payment_term, payment_status, subtotal, vat_amount, total, idempotency_key)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+        status, subtotal, vat_amount, total, idempotency_key)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [
         orderId, 'ORD-INT-002', orgId, orgId, 'retailer',
-        orgId, 'retailer', 'Pending', 'FULL', 'pending',
+        orgId, 'retailer', 'Pending',
         '10.00', '1.30', '11.30', randomUUID(),
       ],
     );
@@ -379,11 +379,11 @@ describe('Integration — Concurrency Tests', () => {
     await pool.query(
       `INSERT INTO orders (id, order_number, organization_id, seller_organization_id,
         seller_organization_type, buyer_organization_id, buyer_organization_type,
-        status, payment_term, payment_status, subtotal, vat_amount, total, idempotency_key)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+        status, subtotal, vat_amount, total, idempotency_key)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [
         orderId, 'ORD-CONC-2', orgId, orgId, 'retailer',
-        orgId, 'retailer', 'Pending', 'FULL', 'pending',
+        orgId, 'retailer', 'Pending',
         '10.00', '1.30', '11.30', randomUUID(),
       ],
     );
@@ -426,11 +426,11 @@ describe('Integration — Concurrency Tests', () => {
       await pool.query(
         `INSERT INTO orders (id, order_number, organization_id, seller_organization_id,
           seller_organization_type, buyer_organization_id, buyer_organization_type,
-          status, payment_term, payment_status, subtotal, vat_amount, total, idempotency_key)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+          status, subtotal, vat_amount, total, idempotency_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
         [
           oid, `ORD-CONC-${i}`, orgId, orgId, 'retailer',
-          orgId, 'retailer', 'Pending', 'FULL', 'pending',
+          orgId, 'retailer', 'Pending',
           '20.00', '2.60', '22.60', randomUUID(),
         ],
       );
@@ -471,11 +471,11 @@ describe('Integration — Concurrency Tests', () => {
         await pool.query(
           `INSERT INTO orders (id, order_number, organization_id, seller_organization_id,
             seller_organization_type, buyer_organization_id, buyer_organization_type,
-            status, payment_term, payment_status, subtotal, vat_amount, total, idempotency_key)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+            status, subtotal, vat_amount, total, idempotency_key)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
           [
             randomUUID(), 'ORD-CONC', orgId, orgId, 'retailer',
-            orgId, 'retailer', 'Pending', 'FULL', 'pending',
+            orgId, 'retailer', 'Pending',
             '10.00', '1.30', '11.30', idempotencyKey,
           ],
         );
