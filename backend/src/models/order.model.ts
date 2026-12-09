@@ -312,7 +312,8 @@ export const orderModel = {
 
   /** Transition order status with history and validation. */
   async transitionStatus(id: string, status: string, fromStatus: string,
-    actor: string, actorId: string, actorName: string, reason: string | null, orgId: string | null) {
+    actor: string, actorId: string, actorName: string, reason: string | null, orgId: string | null,
+    receivedQuantities?: Array<{ productId: string; quantity: number }>) {
     const client = await pool.connect();
     let currentOrder: { status: string; order_number: string; seller_organization_id: string; buyer_organization_id: string | null; created_by: string | null } | null = null;
     try {
@@ -358,6 +359,37 @@ export const orderModel = {
         throw Object.assign(new Error(`Transition from ${fromStatus} to ${status} is not allowed`), {
           statusCode: 409, isOperational: true, code: 'invalid_transition',
         });
+      }
+
+      // When receiving, check for discrepancies (received < shipped).
+      // Per scms-trade-rules.md line 149: partial delivery leaves order in Shipped.
+      if (status === 'Received' && receivedQuantities) {
+        const lines = await client.query<{ product_id: string; quantity: number; shipped_quantity: number }>(
+          `SELECT product_id, quantity, COALESCE(shipped_quantity, 0) as shipped_quantity
+           FROM order_lines WHERE order_id = $1`,
+          [id],
+        );
+        let hasDiscrepancy = false;
+        for (const line of lines.rows) {
+          const received = receivedQuantities.find((rq) => rq.productId === line.product_id)?.quantity ?? 0;
+          if (received < line.shipped_quantity) {
+            hasDiscrepancy = true;
+            break;
+          }
+        }
+        if (hasDiscrepancy) {
+          // Record discrepancy on the order but do NOT transition to Received
+          await client.query(
+            `UPDATE orders SET discrepancy_reported = true, updated_at = NOW() WHERE id = $1`,
+            [id],
+          );
+          await client.query(
+            `INSERT INTO order_status_history (id, order_id, from_status, to_status, actor, actor_id, actor_name, reason)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+            [randomUUID(), id, fromStatus, 'Shipped', actor, actorId, actorName, 'Partial receipt - discrepancy reported, order remains in Shipped'],
+          );
+          return { id, status: 'Shipped', discrepancy: true };
+        }
       }
 
       // Update order status with atomic conditional check (prevents concurrent double-transitions)
@@ -453,7 +485,30 @@ export const orderModel = {
           if (buyerWarehouse.rows.length > 0) {
             const buyerWarehouseId = buyerWarehouse.rows[0]!.id;
 
-            // Get active reservations for this order (stock held at seller's warehouse)
+            // Determine received quantities per product
+            let receivedByProduct: Map<string, number>;
+            if (receivedQuantities) {
+              receivedByProduct = new Map(receivedQuantities.map((rq) => [rq.productId, rq.quantity]));
+            } else {
+              // Backward compatible: use all reservation quantities
+              const reservations = await client.query<{ product_id: string; quantity: number }>(
+                `SELECT product_id, SUM(quantity) as quantity
+                 FROM stock_reservations
+                 WHERE order_id = $1 AND status = 'active'
+                 GROUP BY product_id`,
+                [id],
+              );
+              receivedByProduct = new Map(reservations.rows.map((r) => [r.product_id, r.quantity]));
+            }
+
+            // Get order lines to know shipped quantities
+            const lines = await client.query<{ product_id: string; quantity: number; shipped_quantity: number }>(
+              `SELECT product_id, quantity, COALESCE(shipped_quantity, 0) as shipped_quantity
+               FROM order_lines WHERE order_id = $1`,
+              [id],
+            );
+
+            // Get active reservations for this order
             const reservations = await client.query<{
               id: string;
               product_id: string;
@@ -468,53 +523,100 @@ export const orderModel = {
               [id],
             );
 
+            // Group reservations by product
+            const reservationsByProduct = new Map<string, Array<typeof reservations.rows[0]>>();
             for (const reservation of reservations.rows) {
-              // Mark reservation as consumed (stock has left seller's warehouse)
-              await client.query(
-                `UPDATE stock_reservations SET status = 'consumed', updated_at = NOW()
-                 WHERE id = $1 AND status = 'active'`,
-                [reservation.id],
-              );
+              const existing = reservationsByProduct.get(reservation.product_id) ?? [];
+              existing.push(reservation);
+              reservationsByProduct.set(reservation.product_id, existing);
+            }
 
-              // Reduce seller's reserved balance (stock is no longer reserved, it has been consumed/shipped out)
-              await client.query(
-                `UPDATE stock_balances
-                 SET reserved = reserved - $1, updated_at = NOW()
-                 WHERE product_id = $2 AND warehouse_id = $3 AND reserved >= $1`,
-                [reservation.quantity, reservation.product_id, reservation.warehouse_id],
-              );
+            for (const line of lines.rows) {
+              const receivedQty = receivedByProduct.get(line.product_id) ?? 0;
+              const shippedQty = line.shipped_quantity;
+              const discrepancyQty = Math.max(0, shippedQty - receivedQty);
 
-              // Stock movement OUT at seller's warehouse
-              await client.query(
-                `INSERT INTO stock_movements (id, organization_id, product_id, warehouse_id, type, quantity, reference, reason)
-                 VALUES ($1, $2, $3, $4, 'OUT', $5, $6, $7)`,
-                [randomUUID(), sellerOrgId, reservation.product_id, reservation.warehouse_id,
-                 reservation.quantity, id, 'Order received by buyer - stock consumed from seller'],
-              );
+              // Get reservations for this product
+              const productReservations = reservationsByProduct.get(line.product_id) ?? [];
+              let remainingToReceive = receivedQty;
 
-              // Stock movement IN at buyer's warehouse
-              await client.query(
-                `INSERT INTO stock_movements (id, organization_id, product_id, warehouse_id, type, quantity, reference, reason)
-                 VALUES ($1, $2, $3, $4, 'IN', $5, $6, $7)`,
-                [randomUUID(), buyerOrgId, reservation.product_id, buyerWarehouseId,
-                 reservation.quantity, id, 'Order received by buyer - stock added to buyer inventory'],
-              );
+              for (const reservation of productReservations) {
+                if (remainingToReceive <= 0) break;
+                const receiveFromThis = Math.min(remainingToReceive, reservation.quantity);
 
-              // Update buyer's stock balance
-              await client.query(`
-                INSERT INTO stock_balances (product_id, warehouse_id, on_hand, reserved, available, updated_at)
-                VALUES ($1, $2, $3, 0, $3, NOW())
-                ON CONFLICT (product_id, warehouse_id)
-                DO UPDATE SET on_hand = stock_balances.on_hand + $3,
-                                available = stock_balances.on_hand + $3 - stock_balances.reserved,
-                                updated_at = NOW()
-              `, [reservation.product_id, buyerWarehouseId, reservation.quantity]);
+                // Mark reservation as consumed
+                await client.query(
+                  `UPDATE stock_reservations SET status = 'consumed', updated_at = NOW()
+                   WHERE id = $1 AND status = 'active'`,
+                  [reservation.id],
+                );
+
+                // Reduce seller's reserved balance
+                await client.query(
+                  `UPDATE stock_balances
+                   SET reserved = reserved - $1, updated_at = NOW()
+                   WHERE product_id = $2 AND warehouse_id = $3 AND reserved >= $1`,
+                  [receiveFromThis, reservation.product_id, reservation.warehouse_id],
+                );
+
+                // Stock movement OUT at seller's warehouse (only for received quantity)
+                await client.query(
+                  `INSERT INTO stock_movements (id, organization_id, product_id, warehouse_id, type, quantity, reference, reason)
+                   VALUES ($1, $2, $3, $4, 'OUT', $5, $6, $7)`,
+                  [randomUUID(), sellerOrgId, reservation.product_id, reservation.warehouse_id,
+                   receiveFromThis, id, 'Order received by buyer - stock consumed from seller'],
+                );
+
+                // Stock movement IN at buyer's warehouse (only for received quantity)
+                await client.query(
+                  `INSERT INTO stock_movements (id, organization_id, product_id, warehouse_id, type, quantity, reference, reason)
+                   VALUES ($1, $2, $3, $4, 'IN', $5, $6, $7)`,
+                  [randomUUID(), buyerOrgId, reservation.product_id, buyerWarehouseId,
+                   receiveFromThis, id, 'Order received by buyer - stock added to buyer inventory'],
+                );
+
+                // Update buyer's stock balance
+                await client.query(`
+                  INSERT INTO stock_balances (product_id, warehouse_id, on_hand, reserved, available, updated_at)
+                  VALUES ($1, $2, $3, 0, $3, NOW())
+                  ON CONFLICT (product_id, warehouse_id)
+                  DO UPDATE SET on_hand = stock_balances.on_hand + $3,
+                                  available = stock_balances.on_hand + $3 - stock_balances.reserved,
+                                  updated_at = NOW()
+                `, [reservation.product_id, buyerWarehouseId, receiveFromThis]);
+
+                remainingToReceive -= receiveFromThis;
+              }
+
+              // Record discrepancy if received < shipped
+              if (discrepancyQty > 0) {
+                await client.query(
+                  `UPDATE order_lines
+                   SET discrepancy_quantity = $1, discrepancy_reason = $2
+                   WHERE order_id = $3 AND product_id = $4`,
+                  [discrepancyQty, reason ?? null, id, line.product_id],
+                );
+
+                // Stock movement for discrepancy (damaged/missing goods - not added to buyer)
+                await client.query(
+                  `INSERT INTO stock_movements (id, organization_id, product_id, warehouse_id, type, quantity, reference, reason)
+                   VALUES ($1, $2, $3, $4, 'OUT', $5, $6, $7)`,
+                  [randomUUID(), sellerOrgId, line.product_id, null,
+                   discrepancyQty, id, `Discrepancy: ${reason ?? 'shortage or damaged goods'}`],
+                );
+
+                // Mark order as having discrepancy
+                await client.query(
+                  `UPDATE orders SET discrepancy_reported = true, discrepancy_note = $1 WHERE id = $2`,
+                  [reason ?? null, id],
+                );
+              }
 
               // Update order_lines received_quantity
               await client.query(
                 `UPDATE order_lines SET received_quantity = received_quantity + $1
                  WHERE order_id = $2 AND product_id = $3`,
-                [reservation.quantity, id, reservation.product_id],
+                [receivedQty, id, line.product_id],
               );
             }
           }
