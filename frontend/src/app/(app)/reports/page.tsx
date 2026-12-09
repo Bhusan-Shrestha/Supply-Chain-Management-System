@@ -56,7 +56,7 @@ type Export = z.infer<typeof exportsResponseSchema>['items'][number];
 const createExportSchema = z.object({
   organizationId: z.string().uuid(),
   type: z.enum(['pdf', 'excel']),
-  reportType: z.enum(['orders', 'inventory', 'customers']),
+  reportType: z.enum(['orders', 'inventory']),
 });
 
 type Dashboard = z.infer<typeof dashboardsResponseSchema>['data'][number];
@@ -316,7 +316,6 @@ function ReportsContent() {
                     <select {...c} name="reportType" required className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink">
                       <option value="orders">Orders</option>
                       <option value="inventory">Inventory</option>
-                      <option value="customers">Customers</option>
                     </select>
                   )}
                 </Field>

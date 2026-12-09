@@ -5,19 +5,19 @@ import { camelizeKeys, camelizeRows } from '../utils/camel.js';
 
 export const organizationModel = {
   /** List all organizations with optional status filter. */
-  async list(status: string | undefined, userKind: string, orgId: string | null) {
+  async list(_status: string | undefined, _userKind: string, orgId: string | null) {
     let queryStr = `
       SELECT id, name, type, pan_vat, mobile, address, status, created_at
       FROM organizations
       WHERE 1=1
     `;
     const params: unknown[] = [];
-    if (status) {
+    if (_status) {
       queryStr += ` AND status = $${params.length + 1}`;
-      params.push(status);
+      params.push(_status);
     }
-    // Tenant isolation: non-platform admins only see their own org
-    if (userKind !== 'platform_admin' && orgId) {
+    // Tenant isolation: users only see their own org
+    if (orgId) {
       queryStr += ` AND id = $${params.length + 1}`;
       params.push(orgId);
     }
@@ -68,6 +68,22 @@ export const organizationModel = {
   async reactivate(id: string) {
     await pool.query(`UPDATE organizations SET status = 'approved' WHERE id = $1`, [id]);
     return { id, status: 'approved' };
+  },
+
+  /** Update organization details. Only provided fields are changed. */
+  async update(id: string, fields: { name?: string; type?: string; panVat?: string; mobile?: string | null }) {
+    const sets: string[] = [];
+    const params: unknown[] = [];
+    let i = 1;
+    if (fields.name !== undefined) { sets.push(`name = $${i++}`); params.push(fields.name); }
+    if (fields.type !== undefined) { sets.push(`type = $${i++}`); params.push(fields.type); }
+    if (fields.panVat !== undefined) { sets.push(`pan_vat = $${i++}`); params.push(fields.panVat); }
+    if (fields.mobile !== undefined) { sets.push(`mobile = $${i++}`); params.push(fields.mobile); }
+    if (sets.length === 0) return this.findById(id);
+    sets.push(`updated_at = NOW()`);
+    params.push(id);
+    await pool.query(`UPDATE organizations SET ${sets.join(', ')} WHERE id = $${i}`, params);
+    return this.findById(id);
   },
 };
 

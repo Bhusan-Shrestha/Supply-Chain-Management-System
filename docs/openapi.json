@@ -3,7 +3,7 @@
   "info": {
     "title": "SCMS Backend API",
     "version": "2.0.0",
-    "description": "Supply Chain Management System - Modular Monolith Backend API\n\nAPI for manufacturers, wholesalers, retailers and customers to manage orders, stock, shipments, payments, and communication across the supply chain.",
+    "description": "Supply Chain Management System - Modular Monolith Backend API\n\nAPI for manufacturers, wholesalers, and retailers to manage orders, stock, shipments, payments, and communication across the supply chain.",
     "contact": {
       "name": "SCMS Platform Team",
       "email": "platform@scms.test"
@@ -89,33 +89,6 @@
         "responses": {
           "200": { "description": "Access token and user info" },
           "401": { "description": "Invalid credentials" }
-        }
-      }
-    },
-    "/api/v1/auth/register/customer": {
-      "post": {
-        "tags": ["Auth"],
-        "summary": "Register customer account",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["name", "email", "mobile", "password"],
-                "properties": {
-                  "name": { "type": "string" },
-                  "email": { "type": "string", "format": "email" },
-                  "mobile": { "type": "string" },
-                  "password": { "type": "string" }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": { "description": "Customer account created" },
-          "409": { "description": "Email already taken" }
         }
       }
     },

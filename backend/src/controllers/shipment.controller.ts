@@ -11,7 +11,7 @@ export const shipmentController = {
   async listShipments(req: Request, res: Response) {
     const user = req.user;
     const shipments = await shipmentModel.listShipments(
-      user.organizationId ?? null, user.id, user.kind === 'platform_admin',
+      user.organizationId ?? null, user.id, false,
     );
     res.json(shipments);
   },
@@ -30,7 +30,7 @@ export const shipmentController = {
   async getShipment(req: Request, res: Response) {
     const user = req.user;
     const shipment = await shipmentModel.getShipment(
-      req.params.id as string, user.organizationId ?? null, user.id, user.kind === 'platform_admin',
+      req.params.id as string, user.organizationId ?? null, user.id, false,
     );
     if (!shipment) throw Object.assign(new Error('Shipment not found'), { statusCode: 404, isOperational: true });
     res.json(shipment);

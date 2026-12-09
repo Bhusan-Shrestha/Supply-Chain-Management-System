@@ -103,7 +103,7 @@ describe('auditModel.list', () => {
   it('filters by action', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
 
-    await auditModel.list(null, 'platform_admin', { action: 'org.suspend', limit: 50 });
+    await auditModel.list(null, 'org_admin', { action: 'org.suspend', limit: 50 });
 
     const sql = mockQuery.mock.calls[0][0];
     expect(sql).toContain('AND action ILIKE');

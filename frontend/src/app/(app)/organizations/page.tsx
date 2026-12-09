@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
-import { Building, Plus, Search, X } from 'lucide-react';
+import { Building, Edit, Plus, Search, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -19,7 +19,7 @@ import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
 
-const ORG_TYPES = ['manufacturer', 'wholesaler', 'retailer', 'customer', 'platform'] as const;
+const ORG_TYPES = ['manufacturer', 'wholesaler', 'retailer'] as const;
 
 const organizationsResponseSchema = z.object({
   data: z.array(
@@ -51,8 +51,6 @@ const TYPE_LABEL: Record<string, string> = {
   manufacturer: 'Manufacturer',
   wholesaler: 'Wholesaler',
   retailer: 'Retailer',
-  customer: 'Customer',
-  platform: 'Platform',
 };
 
 const STATUS_BADGE: Record<string, string> = {
@@ -71,9 +69,9 @@ function OrganizationsContent() {
   const [modalOpen, setModalOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [editingOrgId, setEditingOrgId] = useState<string | null>(null);
   const canView = useCan('org.view');
   const canCreate = useCan('org.update');
-  const canReview = useCan('platform.organization.review');
 
   const orgForm = useForm<CreateOrgInput>({
     resolver: zodResolver(createOrgSchema),
@@ -126,6 +124,19 @@ function OrganizationsContent() {
       setCreating(false);
     }
   });
+
+  const onUpdate = async (id: string, values: z.infer<typeof createOrgSchema>) => {
+    setFormError(null);
+    try {
+      await api.put(`/organizations/${id}`, values);
+      setEditingOrgId(null);
+      setModalOpen(false);
+      await loadOrgs();
+    } catch (err) {
+      if (err instanceof ApiError) setFormError(err.userMessage);
+      else setFormError('Unable to update organization');
+    }
+  };
 
   const decide = async (id: string, decision: 'approve' | 'reject') => {
     try {
@@ -194,15 +205,23 @@ function OrganizationsContent() {
                   <Badge tone={(STATUS_BADGE[org.status] ?? 'neutral') as 'signal' | 'info' | 'danger' | 'neutral' | 'ok' | 'warn'} className="text-xs">
                     {org.status}
                   </Badge>
-                  {canReview && org.status === 'pending' && (
-                    <div className="flex gap-1">
-                      <Button size="sm" onClick={() => void decide(org.id, 'approve')}>
-                        Approve
-                      </Button>
-                      <Button size="sm" variant="danger" onClick={() => void decide(org.id, 'reject')}>
-                        Reject
-                      </Button>
-                    </div>
+                  {canCreate && org.status !== 'pending' && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setEditingOrgId(org.id);
+                        orgForm.reset({
+                          name: org.name,
+                          type: (org.type as any) ?? 'retailer',
+                          panVat: org.panVat ?? '',
+                          mobile: org.mobile ?? '',
+                        });
+                        setModalOpen(true);
+                      }}
+                    >
+                      <Edit className="mr-1 size-3" /> Edit
+                    </Button>
                   )}
                 </div>
               </div>
@@ -216,14 +235,16 @@ function OrganizationsContent() {
           <div className="w-full max-w-md rounded-sm border border-rail-strong bg-surface shadow-xl">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
-                <SheetTitle>Register Organization</SheetTitle>
+                <SheetTitle>{editingOrgId ? 'Edit Organization' : 'Register Organization'}</SheetTitle>
                 <p className="mt-1 text-xs text-ink-soft">
-                  Register a new organization on the platform.
+                  {editingOrgId
+                    ? 'Update the organization details below.'
+                    : 'Register a new organization on the platform.'}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={() => { setModalOpen(false); setEditingOrgId(null); }}
                 className="rounded-sm p-1.5 text-ink-soft hover:bg-sunken hover:text-ink"
                 aria-label="Close"
               >
@@ -233,7 +254,29 @@ function OrganizationsContent() {
 
             <SheetBody>
               {formError && <Alert tone="danger" className="mb-4">{formError}</Alert>}
-              <form onSubmit={onCreate} noValidate className="space-y-4">
+              <form
+                onSubmit={handleSubmit(async (values) => {
+                  if (editingOrgId) {
+                    await onUpdate(editingOrgId, values);
+                  } else {
+                    setFormError(null);
+                    setCreating(true);
+                    try {
+                      await api.post('/organizations/register', values);
+                      reset();
+                      setModalOpen(false);
+                      await loadOrgs();
+                    } catch (err) {
+                      if (err instanceof ApiError) setFormError(err.userMessage);
+                      else setFormError('Unable to register organization');
+                    } finally {
+                      setCreating(false);
+                    }
+                  }
+                })}
+                noValidate
+                className="space-y-4"
+              >
                 <Field label="Organization name">
                   {(c) => (
                     <Input {...c} {...register('name')} placeholder="e.g. Himalayan Traders" required />
@@ -261,11 +304,11 @@ function OrganizationsContent() {
                   )}
                 </Field>
                 <SheetFooter className="border-t border-rail pt-4 flex justify-end gap-3">
-                  <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
+                  <Button type="button" variant="secondary" onClick={() => { setModalOpen(false); setEditingOrgId(null); }}>
                     Cancel
                   </Button>
                   <Button type="submit" loading={isSubmitting || creating}>
-                    Register organization
+                    {editingOrgId ? 'Save changes' : 'Register organization'}
                   </Button>
                 </SheetFooter>
               </form>
@@ -279,7 +322,7 @@ function OrganizationsContent() {
 
 export default function OrganizationsPage() {
   return (
-    <RequirePermission anyOf={['org.view', 'org.update', 'platform.organization.review']}>
+    <RequirePermission anyOf={['org.view', 'org.update']}>
       <OrganizationsContent />
     </RequirePermission>
   );

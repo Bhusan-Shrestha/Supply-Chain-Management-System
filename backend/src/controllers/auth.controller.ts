@@ -19,13 +19,6 @@ const loginSchema = z.object({
   rememberMe: z.boolean().optional(),
 });
 
-const customerRegisterSchema = z.object({
-  name: z.string().min(1).max(120),
-  email: z.string().email(),
-  mobile: z.string().min(1).max(30),
-  password: z.string().min(10).max(128),
-});
-
 const organizationRegisterSchema = z.object({
   organization: z.object({
     name: z.string().min(1).max(120),
@@ -198,33 +191,6 @@ export const authController = {
   me(req: Request, res: Response) {
     const user = req.user;
     res.json({ id: user.id, email: user.email, kind: user.kind, organizationId: user.organizationId, permissions: user.permissions ?? [] });
-  },
-
-  async registerCustomer(req: Request, res: Response) {
-    const { name, email, password } = customerRegisterSchema.parse(req.body);
-    if (await authModel.emailTaken(email)) {
-      const err: any = new Error('An account with this email already exists. Sign in instead.');
-      err.statusCode = 409; err.isOperational = true; err.code = 'email_taken';
-      throw err;
-    }
-    const id = crypto.randomUUID();
-    const passwordHash = await hashPassword(password);
-    // Customer is auto-approved; not verified until email confirmed
-    await authModel.createCustomer(id, name, email, passwordHash, true, false);
-    // Generate email verification token
-    const token = signEmailVerificationToken(id, email);
-    const tokenHash = createHash('sha256').update(token).digest('hex');
-    await authModel.setVerificationToken(id, tokenHash);
-    // Email is best-effort
-    try {
-      await sendVerifyEmail(email, token, name);
-    } catch {
-      // Email delivery failure should not block registration
-    }
-    res.status(201).json({
-      status: 'pending',
-      emailVerificationRequired: true,
-    });
   },
 
   async registerOrganization(req: Request, res: Response) {

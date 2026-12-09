@@ -1,4 +1,4 @@
-// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
+// eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import { pool } from '../db/postgres.js';
 import { camelizeKeys, camelizeRows } from '../utils/camel.js';
@@ -6,11 +6,11 @@ import { getPresignedUrl, deleteObject } from '../utils/minio.js';
 
 export const catalogModel = {
   /** List products with optional org scope, search, pagination. */
-  async listProducts(userKind: string, orgId: string | null, search: string, limit: number, offset: number) {
+  async listProducts(_userKind: string, orgId: string | null, search: string, limit: number, offset: number) {
     let queryStr = `SELECT * FROM products`;
     const params: unknown[] = [];
     const conditions: string[] = [];
-    if (userKind !== 'platform_admin' && orgId) {
+    if (orgId) {
       conditions.push(`organization_id = $${params.length + 1}`);
       params.push(orgId);
     }
@@ -83,16 +83,15 @@ export const catalogModel = {
   },
 
   /** List batches. */
-  async listBatches(userKind: string, orgId: string | null) {
-    const isPlatformAdmin = userKind === 'platform_admin';
+  async listBatches(_userKind: string, orgId: string | null) {
     const result = await pool.query(
       `SELECT b.id, b.product_id, p.name AS product_name, b.batch_number, b.initial_quantity,
               b.current_quantity AS remaining_quantity, b.expiry_date, b.created_at
        FROM batches b
        JOIN products p ON p.id = b.product_id AND p.organization_id = b.organization_id
-       ${isPlatformAdmin ? '' : 'WHERE b.organization_id IS NOT DISTINCT FROM $1'}
+       WHERE b.organization_id IS NOT DISTINCT FROM $1
        ORDER BY b.created_at DESC`,
-      isPlatformAdmin ? [] : [orgId],
+      [orgId],
     );
     return camelizeRows(result.rows);
   },
@@ -119,11 +118,10 @@ export const catalogModel = {
   },
 
   /** List price tiers. */
-  async listPriceTiers(userKind: string, orgId: string | null) {
-    const isPlatformAdmin = userKind === 'platform_admin';
+  async listPriceTiers(_userKind: string, orgId: string | null) {
     const result = await pool.query(
-      `SELECT * FROM price_tiers ${isPlatformAdmin ? '' : 'WHERE organization_id IS NOT DISTINCT FROM $1'} ORDER BY min_quantity`,
-      isPlatformAdmin ? [] : [orgId],
+      `SELECT * FROM price_tiers WHERE organization_id IS NOT DISTINCT FROM $1 ORDER BY min_quantity`,
+      [orgId],
     );
     return camelizeRows(result.rows);
   },
@@ -178,11 +176,11 @@ export const catalogModel = {
   },
 
   /** Trace a batch. */
-  async traceBatch(batchId: string, orgId: string | null, userKind: string) {
+  async traceBatch(batchId: string, orgId: string | null, _userKind: string) {
     const batch = await pool.query(`SELECT * FROM batches WHERE id = $1`, [batchId]);
     if (batch.rows.length === 0) throw Object.assign(new Error('Batch not found'), { statusCode: 404, isOperational: true });
     const b = batch.rows[0];
-    if (userKind !== 'platform_admin' && b.organization_id !== orgId) {
+    if (b.organization_id !== orgId) {
       throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
     }
 

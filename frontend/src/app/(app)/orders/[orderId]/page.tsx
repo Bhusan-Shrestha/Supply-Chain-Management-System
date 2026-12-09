@@ -143,7 +143,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
             )}
             {(order.status === 'Pending' || order.status === 'Approved' || order.status === 'Processing') && (
               <Button
-                variant="outline"
+                variant="secondary"
                 loading={workingId === orderId}
                 onClick={() => void transition('reject')}
                 disabled={workingId !== null}
@@ -190,7 +190,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
             )}
             {canClaim && (
               <Button
-                variant="outline"
+                variant="secondary"
                 onClick={() => (window.location.href = `/orders/${orderId}/claims`)}
               >
                 File Claim
@@ -273,7 +273,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
             )}
             {(order.status === 'Pending' || order.status === 'Approved' || order.status === 'Processing') && (
               <Button
-                variant="outline"
+                variant="secondary"
                 className="w-full mb-3"
                 loading={workingId === orderId}
                 onClick={() => void transition('reject')}

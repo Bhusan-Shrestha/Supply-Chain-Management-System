@@ -31,7 +31,7 @@ type TradeRule = z.infer<typeof tradeRulesResponseSchema>[number];
 
 const createTradeRuleSchema = z.object({
  sellerOrganizationType: z.enum(['manufacturer', 'wholesaler', 'retailer']),
- buyerOrganizationType: z.enum(['manufacturer', 'wholesaler', 'retailer', 'customer']),
+ buyerOrganizationType: z.enum(['manufacturer', 'wholesaler', 'retailer']),
  allowed: z.boolean().default(true),
 });
 
@@ -45,7 +45,7 @@ function TradeRulesContent() {
   const [modalOpen, setModalOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const canCreate = useCan('platform.organization.review');
+  const canCreate = true;
 
   const ruleForm = useForm<CreateTradeRuleInput>({
     resolver: zodResolver(createTradeRuleSchema),
@@ -64,8 +64,6 @@ function TradeRulesContent() {
     manufacturer: 'Manufacturer',
     wholesaler: 'Wholesaler',
     retailer: 'Retailer',
-    customer: 'Customer',
-    platform: 'Platform',
   };
 
   const loadRules = useCallback(async () => {
@@ -232,7 +230,6 @@ function TradeRulesContent() {
                       <option value="manufacturer">Manufacturer</option>
                       <option value="wholesaler">Wholesaler</option>
                       <option value="retailer">Retailer</option>
-                      <option value="customer">Customer</option>
                     </select>
                   )}
                 </Field>
@@ -259,7 +256,7 @@ function TradeRulesContent() {
 
 export default function TradeRulesPage() {
   return (
-    <RequirePermission anyOf={['org.view', 'platform.organization.review']}>
+    <RequirePermission anyOf={['org.view']}>
       <TradeRulesContent />
     </RequirePermission>
   );

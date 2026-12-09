@@ -130,7 +130,7 @@ export const productController = {
 
     const product = await catalogModel.getProduct(productId);
     if (!product) throw Object.assign(new Error('Product not found'), { statusCode: 404, isOperational: true });
-    if (product.organizationId !== orgId && req.user?.kind !== 'platform_admin') {
+    if (product.organizationId !== orgId) {
       throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
     }
 

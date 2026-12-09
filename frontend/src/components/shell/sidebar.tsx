@@ -74,9 +74,7 @@ export function Sidebar({ user, onNavigate }: { user: SessionUser; onNavigate?: 
         <p className="truncate text-xs text-spruce-soft">
           {user.organization
             ? ORG_TYPE_LABEL[user.organization.type]
-            : user.kind === 'customer'
-              ? 'Shopping account'
-              : 'Whole platform'}
+            : 'Whole platform'}
         </p>
       </div>
 

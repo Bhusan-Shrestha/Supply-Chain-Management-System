@@ -5,10 +5,10 @@ import { camelizeKeys, camelizeRows } from '../utils/camel.js';
 
 export const discountModel = {
   /** List discounts for an organization. */
-  async list(orgId: string | null, userKind: string) {
+  async list(orgId: string | null, _userKind: string) {
     let queryStr = `SELECT * FROM discounts WHERE 1=1`;
     const params: unknown[] = [];
-    if (userKind !== 'platform_admin' && orgId) {
+    if (orgId) {
       queryStr += ` AND organization_id = $${params.length + 1}`;
       params.push(orgId);
     }
