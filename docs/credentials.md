@@ -69,40 +69,40 @@ After registration and approval, use:
 
 ## Manual Testing Checklist
 
-The checked items below are historical manual-test results, not a live check of the current database, Docker containers, or credentials. Verify the running development stack before relying on them.
+The items below are historical manual-test results, not a live check of the current database, Docker containers, or credentials. Verify the running development stack before relying on them.
 
 ### Authentication Flow
-- [x] Login with `manufacturer@scms.test` / configured demo password
-- [x] Login with `wholesaler@scms.test` / configured demo password
-- [x] Login with `retailer@scms.test` / configured demo password
-- [x] Wrong password shows error
-- [x] Remember Me checkbox persists session
-- [x] Logout clears session
+- Login with `manufacturer@scms.test` / configured demo password
+- Login with `wholesaler@scms.test` / configured demo password
+- Login with `retailer@scms.test` / configured demo password
+- Wrong password shows error
+- Remember Me checkbox persists session
+- Logout clears session
 
 ### Order Lifecycle (Manufacturer → Wholesaler → Retailer)
-- [x] Manufacturer creates order with `paymentTerm: FULL`
-- [x] Manufacturer approves order (Pending → Approved)
-- [x] Manufacturer processes order (Approved → Processing)
-- [x] Shipment created, assigned, dispatched, delivered
-- [x] Retailer receives order (Shipped → Received)
-- [x] Order completes (Received → Completed)
+- Manufacturer creates order with `paymentTerm: FULL`
+- Manufacturer approves order (Pending → Approved)
+- Manufacturer processes order (Approved → Processing)
+- Shipment created, assigned, dispatched, delivered
+- Retailer receives order (Shipped → Received)
+- Order completes (Received → Completed)
 
 ### Payment Flow
-- [x] Record payment with `paymentMethod: FULL`
-- [x] Verify payment
-- [x] Submit payment proof (QR/CASH)
-- [x] Verify payment proof
+- Record payment with `paymentMethod: FULL`
+- Verify payment
+- Submit payment proof (QR/CASH)
+- Verify payment proof
 
 ### Return Flow
-- [x] Retailer requests return
-- [x] Manufacturer approves/rejects return
-- [x] Credit note issued for approved returns
+- Retailer requests return
+- Manufacturer approves/rejects return
+- Credit note issued for approved returns
 
 ### Cross-Organization Isolation
-- [x] Manufacturer cannot read wholesaler's orders
-- [x] Wholesaler cannot read manufacturer's shipments
-- [x] Each org only sees its own data
+- Manufacturer cannot read wholesaler's orders
+- Wholesaler cannot read manufacturer's shipments
+- Each org only sees its own data
 
 ### Audit
-- [x] Organization admin can view audit log for own org
-- [x] All state changes create audit events
+- Organization admin can view audit log for own org
+- All state changes create audit events
