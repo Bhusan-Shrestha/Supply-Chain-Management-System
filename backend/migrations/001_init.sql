@@ -362,16 +362,6 @@ CREATE TABLE IF NOT EXISTS review_replies (
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
--- Groups
-CREATE TABLE IF NOT EXISTS groups (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-  name VARCHAR(80) NOT NULL,
-  description TEXT,
-  permissions JSONB NOT NULL DEFAULT '[]',
-  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
-);
-
 -- Addresses
 CREATE TABLE IF NOT EXISTS addresses (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -435,7 +425,6 @@ CREATE INDEX IF NOT EXISTS idx_files_org ON files(organization_id);
 CREATE INDEX IF NOT EXISTS idx_dashboards_org ON dashboards(organization_id);
 CREATE INDEX IF NOT EXISTS idx_exports_org ON exports(organization_id);
 CREATE INDEX IF NOT EXISTS idx_reviews_product ON reviews(product_id);
-CREATE INDEX IF NOT EXISTS idx_groups_org ON groups(organization_id);
 CREATE INDEX IF NOT EXISTS idx_addresses_org ON addresses(organization_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(refresh_token_hash);
