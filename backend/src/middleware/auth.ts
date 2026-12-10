@@ -8,19 +8,24 @@ import { jwt } from '../utils/jwt.js';
  * Paths that do not require authentication. All other /api/v1 paths require a valid JWT.
  * Kept here so a new route added later cannot accidentally be left unauthenticated.
  */
+/*
+ * Express 5 strips the mount prefix from req.path. Since this middleware is
+ * mounted at /api/v1 (app.ts), req.path is /auth/login not /api/v1/auth/login.
+ * PUBLIC_PATHS must use mount-relative paths to match req.path.
+ */
 const PUBLIC_PATHS = new Set([
-  '/api/v1/auth/login',
-  '/api/v1/auth/refresh',
-  '/api/v1/auth/logout',
-  '/api/v1/auth/verify-email',
-  '/api/v1/auth/request-verify-email',
-  '/api/v1/auth/forgot-password',
-  '/api/v1/auth/reset-password',
-  '/api/v1/auth/register/organization',
-  '/api/v1/reference/provinces',
-  '/api/v1/reference/districts',
-  '/api/v1/reference/local-levels',
-  '/api/v1/reference/marketplace',
+  '/auth/login',
+  '/auth/refresh',
+  '/auth/logout',
+  '/auth/verify-email',
+  '/auth/request-verify-email',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+  '/auth/register/organization',
+  '/reference/provinces',
+  '/reference/districts',
+  '/reference/local-levels',
+  '/reference/marketplace',
 ]);
 
 export function authenticate(req: Request, _res: Response, next: NextFunction): void {
