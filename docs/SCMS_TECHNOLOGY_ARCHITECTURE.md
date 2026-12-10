@@ -96,7 +96,7 @@ Possible modules: `auth`, `organizations`, `users-and-access`, `catalog`, `inven
 |---|---|
 | auth | Credentials, login, refresh-token families, lockout, verification/reset |
 | organizations | Profiles, approvals, suspension/reactivation |
-| users-and-access | Users, groups, permission catalog, grants, effective permissions and tenant context |
+| users-and-access | Users, permission catalog, grants, effective permissions and tenant context |
 | catalog | Categories, products, SKUs, units, pricing, discounts, batches, lineage, reviews and search |
 | inventory | Warehouses, locations, balances, immutable ledger, reservations, FEFO, reorder/expiry, BOM and production |
 | orders | Carts, order creation, lifecycle/state machine, status history and orchestration |
