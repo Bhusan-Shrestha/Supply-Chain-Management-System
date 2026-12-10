@@ -186,48 +186,74 @@ function OrganizationsContent() {
           Register your first organization to get started.
         </EmptyState>
       ) : (
-        <div className="rounded-sm border border-rail bg-surface divide-y divide-rail">
-          {filtered.map((org) => (
-            <div key={org.id} className="p-4">
-              <div className="flex items-start justify-between gap-3 mb-2">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium text-ink">{org.name}</span>
-                    <Badge tone="neutral" className="text-xs">
-                      {TYPE_LABEL[org.type] ?? org.type}
-                    </Badge>
-                  </div>
-                  <p className="text-sm text-ink-soft font-mono">{org.id}</p>
-                  {org.panVat && <span className="text-xs text-ink-soft">PAN/VAT: {org.panVat}</span>}
-                  {org.mobile && <span className="text-xs text-ink-soft">Mobile: {org.mobile}</span>}
-                </div>
-                <div className="flex items-end gap-2">
-                  <Badge tone={(STATUS_BADGE[org.status] ?? 'neutral') as 'signal' | 'info' | 'danger' | 'neutral' | 'ok' | 'warn'} className="text-xs">
-                    {org.status}
-                  </Badge>
-                  {canCreate && org.status !== 'pending' && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => {
-                        setEditingOrgId(org.id);
-                        orgForm.reset({
-                          name: org.name,
-                          type: (org.type as any) ?? 'retailer',
-                          panVat: org.panVat ?? '',
-                          mobile: org.mobile ?? '',
-                        });
-                        setModalOpen(true);
-                      }}
-                    >
-                      <Edit className="mr-1 size-3" /> Edit
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
+        <Sheet className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-rail bg-sunken/40 text-xs font-semibold uppercase tracking-wider text-ink-soft">
+                <tr>
+                  <th className="px-5 py-3.5">Name</th>
+                  <th className="px-5 py-3.5">Type</th>
+                  <th className="px-5 py-3.5">PAN/VAT</th>
+                  <th className="px-5 py-3.5">Mobile</th>
+                  <th className="px-5 py-3.5">Status</th>
+                  <th className="px-5 py-3.5">Created</th>
+                  <th className="px-5 py-3.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-rail">
+                {filtered.map((org) => (
+                  <tr key={org.id} className="transition-colors hover:bg-sunken/20">
+                    <td className="px-5 py-3.5 font-medium text-ink">
+                      {org.name}
+                      <Badge tone="neutral" className="ml-2 text-xs">
+                        {TYPE_LABEL[org.type] ?? org.type}
+                      </Badge>
+                    </td>
+                    <td className="px-5 py-3.5 text-xs text-ink-soft font-mono">
+                      {org.id}
+                    </td>
+                    <td className="px-5 py-3.5 text-xs text-ink-soft">
+                      {org.panVat || '—'}
+                    </td>
+                    <td className="px-5 py-3.5 text-xs text-ink-soft">
+                      {org.mobile || '—'}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <Badge tone={(STATUS_BADGE[org.status] ?? 'neutral') as any} className="text-xs">
+                        {org.status}
+                      </Badge>
+                    </td>
+                    <td className="px-5 py-3.5 text-xs text-ink-soft">
+                      {formatDateTime(org.createdAt)}
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      <div className="flex gap-2">
+                        {canCreate && org.status !== 'pending' && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => {
+                              setEditingOrgId(org.id);
+                              orgForm.reset({
+                                name: org.name,
+                                type: (org.type as any) ?? 'retailer',
+                                panVat: org.panVat ?? '',
+                                mobile: org.mobile ?? '',
+                              });
+                              setModalOpen(true);
+                            }}
+                          >
+                            <Edit className="mr-1 size-3" /> Edit
+                          </Button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Sheet>
       )}
 
       {modalOpen && (
