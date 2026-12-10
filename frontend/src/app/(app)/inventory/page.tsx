@@ -39,6 +39,16 @@ const balancesSchema = z.array(
   }),
 );
 
+const productsResponseSchema = z.object({
+  data: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+    }),
+  ),
+  meta: z.object({ total: z.number(), page: z.number(), limit: z.number() }),
+});
+
 const warehousesResponseSchema = z.array(
   z.object({
     id: z.string(),
@@ -108,9 +118,20 @@ function InventoryContent() {
   const [tab, setTab] = useState<'balances' | 'movements' | 'warehouses' | 'transfers' | 'reservations' | 'nearexpiry'>('balances');
   const [balances, setBalances] = useState<StockBalance[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const [products, setProducts] = useState<{ id: string; name: string }[]>([]);
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<ApiError | null>(null);
+
+  const getProductName = (productId: string) => {
+    const p = products.find((x) => x.id === productId);
+    return p ? p.name : productId;
+  };
+
+  const getWarehouseName = (warehouseId: string) => {
+    const w = warehouses.find((x) => x.id === warehouseId);
+    return w ? `${w.name} (${w.code})` : warehouseId;
+  };
 
   const [movementModal, setMovementModal] = useState(false);
   const [warehouseModal, setWarehouseModal] = useState(false);
@@ -171,9 +192,10 @@ function InventoryContent() {
     setLoading(true);
     setFailure(null);
     try {
-      const [balRes, whRes, movRes, trRes, resRes, neRes] = await Promise.all([
+      const [balRes, whRes, prodRes, movRes, trRes, resRes, neRes] = await Promise.all([
         api.get('/stock/balances', balancesSchema).catch(() => []),
         api.get('/warehouses', warehousesResponseSchema).catch(() => []),
+        api.get('/products?limit=1000', productsResponseSchema).catch(() => ({ data: [] })),
         api.get('/stock/movements', movementsResponseSchema).catch(() => []),
         api.get('/stock/transfers?limit=100', transfersResponseSchema).catch(() => ({ data: [] })),
         api.get('/stock/reservations', reservationsResponseSchema).catch(() => []),
@@ -185,6 +207,7 @@ function InventoryContent() {
         location: warehouse.location ?? undefined,
         capacity: warehouse.capacity ?? undefined,
       })));
+      setProducts((prodRes.data ?? []).map((p) => ({ id: p.id, name: p.name })));
       setMovements(movRes.map((movement) => ({
         ...movement,
         reference: movement.reference ?? undefined,
@@ -465,22 +488,36 @@ function InventoryContent() {
                 </Field>
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Warehouse ID" error={movementForm.formState.errors.warehouseId?.message}>
+                  <Field label="Warehouse" error={movementForm.formState.errors.warehouseId?.message}>
                     {(c) => (
-                      <Input
+                      <Select
                         {...c}
-                        placeholder="Warehouse UUID"
                         {...movementForm.register('warehouseId')}
-                      />
+                        className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
+                      >
+                        <option value="">Choose a warehouse</option>
+                        {warehouses.map((w) => (
+                          <option key={w.id} value={w.id}>
+                            {w.name} ({w.code})
+                          </option>
+                        ))}
+                      </Select>
                     )}
                   </Field>
-                  <Field label="Product ID" error={movementForm.formState.errors.productId?.message}>
+                  <Field label="Product" error={movementForm.formState.errors.productId?.message}>
                     {(c) => (
-                      <Input
+                      <Select
                         {...c}
-                        placeholder="Product UUID"
                         {...movementForm.register('productId')}
-                      />
+                        className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
+                      >
+                        <option value="">Choose a product</option>
+                        {products.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </Select>
                     )}
                   </Field>
                 </div>
@@ -644,32 +681,53 @@ function InventoryContent() {
                 </Alert>
               )}
               <form onSubmit={onTransferStock} noValidate className="space-y-4">
-                <Field label="Product ID" error={transferForm.formState.errors.productId?.message}>
+                <Field label="Product" error={transferForm.formState.errors.productId?.message}>
                   {(c) => (
-                    <Input
+                    <Select
                       {...c}
-                      placeholder="Product UUID"
                       {...transferForm.register('productId')}
-                    />
+                      className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
+                    >
+                      <option value="">Choose a product</option>
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </Select>
                   )}
                 </Field>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="From Warehouse ID" error={transferForm.formState.errors.fromWarehouseId?.message}>
+                  <Field label="From Warehouse" error={transferForm.formState.errors.fromWarehouseId?.message}>
                     {(c) => (
-                      <Input
+                      <Select
                         {...c}
-                        placeholder="Source warehouse UUID"
                         {...transferForm.register('fromWarehouseId')}
-                      />
+                        className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
+                      >
+                        <option value="">Choose a warehouse</option>
+                        {warehouses.map((w) => (
+                          <option key={w.id} value={w.id}>
+                            {w.name} ({w.code})
+                          </option>
+                        ))}
+                      </Select>
                     )}
                   </Field>
-                  <Field label="To Warehouse ID" error={transferForm.formState.errors.toWarehouseId?.message}>
+                  <Field label="To Warehouse" error={transferForm.formState.errors.toWarehouseId?.message}>
                     {(c) => (
-                      <Input
+                      <Select
                         {...c}
-                        placeholder="Destination warehouse UUID"
                         {...transferForm.register('toWarehouseId')}
-                      />
+                        className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
+                      >
+                        <option value="">Choose a warehouse</option>
+                        {warehouses.map((w) => (
+                          <option key={w.id} value={w.id}>
+                            {w.name} ({w.code})
+                          </option>
+                        ))}
+                      </Select>
                     )}
                   </Field>
                 </div>
@@ -744,22 +802,36 @@ function InventoryContent() {
                 </Alert>
               )}
               <form onSubmit={onCreateReservation} noValidate className="space-y-4">
-                <Field label="Product ID" error={reservationForm.formState.errors.productId?.message}>
+                <Field label="Product" error={reservationForm.formState.errors.productId?.message}>
                   {(c) => (
-                    <Input
+                    <Select
                       {...c}
-                      placeholder="Product UUID"
                       {...reservationForm.register('productId')}
-                    />
+                      className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
+                    >
+                      <option value="">Choose a product</option>
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </Select>
                   )}
                 </Field>
-                <Field label="Warehouse ID" error={reservationForm.formState.errors.warehouseId?.message}>
+                <Field label="Warehouse" error={reservationForm.formState.errors.warehouseId?.message}>
                   {(c) => (
-                    <Input
+                    <Select
                       {...c}
-                      placeholder="Warehouse UUID"
                       {...reservationForm.register('warehouseId')}
-                    />
+                      className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
+                    >
+                      <option value="">Choose a warehouse</option>
+                      {warehouses.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name} ({w.code})
+                        </option>
+                      ))}
+                    </Select>
                   )}
                 </Field>
                 <Field label="Quantity" error={reservationForm.formState.errors.quantity?.message}>
@@ -863,8 +935,8 @@ function InventoryContent() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-rail bg-sunken/40 text-xs font-semibold uppercase tracking-wider text-ink-soft">
                 <tr>
-                  <th className="px-5 py-3.5">Product ID</th>
-                  <th className="px-5 py-3.5">Warehouse ID</th>
+                  <th className="px-5 py-3.5">Product</th>
+                  <th className="px-5 py-3.5">Warehouse</th>
                   <th className="px-5 py-3.5 text-right">On Hand</th>
                   <th className="px-5 py-3.5 text-right">Reserved</th>
                   <th className="px-5 py-3.5 text-right">Available</th>
@@ -876,10 +948,10 @@ function InventoryContent() {
                 {balances.map((b, idx) => (
                   <tr key={`${b.productId}-${b.warehouseId}-${idx}`} className="transition-colors hover:bg-sunken/20">
                     <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-medium text-ink">
-                      {b.productId}
+                      {getProductName(b.productId)}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs text-ink-soft">
-                      {b.warehouseId}
+                      {getWarehouseName(b.warehouseId)}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-right font-medium text-ink">
                       {b.onHand.toLocaleString()}
@@ -961,7 +1033,7 @@ function InventoryContent() {
                       {m.reference ?? '—'}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs text-ink-soft">
-                      {m.productId}
+                      {getProductName(m.productId)}
                     </td>
                   </tr>
                 ))}
@@ -1084,8 +1156,8 @@ function InventoryContent() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-rail bg-sunken/40 text-xs font-semibold uppercase tracking-wider text-ink-soft">
                 <tr>
-                  <th className="px-5 py-3.5">Product ID</th>
-                  <th className="px-5 py-3.5">Warehouse ID</th>
+                  <th className="px-5 py-3.5">Product</th>
+                  <th className="px-5 py-3.5">Warehouse</th>
                   <th className="px-5 py-3.5 text-right">Quantity</th>
                   <th className="px-5 py-3.5">Status</th>
                   <th className="px-5 py-3.5">Reserved</th>
@@ -1094,8 +1166,8 @@ function InventoryContent() {
               <tbody className="divide-y divide-rail">
                 {reservations.map((r) => (
                   <tr key={r.id} className="transition-colors hover:bg-sunken/20">
-                    <td className="px-5 py-3.5 font-mono text-xs text-ink">{r.productId}</td>
-                    <td className="px-5 py-3.5 font-mono text-xs text-ink-soft">{r.warehouseId}</td>
+                    <td className="px-5 py-3.5 font-mono text-xs text-ink">{getProductName(r.productId)}</td>
+                    <td className="px-5 py-3.5 font-mono text-xs text-ink-soft">{getWarehouseName(r.warehouseId)}</td>
                     <td className="px-5 py-3.5 text-right text-ink">{r.quantity.toLocaleString()}</td>
                     <td className="px-5 py-3.5 text-ink-soft">{r.status}</td>
                     <td className="px-5 py-3.5 text-xs text-ink-soft">{formatDateTime(r.createdAt)}</td>

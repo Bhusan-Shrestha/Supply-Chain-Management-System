@@ -16,7 +16,6 @@ import {
   Tags,
   Truck,
   Undo2,
-  UserCog,
   Users,
   Warehouse,
   BarChart,
@@ -174,15 +173,6 @@ export const NAV: NavGroup[] = [
     id: 'administration',
     label: 'Administration',
     items: [
-      {
-        id: 'people',
-        label: 'People',
-        icon: UserCog,
-        href: '/people',
-        status: 'ready',
-        kinds: ORG,
-        anyOf: ['user.view'],
-      },
       {
         id: 'groups',
         label: 'Groups and permissions',
