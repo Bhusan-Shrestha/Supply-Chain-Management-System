@@ -32,7 +32,6 @@ Do not use these shared development credentials outside a local development envi
 **Organization Admin** (`manufacturer@scms.test`, `wholesaler@scms.test`, `retailer@scms.test`):
 - All `ORG_PERMISSIONS` including: `order.view`, `order.create`, `order.approve`, `order.reject`, `order.cancel`, `order.process`, `order.receive`
 - `shipment.view`, `shipment.create`, `shipment.assign`, `shipment.dispatch`, `shipment.deliver`
-- `credit.manage`
 - `return.request`, `return.view`, `return.decide`, `return.receive`
 - `product.view`, `product.create`, `product.update`, `product.delete`
 - `inventory.view`, `stock.receive`, `stock.adjust`, `stock.transfer`
@@ -86,12 +85,6 @@ The items below are historical manual-test results, not a live check of the curr
 - Shipment created, assigned, dispatched, delivered
 - Retailer receives order (Shipped → Received)
 - Order completes (Received → Completed)
-
-### Payment Flow
-- Record payment with `paymentMethod: FULL`
-- Verify payment
-- Submit payment proof (QR/CASH)
-- Verify payment proof
 
 ### Return Flow
 - Retailer requests return
