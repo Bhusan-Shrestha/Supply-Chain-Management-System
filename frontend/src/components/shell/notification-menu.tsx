@@ -108,7 +108,7 @@ export function NotificationMenu() {
             No new notifications
           </div>
         ) : (
-          <div className="max-h-60 overflow-y-auto">
+          <div className="max-h-60 no-scrollbar overflow-y-auto">
             {notifications.map((n) => (
               <DropdownMenuItem
                 key={n.id}

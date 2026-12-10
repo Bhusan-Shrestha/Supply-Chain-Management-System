@@ -36,7 +36,7 @@ const organizationRegisterSchema = z.object({
 
 const DEFAULT_ORG_ADMIN_PERMISSIONS: string[] = [
   'org.view', 'org.update',
-  'user.view', 'user.create', 'group.view', 'group.manage',
+  'user.view', 'user.create',
   'product.view', 'product.create', 'product.update', 'product.delete', 'batch.manage',
   'inventory.view', 'stock.receive', 'stock.adjust',
   'warehouse.view', 'warehouse.manage',

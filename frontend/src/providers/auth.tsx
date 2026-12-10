@@ -17,6 +17,7 @@ interface AuthContextValue {
   state: AuthState;
   login: Manager['login'];
   logout: Manager['logout'];
+  refresh: Manager['refresh'];
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -44,6 +45,7 @@ export function AuthProvider({
       state,
       login: (email, password, rememberMe) => manager.login(email, password, rememberMe),
       logout: () => manager.logout(),
+      refresh: () => manager.refresh(),
     }),
     [state, manager],
   );

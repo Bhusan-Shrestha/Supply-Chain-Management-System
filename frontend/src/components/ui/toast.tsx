@@ -28,6 +28,7 @@ export function Toast({
   description,
   action,
   open = true,
+  onOpenChange,
   variant = 'default',
   ...props
 }: ToastProps & Omit<ComponentProps<'div'>, 'title' | 'description'>) {
@@ -46,6 +47,8 @@ export function Toast({
       {description && <p className="text-ink-soft leading-none">{description}</p>}
       {action && <div className="mt-2 flex items-center gap-2">{action}</div>}
       <button
+        type="button"
+        onClick={() => onOpenChange?.(false)}
         className="size-4 opacity-50 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none"
         aria-label="Dismiss"
       >

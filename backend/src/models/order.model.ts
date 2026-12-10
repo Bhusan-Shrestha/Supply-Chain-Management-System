@@ -758,17 +758,17 @@ export const orderModel = {
   async createClaim(orderId: string, orgId: string | null, claimantId: string, reason: string, amount: string | undefined) {
     const id = randomUUID();
     await pool.query(
-      `INSERT INTO order_claims (id, order_id, organization_id, claimant_id, reason, amount, status)
-       VALUES ($1, $2, $3, $4, $5, $6, 'open')`,
+      `INSERT INTO claims (id, order_id, organization_id, claimant_id, reason, amount, status)
+       VALUES ($1, $2, $3, $4, $5, $6, 'pending')`,
       [id, orderId, orgId, claimantId, reason, amount ?? null],
     );
-    return { id, orderId, claimantId, reason, amount, status: 'open', createdAt: new Date().toISOString() };
+    return { id, orderId, claimantId, reason, amount, status: 'pending', createdAt: new Date().toISOString() };
   },
 
   /** List claims for an order. */
   async listClaimsByOrder(orderId: string) {
     const result = await pool.query(
-      `SELECT * FROM order_claims WHERE order_id = $1 ORDER BY created_at DESC`,
+      `SELECT * FROM claims WHERE order_id = $1 ORDER BY created_at DESC`,
       [orderId],
     );
     return camelizeRows(result.rows);
@@ -778,19 +778,19 @@ export const orderModel = {
   async createReturn(orderId: string, orgId: string | null, reason: string) {
     const id = randomUUID();
     await pool.query(
-      `INSERT INTO order_returns (id, order_id, organization_id, reason, status)
-       VALUES ($1, $2, $3, $4, 'requested')`,
+      `INSERT INTO returns (id, order_id, organization_id, reason, status)
+       VALUES ($1, $2, $3, $4, 'pending')`,
       [id, orderId, orgId, reason],
     );
-    return { id, orderId, reason, status: 'requested', createdAt: new Date().toISOString() };
+    return { id, orderId, reason, status: 'pending', createdAt: new Date().toISOString() };
   },
 
   /** Create a credit note from an order. */
   async createCreditNote(orderId: string, orgId: string | null, amount: string, reason: string) {
     const id = randomUUID();
     await pool.query(
-      `INSERT INTO order_credit_notes (id, order_id, organization_id, amount, reason, status)
-       VALUES ($1, $2, $3, $4, $5, 'issued')`,
+      `INSERT INTO credit_notes (id, order_id, organization_id, amount, reason)
+       VALUES ($1, $2, $3, $4, $5)`,
       [id, orderId, orgId, amount, reason],
     );
     return { id, orderId, amount, reason, status: 'issued', createdAt: new Date().toISOString() };
@@ -799,7 +799,7 @@ export const orderModel = {
   /** List credit notes for an order. */
   async listCreditNotesByOrder(orderId: string) {
     const result = await pool.query(
-      `SELECT * FROM order_credit_notes WHERE order_id = $1 ORDER BY created_at DESC`,
+      `SELECT * FROM credit_notes WHERE order_id = $1 ORDER BY created_at DESC`,
       [orderId],
     );
     return camelizeRows(result.rows);

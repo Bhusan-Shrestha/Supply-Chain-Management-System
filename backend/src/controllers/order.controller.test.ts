@@ -283,7 +283,7 @@ describe('orderController.claims and returns', () => {
     mockCreateClaim.mockResolvedValue({ id: CLAIM_ID, status: 'open' });
     const res = makeRes();
     await orderController.createClaim(
-      makeReq({ params: { orderId: ORDER_ID }, body: { reason: 'Damaged goods', amount: '50.00' } }),
+      makeReq({ params: { id: ORDER_ID }, body: { reason: 'Damaged goods', amount: '50.00' } }),
       res,
     );
     expect(res.statusCalls).toContain(201);
@@ -294,7 +294,7 @@ describe('orderController.claims and returns', () => {
     mockCreateReturn.mockResolvedValue({ id: RETURN_ID, status: 'requested' });
     const res = makeRes();
     await orderController.createReturnFromOrder(
-      makeReq({ params: { orderId: ORDER_ID }, body: { reason: 'Not as described' } }),
+      makeReq({ params: { id: ORDER_ID }, body: { reason: 'Not as described' } }),
       res,
     );
     expect(res.statusCalls).toContain(201);
@@ -304,7 +304,7 @@ describe('orderController.claims and returns', () => {
     mockCreateCreditNote.mockResolvedValue({ id: CREDIT_NOTE_ID, status: 'issued' });
     const res = makeRes();
     await orderController.createCreditNoteFromOrder(
-      makeReq({ params: { orderId: ORDER_ID }, body: { amount: '50.00', reason: 'Overcharged' } }),
+      makeReq({ params: { id: ORDER_ID }, body: { amount: '50.00', reason: 'Overcharged' } }),
       res,
     );
     expect(res.statusCalls).toContain(201);

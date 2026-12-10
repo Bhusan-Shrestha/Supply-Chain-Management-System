@@ -25,7 +25,6 @@ import notificationRoutes from './routes/notifications.js';
 import dashboardRoutes from './routes/dashboards.js';
 import referenceRoutes from './routes/reference.js';
 import userRoutes from './routes/users.js';
-import groupRoutes from './routes/groups.js';
 import discountRoutes from './routes/discounts.js';
 import creditNoteRoutes from './routes/creditNotes.js';
 import returnRoutes from './routes/returns.js';
@@ -128,7 +127,6 @@ export async function buildApp(): Promise<express.Application> {
   app.use('/api/v1', referenceRoutes);
   app.use('/api/v1', settingsRoutes);
   app.use('/api/v1', userRoutes);
-  app.use('/api/v1', groupRoutes);
   app.use('/api/v1', discountRoutes);
   app.use('/api/v1', creditNoteRoutes);
   app.use('/api/v1', returnRoutes);

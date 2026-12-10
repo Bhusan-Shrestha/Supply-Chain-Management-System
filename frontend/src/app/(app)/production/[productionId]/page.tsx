@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useParams } from 'next/navigation';
 import { z } from 'zod';
 import { Factory, ClipboardList, Package, Truck, X, ArrowLeft } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
@@ -20,7 +21,7 @@ const productionSchema = z.object({
   bomId: z.string(),
   warehouseId: z.string(),
   outputQuantity: z.number(),
-  outputBatchId: z.string(),
+  outputBatchId: z.string().nullable(),
   wastage: z.number(),
   createdAt: z.string(),
 });
@@ -44,8 +45,9 @@ const bomSchema = z.object({
 
 type Bom = z.infer<typeof bomSchema>;
 
-export default async function ProductionDetailPage({ params }: { params: Promise<{ productionId: string }> }) {
-  const { productionId } = await params;
+export default function ProductionDetailPage() {
+  const params = useParams<{ productionId: string }>();
+  const productionId = params.productionId;
 
   const [production, setProduction] = useState<Production | null>(null);
   const [bom, setBom] = useState<Bom | null>(null);
