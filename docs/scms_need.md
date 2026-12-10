@@ -23,7 +23,7 @@ This project now follows a simplified role model:
 - [x] Remove `platform_admin` checks from all models and controllers
 - [x] Remove customer from trade rule buyer types (`tradeRule.controller.ts`)
 - [x] Remove platform dashboard, customer dashboard from `dashboard.controller.ts` and `dashboards.ts`
-- [x] Remove `platform_admin` from `group.controller.ts` scoping
+- [x] Remove `platform_admin` from `group.controller.ts` scoping (groups feature removed)
 - [x] Update migrations: remove `customer` from org type CHECK, remove `customer` buyer type from trade_rules CHECK if needed
 
 ### Frontend (remaining)
@@ -41,11 +41,11 @@ This project now follows a simplified role model:
 
 - [x] `docs/scms_need.md` created (this file)
 - [x] `docs/update.md` deleted
-- [ ] Update `README.md`
-- [ ] Update `docs/scms-trade-rules.md`
-- [ ] Update `docs/endpoints.md`
-- [ ] Update `docs/credentials.md`
-- [ ] Update `docs/SCMS_TECHNOLOGY_ARCHITECTURE.md`
+- [x] Update `README.md`
+- [x] Update `docs/scms-trade-rules.md`
+- [x] Update `docs/endpoints.md`
+- [x] Update `docs/credentials.md`
+- [x] Update `docs/SCMS_TECHNOLOGY_ARCHITECTURE.md`
 
 ## Trade rules after changes
 
