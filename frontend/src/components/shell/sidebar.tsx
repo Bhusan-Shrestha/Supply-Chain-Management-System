@@ -78,7 +78,7 @@ export function Sidebar({ user, onNavigate }: { user: SessionUser; onNavigate?: 
         </p>
       </div>
 
-      <nav aria-label="Main" className="mt-4 flex-1 overflow-y-auto px-3 pb-6">
+      <nav aria-label="Main" className="mt-4 flex-1 no-scrollbar overflow-y-auto px-3 pb-6">
         {groups.map((group) => (
           <div key={group.id} className="mt-5 first:mt-0">
             {group.label && (
