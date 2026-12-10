@@ -1,8 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useParams } from 'next/navigation';
+import Link from 'next/link';
 import { z } from 'zod';
-import { Truck, ClipboardList, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Truck } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -14,11 +16,18 @@ import { ApiError } from '@/lib/problem';
 
 const shipmentSchema = z.object({
   id: z.string(),
-  organizationId: z.string(),
   orderId: z.string(),
-  warehouseId: z.string(),
-  shipmentNumber: z.string(),
+  carrier: z.string().nullable().optional(),
+  trackingNumber: z.string().nullable().optional(),
   status: z.string(),
+  sourceWarehouseId: z.string().nullable().optional(),
+  deliveryAddress: z.string().nullable().optional(),
+  expectedDate: z.string().nullable().optional(),
+  shipmentNote: z.string().nullable().optional(),
+  returnReason: z.string().nullable().optional(),
+  assignedAt: z.string().nullable().optional(),
+  dispatchedAt: z.string().nullable().optional(),
+  deliveredAt: z.string().nullable().optional(),
   createdAt: z.string(),
 });
 
@@ -35,108 +44,80 @@ const STATUS_BADGE: Record<string, string> = {
   pending: 'neutral',
   assigned: 'info',
   dispatched: 'info',
+  in_transit: 'info',
   delivered: 'ok',
+  returned: 'danger',
 };
 
-export default async function ShipmentDetailPage({ params }: { params: Promise<{ shipmentId: string }> }) {
-  const { shipmentId } = await params;
+export default function ShipmentDetailPage() {
+  const params = useParams<{ shipmentId: string }>();
+  const shipmentId = params.shipmentId;
 
-  let shipment: Shipment | null = null;
-  let errorMsg: string | null = null;
-
-  try {
-    const res = await api.get(`/shipments/${shipmentId}`, shipmentSchema);
-    shipment = res;
-  } catch (err) {
-    errorMsg = err instanceof Error ? err.message : 'Failed to load shipment';
-  }
-
-  if (errorMsg || !shipment) return <Alert tone="danger">{errorMsg || 'Failed to load shipment'}</Alert>;
-
-  const currentStepIndex = STATUS_STEPS.findIndex((s) => s.id === shipment.status);
-  const currentStep: { id: string; label: string } = STATUS_STEPS[currentStepIndex >= 0 ? currentStepIndex : 0]!;
-
-  const [workingId, setWorkingId] = useState<string | null>(null);
+  const [shipment, setShipment] = useState<Shipment | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
+  const [carrier, setCarrier] = useState('');
+  const [trackingNumber, setTrackingNumber] = useState('');
 
-  const [assignTo, setAssignTo] = useState('');
+  const load = useCallback(async () => {
+    setLoading(true);
+    setNotFound(null);
+    try {
+      const res = await api.get(`/shipments/${shipmentId}`, shipmentSchema);
+      setShipment(res);
+      setCarrier(res.carrier ?? '');
+      setTrackingNumber(res.trackingNumber ?? '');
+    } catch (err) {
+      setNotFound(err instanceof Error ? err.message : 'Failed to load shipment');
+    } finally {
+      setLoading(false);
+    }
+  }, [shipmentId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const transition = async (action: 'assign' | 'dispatch' | 'deliver' | 'return', body?: unknown) => {
-    setWorkingId(shipmentId);
+    setWorking(true);
     setFailure(null);
     try {
-      await api.post(`/shipments/${shipmentId}/${action}`, body);
-      setAssignTo('');
-      window.location.reload();
+      await api.post(`/shipments/${shipmentId}/${action}`, body ?? {});
+      await load();
     } catch (err) {
       if (err instanceof ApiError) setFailure(err);
       else setFailure(new ApiError({ status: 0, code: 'transition_failed', title: `Failed to ${action} shipment` }));
     } finally {
-      setWorkingId(null);
+      setWorking(false);
     }
   };
+
+  if (loading) return <div className="py-12 text-center text-sm text-ink-soft">Loading shipment...</div>;
+  if (notFound || !shipment) return <Alert tone="danger">{notFound ?? 'Shipment not found'}</Alert>;
+
+  const currentStepIndex = STATUS_STEPS.findIndex((s) => s.id === shipment.status);
+  const currentStep = STATUS_STEPS[currentStepIndex >= 0 ? currentStepIndex : 0]!;
 
   return (
     <div>
       {failure && <Alert tone="danger">{failure.userMessage}</Alert>}
       <PageHeader
-        title={`Shipment ${shipment.shipmentNumber}`}
+        title={`Shipment ${shipment.trackingNumber ?? shipment.id.slice(0, 8)}`}
         description={`Order ${shipment.orderId} · ${currentStep.label}`}
         actions={
-          <div className="flex flex-wrap gap-2">
-            {shipment.status === 'pending' && (
-              <div className="flex items-center gap-2">
-                <Input
-                  type="text"
-                  value={assignTo}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAssignTo(e.target.value)}
-                  placeholder="Assign to user ID"
-                  className="w-48"
-                />
-                <Button
-                  loading={workingId === shipmentId}
-                  onClick={() => void transition('assign', { assignedTo: assignTo })}
-                  disabled={workingId !== null || !assignTo}
-                >
-                  Assign
-                </Button>
-                <Button
-                  loading={workingId === shipmentId}
-                  onClick={() => void transition('dispatch')}
-                  disabled={workingId !== null}
-                >
-                  Dispatch
-                </Button>
-              </div>
-            )}
-            {shipment.status === 'dispatched' && (
-              <Button
-                loading={workingId === shipmentId}
-                onClick={() => void transition('deliver')}
-                disabled={workingId !== null}
-              >
-                Deliver
-              </Button>
-            )}
-            {shipment.status === 'delivered' && (
-              <Button
-                variant="secondary"
-                loading={workingId === shipmentId}
-                onClick={() => void transition('return')}
-                disabled={workingId !== null}
-              >
-                Return to Sender
-              </Button>
-            )}
-            <Button variant="secondary" onClick={() => window.location.reload()}>
-              Refresh
-            </Button>
-          </div>
+          <Link
+            href="/shipments"
+            className="inline-flex items-center gap-1.5 text-sm text-ink-soft hover:text-ink"
+          >
+            <ArrowLeft className="size-4" /> Back to shipments
+          </Link>
         }
       />
 
       <div className="grid gap-6 lg:grid-cols-4">
-        <div className="col-span-3">
+        <div className="lg:col-span-3">
           <div className="rounded-sm border border-rail p-6 bg-surface">
             <div className="flex flex-wrap gap-2 mb-6">
               {STATUS_STEPS.map((step) => (
@@ -154,75 +135,129 @@ export default async function ShipmentDetailPage({ params }: { params: Promise<{
                   </Badge>
                 </div>
               ))}
+              {shipment.status === 'returned' && <Badge tone="danger">Returned</Badge>}
             </div>
             <dl className="grid gap-4 md:grid-cols-2">
-              <dt className="text-ink-soft text-sm">Shipment Number</dt>
-              <dd className="text-ink font-mono">{shipment.shipmentNumber}</dd>
+              <dt className="text-ink-soft text-sm">Tracking Number</dt>
+              <dd className="text-ink font-mono">{shipment.trackingNumber || '—'}</dd>
+              <dt className="text-ink-soft text-sm">Carrier</dt>
+              <dd className="text-ink">{shipment.carrier || '—'}</dd>
               <dt className="text-ink-soft text-sm">Status</dt>
               <dd className="text-ink font-medium">
-                <Badge tone={(STATUS_BADGE as any)[shipment.status] ?? 'neutral'}>{shipment.status}</Badge>
+                <Badge tone={(STATUS_BADGE as Record<string, never>)[shipment.status] ?? 'neutral'}>
+                  {shipment.status}
+                </Badge>
               </dd>
               <dt className="text-ink-soft text-sm">Order ID</dt>
-              <dd className="text-ink">{shipment.orderId}</dd>
+              <dd className="text-ink font-mono">{shipment.orderId}</dd>
               <dt className="text-ink-soft text-sm">Warehouse ID</dt>
-              <dd className="text-ink">{shipment.warehouseId}</dd>
-              <dt className="text-ink-soft text-sm">Organization ID</dt>
-              <dd className="text-ink">{shipment.organizationId}</dd>
+              <dd className="text-ink font-mono">{shipment.sourceWarehouseId || '—'}</dd>
+              <dt className="text-ink-soft text-sm">Expected Date</dt>
+              <dd className="text-ink">
+                {shipment.expectedDate ? formatDateTime(shipment.expectedDate) : '—'}
+              </dd>
+              <dt className="text-ink-soft text-sm">Delivery Address</dt>
+              <dd className="text-ink">{shipment.deliveryAddress || '—'}</dd>
+              <dt className="text-ink-soft text-sm">Note</dt>
+              <dd className="text-ink">{shipment.shipmentNote || '—'}</dd>
+              {shipment.returnReason && (
+                <>
+                  <dt className="text-ink-soft text-sm">Return Reason</dt>
+                  <dd className="text-ink">{shipment.returnReason}</dd>
+                </>
+              )}
               <dt className="text-ink-soft text-sm">Created</dt>
               <dd className="text-ink">{formatDateTime(shipment.createdAt)}</dd>
+              <dt className="text-ink-soft text-sm">Assigned</dt>
+              <dd className="text-ink">
+                {shipment.assignedAt ? formatDateTime(shipment.assignedAt) : '—'}
+              </dd>
+              <dt className="text-ink-soft text-sm">Dispatched</dt>
+              <dd className="text-ink">
+                {shipment.dispatchedAt ? formatDateTime(shipment.dispatchedAt) : '—'}
+              </dd>
+              <dt className="text-ink-soft text-sm">Delivered</dt>
+              <dd className="text-ink">
+                {shipment.deliveredAt ? formatDateTime(shipment.deliveredAt) : '—'}
+              </dd>
             </dl>
           </div>
         </div>
-        <div className="col-span-1">
+
+        <div className="lg:col-span-1">
           <div className="rounded-sm border border-rail p-6 bg-surface">
-            <h3 className="text-sm font-semibold text-ink mb-4">Actions</h3>
+            <h3 className="text-sm font-semibold text-ink mb-4 flex items-center gap-2">
+              <Truck className="size-4" /> Actions
+            </h3>
+
             {shipment.status === 'pending' && (
-              <div className="space-y-2">
+              <div className="space-y-3">
                 <Input
                   type="text"
-                  value={assignTo}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAssignTo(e.target.value)}
-                  placeholder="Assign to user ID"
+                  value={carrier}
+                  onChange={(e) => setCarrier(e.target.value)}
+                  placeholder="Carrier name"
                 />
                 <Button
-                  className="w-full mb-3"
-                  loading={workingId === shipmentId}
-                  onClick={() => void transition('assign', { assignedTo: assignTo })}
-                  disabled={workingId !== null || !assignTo}
+                  className="w-full"
+                  loading={working}
+                  onClick={() => void transition('assign', { carrier })}
+                  disabled={working || !carrier.trim()}
                 >
-                  Assign Shipment
-                </Button>
-                <Button
-                  className="w-full mb-3"
-                  loading={workingId === shipmentId}
-                  onClick={() => void transition('dispatch')}
-                  disabled={workingId !== null}
-                >
-                  Dispatch Shipment
+                  Assign carrier
                 </Button>
               </div>
             )}
+
+            {shipment.status === 'assigned' && (
+              <div className="space-y-3">
+                <Input
+                  type="text"
+                  value={trackingNumber}
+                  onChange={(e) => setTrackingNumber(e.target.value)}
+                  placeholder="Tracking number"
+                />
+                <Button
+                  className="w-full"
+                  loading={working}
+                  onClick={() => void transition('dispatch', { trackingNumber })}
+                  disabled={working || !trackingNumber.trim()}
+                >
+                  Dispatch
+                </Button>
+              </div>
+            )}
+
             {shipment.status === 'dispatched' && (
               <Button
-                className="w-full mt-3"
-                loading={workingId === shipmentId}
+                className="w-full"
+                loading={working}
                 onClick={() => void transition('deliver')}
-                disabled={workingId !== null}
+                disabled={working}
               >
-                Mark as Delivered
+                Mark as delivered
               </Button>
             )}
+
             {shipment.status === 'delivered' && (
               <Button
                 variant="secondary"
-                className="w-full mt-3"
-                loading={workingId === shipmentId}
-                onClick={() => void transition('return')}
-                disabled={workingId !== null}
+                className="w-full"
+                loading={working}
+                onClick={() => void transition('return', { reason: 'Return to sender' })}
+                disabled={working}
               >
-                Return to Sender
+                Return to sender
               </Button>
             )}
+
+            {(shipment.status === 'returned' || shipment.status === 'in_transit') && (
+              <p className="text-sm text-ink-soft">No actions available for this status.</p>
+            )}
+
+            <Button variant="secondary" className="w-full mt-3" onClick={() => void load()}>
+              Refresh
+            </Button>
           </div>
         </div>
       </div>

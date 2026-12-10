@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useParams } from 'next/navigation';
 import { z } from 'zod';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
@@ -26,29 +27,25 @@ const claimSchema = z.object({
   id: z.string(),
   orderId: z.string(),
   organizationId: z.string(),
-  claimantId: z.string(),
+  claimantId: z.string().nullable().optional(),
   reason: z.string(),
-  amount: z.string().nullable(),
-  status: z.enum(['open', 'approved', 'rejected']),
-  decidedBy: z.string().nullable(),
-  decidedAt: z.string().nullable(),
+  amount: z.string().nullable().optional(),
+  status: z.enum(['pending', 'approved', 'rejected']),
+  decidedBy: z.string().nullable().optional(),
+  decidedAt: z.string().nullable().optional(),
   createdAt: z.string(),
 });
 
 type Claim = z.infer<typeof claimSchema>;
 
 const createClaimSchema = z.strictObject({
-  orderId: z.string().uuid(),
   reason: z.string().trim().min(2).max(1000),
   amount: z.string().regex(/^\d+\.\d{2}$/).optional(),
 });
 
-export default async function OrderClaimsPage({
-  params,
-}: {
-  params: Promise<{ orderId: string }>;
-}) {
-  const { orderId } = await params;
+export default function OrderClaimsPage() {
+  const params = useParams<{ orderId: string }>();
+  const orderId = params.orderId;
   const canView = useCan('order.view');
   const canDecide = useCan('return.decide');
 
@@ -81,7 +78,7 @@ export default async function OrderClaimsPage({
       await api.post(
         `/orders/${orderId}/claims`,
         { orderId, reason, amount: amount || undefined },
-        createClaimSchema,
+        claimSchema,
       );
       setReason('');
       setAmount('');
@@ -208,7 +205,7 @@ export default async function OrderClaimsPage({
                       {new Date(claim.createdAt).toLocaleDateString()}
                     </TableCell>
                     <TableCell>
-                      {claim.status === 'open' && canDecide ? (
+                      {claim.status === 'pending' && canDecide ? (
                         <div className="flex gap-2">
                           <Button
                             size="sm"
@@ -231,7 +228,7 @@ export default async function OrderClaimsPage({
                         </div>
                       ) : (
                         <span className="text-ink-soft text-xs">
-                          {claim.status === 'open' ? 'Pending decision' : 'Decided'}
+                          {claim.status === 'pending' ? 'Pending decision' : 'Decided'}
                         </span>
                       )}
                     </TableCell>

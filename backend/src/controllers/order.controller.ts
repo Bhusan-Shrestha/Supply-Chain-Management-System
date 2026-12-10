@@ -268,7 +268,7 @@ export const orderController = {
   },
 
   async createClaim(req: Request, res: Response) {
-    const { orderId } = z.object({ orderId: z.string().uuid() }).parse(req.params);
+    const { id: orderId } = z.object({ id: z.string().uuid() }).parse(req.params);
     const { reason, amount } = z.object({
       reason: z.string().min(2).max(1000),
       amount: z.string().regex(/^\d+\.\d{2}$/).optional(),
@@ -280,13 +280,13 @@ export const orderController = {
   },
 
   async listClaims(req: Request, res: Response) {
-    const { orderId } = z.object({ orderId: z.string().uuid() }).parse(req.params);
+    const { id: orderId } = z.object({ id: z.string().uuid() }).parse(req.params);
     const claims = await orderModel.listClaimsByOrder(orderId);
     res.json(claims);
   },
 
   async createReturnFromOrder(req: Request, res: Response) {
-    const { orderId } = z.object({ orderId: z.string().uuid() }).parse(req.params);
+    const { id: orderId } = z.object({ id: z.string().uuid() }).parse(req.params);
     const { reason } = z.object({ reason: z.string().min(2).max(1000) }).parse(req.body);
     const user = req.user;
     const orgId = user.organizationId ?? null;
@@ -295,7 +295,7 @@ export const orderController = {
   },
 
   async createCreditNoteFromOrder(req: Request, res: Response) {
-    const { orderId } = z.object({ orderId: z.string().uuid() }).parse(req.params);
+    const { id: orderId } = z.object({ id: z.string().uuid() }).parse(req.params);
     const { amount, reason } = z.object({
       amount: z.string().regex(/^\d+\.\d{2}$/),
       reason: z.string().min(2).max(1000),
@@ -307,7 +307,7 @@ export const orderController = {
   },
 
   async listCreditNotesByOrder(req: Request, res: Response) {
-    const { orderId } = z.object({ orderId: z.string().uuid() }).parse(req.params);
+    const { id: orderId } = z.object({ id: z.string().uuid() }).parse(req.params);
     const notes = await orderModel.listCreditNotesByOrder(orderId);
     res.json(notes);
   },

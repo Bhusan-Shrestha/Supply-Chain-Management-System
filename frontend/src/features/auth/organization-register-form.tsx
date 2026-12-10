@@ -436,13 +436,6 @@ export function OrganizationRegisterForm() {
           {isSubmitting ? 'Sending registration' : 'Send registration'}
         </Button>
       </form>
-
-      <p className="mt-6 text-sm text-ink-soft">
-        Already registered?{' '}
-        <Link href="/login" className="font-medium text-ink underline underline-offset-4">
-          Sign in
-        </Link>
-      </p>
     </div>
   );
 }

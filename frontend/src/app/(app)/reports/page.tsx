@@ -39,21 +39,24 @@ const exportsResponseSchema = z.object({
   items: z.array(
     z.object({
       id: z.string(),
-      organizationId: z.string(),
+      organizationId: z.string().nullable(),
       type: z.string(),
       reportType: z.string(),
       status: z.string(),
-      downloadUrl: z.string().optional(),
+      downloadUrl: z.string().nullable().optional(),
       createdAt: z.string(),
     }),
   ),
-  meta: z.object({ total: z.number(), page: z.number(), limit: z.number() }),
+  meta: z.object({
+    total: z.number(),
+    hasMore: z.boolean(),
+    nextCursor: z.string().nullable().optional(),
+  }),
 });
 
 type Export = z.infer<typeof exportsResponseSchema>['items'][number];
 
 const createExportSchema = z.object({
-  organizationId: z.string().uuid(),
   type: z.enum(['pdf', 'excel']),
   reportType: z.enum(['orders', 'inventory']),
 });
@@ -87,6 +90,11 @@ function ReportsContent() {
   }, []);
 
   const loadExports = useCallback(async () => {
+    if (!canExport) {
+      setExports([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setFailure(null);
     try {
@@ -101,7 +109,7 @@ function ReportsContent() {
     } finally {
       setLoading(false);
     }
-  }, [search]);
+  }, [search, canExport]);
 
   useEffect(() => {
     void loadDashboards();
@@ -181,6 +189,8 @@ function ReportsContent() {
         )}
       </div>
 
+      {canExport && (
+      <>
       <div className="mb-6 flex items-center justify-between gap-4">
         <div className="relative w-full max-w-sm">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
@@ -258,6 +268,8 @@ function ReportsContent() {
           </div>
         </Sheet>
       )}
+      </>
+      )}
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
@@ -286,7 +298,6 @@ function ReportsContent() {
                   e.preventDefault();
                   const fd = new FormData(e.currentTarget);
                   onExport({
-                    organizationId: fd.get('organizationId') as string,
                     type: fd.get('type') as any,
                     reportType: fd.get('reportType') as any,
                   });
@@ -294,11 +305,6 @@ function ReportsContent() {
                 noValidate
                 className="space-y-4"
               >
-                <Field label="Organization ID">
-                  {(c) => (
-                    <Input {...c} placeholder="Organization UUID" name="organizationId" required />
-                  )}
-                </Field>
                 <Field label="Format">
                   {(c) => (
                     <select {...c} name="type" required className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink">

@@ -28,13 +28,20 @@ export const claimModel = {
   },
 
   /** Create a claim. */
-  async create(id: string, orderId: string, orgId: string | null, reason: string) {
+  async create(
+    id: string,
+    orderId: string,
+    orgId: string | null,
+    reason: string,
+    claimantId: string | null = null,
+    amount: string | null = null,
+  ) {
     await pool.query(
-      `INSERT INTO claims (id, order_id, organization_id, reason, status, created_at)
-       VALUES ($1, $2, $3, $4, 'pending', NOW())`,
-      [id, orderId, orgId, reason],
+      `INSERT INTO claims (id, order_id, organization_id, claimant_id, reason, amount, status, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 'pending', NOW())`,
+      [id, orderId, orgId, claimantId, reason, amount],
     );
-    return { id, orderId, reason, status: 'pending' };
+    return { id, orderId, claimantId, reason, amount, status: 'pending' };
   },
 
   /** Decide on a claim (approve/reject). */

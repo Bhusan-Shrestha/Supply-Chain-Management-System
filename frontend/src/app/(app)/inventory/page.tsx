@@ -4,9 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
-import { ArrowDownLeft, ArrowUpRight, Boxes, ClipboardList, Plus, Truck, X } from 'lucide-react';
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Boxes, ClipboardList, Plus, Truck, X } from 'lucide-react';
 import {
   recordStockMovementSchema,
+  createReservationSchema,
   type StockBalance,
   type StockMovement,
 } from '@scms/schemas';
@@ -82,6 +83,15 @@ const nearExpiryResponseSchema = z.array(
   }),
 );
 
+const warehousesResponseSchema = z.object({
+  data: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+    }),
+  ),
+});
+
 type MovementInput = z.input<typeof recordStockMovementSchema>;
 type ReservationInput = z.input<typeof createReservationSchema>;
 
@@ -153,7 +163,13 @@ function InventoryContent() {
       setBalances(balRes);
       setProducts((prodRes.data ?? []).map((p) => ({ id: p.id, name: p.name })));
       setWarehouses((whRes.data ?? []).map((w) => ({ id: w.id, name: w.name })));
-      setMovements(movRes);
+      setMovements(
+        movRes.map((m) => ({
+          ...m,
+          reference: m.reference ?? undefined,
+          batchId: m.batchId ?? undefined,
+        })),
+      );
       setReservations(resRes);
       setNearExpiry(neRes);
     } catch (err) {

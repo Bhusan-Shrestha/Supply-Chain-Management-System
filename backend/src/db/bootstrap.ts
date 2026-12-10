@@ -8,7 +8,7 @@ const migrationLockId = 734923846;
 const organizationAdminPermissions = [
   'org.view', 'org.update',
   'user.view', 'user.create', 'user.update', 'user.deactivate',
-  'user.reset_password', 'group.view', 'group.manage', 'permission.assign', 'product.view',
+  'user.reset_password', 'permission.assign', 'product.view',
   'product.create', 'product.update', 'product.delete', 'price.update', 'batch.manage',
   'pricing.manage', 'discount.manage', 'review.reply', 'warehouse.view',
   'warehouse.manage', 'location.manage', 'inventory.view', 'stock.receive', 'stock.adjust',
@@ -17,7 +17,8 @@ const organizationAdminPermissions = [
   'order.receive', 'shipment.view', 'shipment.create', 'shipment.assign', 'shipment.dispatch',
   'shipment.deliver', 'credit.manage', 'statement.view', 'return.request', 'return.view', 'return.decide',
   'return.receive', 'approval.manage_rules', 'approval.decide', 'dashboard.view',
-  'report.view', 'report.export', 'audit.view',
+  'report.view', 'report.export', 'audit.view', 'notification.view',
+  'address.manage', 'review.write', 'cart.manage',
 ];
 
 const demoOrganizations = [
@@ -192,7 +193,7 @@ async function seedDemoUsers(demoPassword: string): Promise<void> {
            approved, verified, active
          )
          VALUES ($1, $2, $3, $4, $5, $6, true, true, true)
-         ON CONFLICT (email) DO NOTHING`,
+         ON CONFLICT (email) DO UPDATE SET permissions = EXCLUDED.permissions`,
         [
           user.name,
           user.email,

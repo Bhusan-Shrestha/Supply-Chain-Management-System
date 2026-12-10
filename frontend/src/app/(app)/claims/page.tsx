@@ -22,12 +22,12 @@ const claimsResponseSchema = z.array(
     id: z.string(),
     orderId: z.string(),
     organizationId: z.string(),
+    claimantId: z.string().nullable().optional(),
     reason: z.string(),
-    amount: z.string().nullable(),
+    amount: z.string().nullable().optional(),
     status: z.string(),
-    decisionBy: z.string().nullable(),
-    decisionReason: z.string().nullable(),
-    decidedAt: z.string().nullable(),
+    decidedBy: z.string().nullable().optional(),
+    decidedAt: z.string().nullable().optional(),
     createdAt: z.string(),
   }),
 );
@@ -43,7 +43,7 @@ const createClaimSchema = z.object({
 type CreateClaimInput = z.input<typeof createClaimSchema>;
 
 const STATUS_BADGE: Record<string, 'neutral' | 'ok' | 'warn' | 'danger' | 'info' | 'signal'> = {
-  open: 'neutral',
+  pending: 'neutral',
   approved: 'ok',
   rejected: 'danger',
 };
@@ -156,7 +156,7 @@ function ClaimsContent() {
                   <p className="text-xs text-ink-soft font-mono">{c.id}</p>
                 </div>
                 <div className="flex items-end gap-2">
-                  {c.status === 'open' && canDecide ? (
+                  {c.status === 'pending' && canDecide ? (
                     <div className="flex gap-1">
                       <Button size="sm" onClick={() => void decide(c.id, 'approve', '')}>
                         Approve

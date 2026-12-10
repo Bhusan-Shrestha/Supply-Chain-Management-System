@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useParams } from 'next/navigation';
 import { z } from 'zod';
 import { Warehouse as WarehouseIcon, Boxes, Truck, ClipboardList, X, ArrowLeft } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
@@ -39,8 +40,9 @@ const balancesSchema = z.array(
   }),
 );
 
-export default async function WarehouseDetailPage({ params }: { params: Promise<{ warehouseId: string }> }) {
-  const { warehouseId } = await params;
+export default function WarehouseDetailPage() {
+  const params = useParams<{ warehouseId: string }>();
+  const warehouseId = params.warehouseId;
 
   const [warehouse, setWarehouse] = useState<Warehouse | null>(null);
   const [balances, setBalances] = useState<Array<{

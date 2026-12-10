@@ -145,6 +145,16 @@
   }
 }
 
+/* Scroll areas that stay scrollable but never show a scrollbar. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* Headlines use the condensed end of the width axis, like freight signage. */
 @utility font-display {
   font-stretch: 75%;
