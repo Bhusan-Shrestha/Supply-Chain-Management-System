@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { z } from 'zod';
 import { ClipboardList, Plus, Search, Truck, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
@@ -21,10 +22,10 @@ const shipmentsResponseSchema = z.object({
   data: z.array(
     z.object({
       id: z.string(),
-      organizationId: z.string(),
       orderId: z.string(),
-      warehouseId: z.string(),
-      shipmentNumber: z.string(),
+      carrier: z.string().nullable().optional(),
+      trackingNumber: z.string().nullable().optional(),
+      sourceWarehouseId: z.string().nullable().optional(),
       status: z.string(),
       createdAt: z.string(),
     }),
@@ -34,8 +35,6 @@ const shipmentsResponseSchema = z.object({
 
 const createShipmentSchema = z.object({
   orderId: z.string().uuid(),
-  warehouseId: z.string().uuid(),
-  shipmentNumber: z.string().trim().min(1).max(50),
 });
 
 type Shipment = z.infer<typeof shipmentsResponseSchema>['data'][number];
@@ -56,7 +55,6 @@ function ShipmentsContent() {
   const [formError, setFormError] = useState<string | null>(null);
   const canCreate = useCan('shipment.create');
   const canView = useCan('shipment.view');
-
   const loadShipments = useCallback(async () => {
     setLoading(true);
     setFailure(null);
@@ -82,7 +80,10 @@ function ShipmentsContent() {
     if (!search.trim()) return shipments;
     const q = search.toLowerCase();
     return shipments.filter(
-      (s) => s.shipmentNumber.toLowerCase().includes(q) || s.orderId.toLowerCase().includes(q),
+      (s) =>
+        (s.trackingNumber ?? '').toLowerCase().includes(q) ||
+        (s.carrier ?? '').toLowerCase().includes(q) ||
+        s.orderId.toLowerCase().includes(q),
     );
   }, [shipments, search]);
 
@@ -98,20 +99,6 @@ function ShipmentsContent() {
         if (err instanceof ApiError) setFormError(err.userMessage);
         else setFormError('Unable to create shipment');
       });
-  };
-
-  const [workingId, setWorkingId] = useState<string | null>(null);
-  const transition = async (id: string, action: 'dispatch' | 'deliver') => {
-    setWorkingId(id);
-    try {
-      await api.post(`/shipments/${id}/${action}`, {});
-      await loadShipments();
-    } catch (err) {
-      if (err instanceof ApiError) setFormError(err.userMessage);
-      else setFormError(`Unable to ${action} shipment`);
-    } finally {
-      setWorkingId(null);
-    }
   };
 
   return (
@@ -139,7 +126,7 @@ function ShipmentsContent() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by shipment number or order ID..."
+            placeholder="Search by tracking number, carrier or order ID..."
             className="h-10 w-full rounded-sm border border-rail-strong bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-faint hover:border-ink-faint focus:border-signal focus:outline-none"
           />
         </div>
@@ -168,9 +155,10 @@ function ShipmentsContent() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-rail bg-sunken/40 text-xs font-semibold uppercase tracking-wider text-ink-soft">
                 <tr>
-                  <th className="px-5 py-3.5">Shipment #</th>
+                  <th className="px-5 py-3.5">Shipment</th>
                   <th className="px-5 py-3.5">Order ID</th>
-                  <th className="px-5 py-3.5">Warehouse ID</th>
+                  <th className="px-5 py-3.5">Carrier</th>
+                  <th className="px-5 py-3.5">Tracking #</th>
                   <th className="px-5 py-3.5">Status</th>
                   <th className="px-5 py-3.5">Created</th>
                   <th className="px-5 py-3.5 text-right">Action</th>
@@ -180,13 +168,16 @@ function ShipmentsContent() {
                 {filtered.map((s) => (
                   <tr key={s.id} className="transition-colors hover:bg-sunken/20">
                     <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-bold text-ink">
-                      {s.shipmentNumber}
+                      {s.id.slice(0, 8)}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs text-ink-soft">
                       {s.orderId}
                     </td>
+                    <td className="whitespace-nowrap px-5 py-3.5 text-xs text-ink-soft">
+                      {s.carrier || '—'}
+                    </td>
                     <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs text-ink-soft">
-                      {s.warehouseId}
+                      {s.trackingNumber || '—'}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5">
                       <Badge tone={STATUS_BADGE[s.status] ?? 'neutral'}>{s.status}</Badge>
@@ -195,29 +186,12 @@ function ShipmentsContent() {
                       {formatDateTime(s.createdAt)}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-right">
-                      <div className="flex gap-2">
-                        {s.status === 'pending' && (
-                          <Button
-                            size="sm"
-                            loading={workingId === s.id}
-                            onClick={() => void transition(s.id, 'dispatch')}
-                            disabled={workingId !== null}
-                          >
-                            Dispatch
-                          </Button>
-                        )}
-                        {s.status === 'dispatched' && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            loading={workingId === s.id}
-                            onClick={() => void transition(s.id, 'deliver')}
-                            disabled={workingId !== null}
-                          >
-                            Deliver
-                          </Button>
-                        )}
-                      </div>
+                      <Link
+                        href={`/shipments/${s.id}`}
+                        className="text-sm text-signal underline underline-offset-4"
+                      >
+                        Open
+                      </Link>
                     </td>
                   </tr>
                 ))}
@@ -234,7 +208,7 @@ function ShipmentsContent() {
               <div>
                 <SheetTitle>Create shipment</SheetTitle>
                 <p className="mt-1 text-xs text-ink-soft">
-                  Link an order to a warehouse and give the shipment a number.
+                  Link an order that is in Processing status to a new shipment.
                 </p>
               </div>
               <button
@@ -255,8 +229,6 @@ function ShipmentsContent() {
                   const fd = new FormData(e.currentTarget);
                   onCreate({
                     orderId: fd.get('orderId') as string,
-                    warehouseId: fd.get('warehouseId') as string,
-                    shipmentNumber: fd.get('shipmentNumber') as string,
                   });
                 }}
                 noValidate
@@ -265,21 +237,11 @@ function ShipmentsContent() {
                 <Field label="Order ID">
                   {(c) => <Input {...c} placeholder="Order UUID" name="orderId" required />}
                 </Field>
-                <Field label="Warehouse ID">
-                  {(c) => <Input {...c} placeholder="Warehouse UUID" name="warehouseId" required />}
-                </Field>
-                <Field label="Shipment number">
-                  {(c) => (
-                    <Input {...c} placeholder="e.g. SH-0102" name="shipmentNumber" required />
-                  )}
-                </Field>
                 <SheetFooter className="border-t border-rail pt-4 flex justify-end gap-3">
                   <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
                     Cancel
                   </Button>
-                  <Button type="submit" disabled={workingId !== null}>
-                    Create shipment
-                  </Button>
+                  <Button type="submit">Create shipment</Button>
                 </SheetFooter>
               </form>
             </SheetBody>

@@ -1,7 +1,7 @@
 const organizationPermissions = new Set([
   'org.view', 'org.update',
   'user.view', 'user.create', 'user.update', 'user.deactivate', 'user.reset_password',
-  'group.view', 'group.manage', 'permission.assign',
+  'permission.assign',
   'product.view', 'product.create', 'product.update', 'product.delete', 'price.update',
   'batch.manage', 'pricing.manage', 'discount.manage', 'review.reply',
   'warehouse.view', 'warehouse.manage', 'location.manage',

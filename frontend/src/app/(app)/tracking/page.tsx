@@ -11,7 +11,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { Toaster } from '@/components/ui/toaster';
 import { useToast } from '@/components/ui/use-toast';
 import { api } from '@/lib/api';
 import { formatDateTime, formatNpr } from '@/lib/format';
@@ -158,7 +157,6 @@ function TrackingPage() {
 
   return (
     <div>
-      <Toaster />
       <PageHeader
         title="Order Tracking"
         description="Track orders and product batches by order number or batch number."

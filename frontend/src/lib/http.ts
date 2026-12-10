@@ -53,9 +53,30 @@ export async function rawRequest<T = undefined>(
     const res = await fetch(`${BASE}${path}`, init);
 
     const requestId = res.headers.get('X-Request-Id');
-    const payload: unknown = res.status === 204 ? undefined : await res.json().catch(() => undefined);
+
+    let payload: unknown;
+    let jsonParseFailed = false;
+    if (res.status === 204) {
+      payload = undefined;
+    } else {
+      try {
+        payload = await res.json();
+      } catch {
+        // The body is not valid JSON (for example an HTML error page from a failed proxy).
+        // That is a network/service problem, not a schema mismatch.
+        jsonParseFailed = true;
+        payload = undefined;
+      }
+    }
 
     if (!res.ok) throw apiErrorFromResponse(res.status, payload, requestId);
+
+    // If the body wasn't valid JSON at all, the server sent something this app cannot parse.
+    // Surface it as a service problem rather than a schema mismatch (bad_response).
+    if (jsonParseFailed) {
+      throw networkError();
+    }
+
     return schema ? parse(schema, payload, requestId) : (undefined as T);
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err;

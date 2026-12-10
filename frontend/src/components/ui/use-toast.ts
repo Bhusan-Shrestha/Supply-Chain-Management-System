@@ -105,6 +105,8 @@ export function toast(props: Toast) {
     },
   });
 
+  window.setTimeout(dismiss, 5_000);
+
   return {
     id,
     dismiss,

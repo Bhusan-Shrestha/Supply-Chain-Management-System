@@ -1,25 +1,17 @@
 import type { Route } from 'next';
 import {
+  BarChart,
+  Boxes,
   Building2,
-  Bell,
+  CircleUser,
   ClipboardList,
   Factory,
   FileClock,
-  KeyRound,
   LayoutDashboard,
-  MapPin,
   Package,
   ShieldCheck,
-  ShoppingBag,
-  ShoppingCart,
-  Star,
-  Tags,
   Truck,
   Undo2,
-  Users,
-  Warehouse,
-  BarChart,
-  CircleUser,
   type LucideIcon,
 } from 'lucide-react';
 import type { OrgType, Permission, RoleKind, SessionUser } from '@scms/schemas';
@@ -86,8 +78,8 @@ export const NAV: NavGroup[] = [
       },
       {
         id: 'inventory',
-        label: 'Inventory & Warehouses',
-        icon: Warehouse,
+        label: 'Inventory',
+        icon: Boxes,
         href: '/inventory',
         status: 'ready',
         kinds: ORG,
@@ -141,15 +133,6 @@ export const NAV: NavGroup[] = [
         anyOf: ['return.view'],
       },
       {
-        id: 'discounts',
-        label: 'Discounts',
-        icon: Tags,
-        href: '/discounts',
-        status: 'ready',
-        kinds: ORG,
-        anyOf: ['discount.manage'],
-      },
-      {
         id: 'claims',
         label: 'Claims',
         icon: ClipboardList,
@@ -174,15 +157,6 @@ export const NAV: NavGroup[] = [
     label: 'Administration',
     items: [
       {
-        id: 'groups',
-        label: 'Groups and permissions',
-        icon: KeyRound,
-        href: '/groups',
-        status: 'ready',
-        kinds: ORG,
-        anyOf: ['group.view'],
-      },
-      {
         id: 'approvals',
         label: 'Approvals',
         icon: ShieldCheck,
@@ -202,7 +176,7 @@ export const NAV: NavGroup[] = [
       },
       {
         id: 'organization',
-        label: 'Organization',
+        label: 'Organizations',
         icon: Building2,
         href: '/organizations',
         status: 'ready',

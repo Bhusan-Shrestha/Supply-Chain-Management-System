@@ -105,7 +105,7 @@ export const shipmentModel = {
   /** Return to sender (delivered -> returned). */
   async returnShipment(id: string, reason: string, orgId: string | null, userId: string) {
     const result = await pool.query(
-      `UPDATE shipments s SET status = 'returned', return_reason = $1, updated_at = NOW()
+      `UPDATE shipments s SET status = 'returned', return_reason = $1
        FROM orders o
        WHERE s.id = $2 AND o.id = s.order_id AND s.status = 'delivered'
          AND (($3::uuid IS NOT NULL AND (
