@@ -26,17 +26,23 @@ RUN pnpm run build
 # Stage 2: Runtime
 FROM node:22-alpine AS runner
 
-WORKDIR /app/backend
+WORKDIR /app
 
 ENV NODE_ENV=production
 
 RUN corepack enable && corepack prepare pnpm@12.18.0 --activate
 
-COPY --from=builder /app/backend/package.json ./package.json
-COPY --from=builder /app/pnpm-lock.yaml ./pnpm-lock.yaml
-COPY --from=builder /app/backend/dist ./dist
-COPY --from=builder /app/backend/migrations ./migrations
+# pnpm store (root node_modules) provides the .pnpm content-addressable store.
+# backend/node_modules holds symlinks to each direct dependency (e.g. dotenv).
+# Those symlinks use relative paths like ../../node_modules/.pnpm/... which
+# resolve correctly because root node_modules lives at /app/node_modules.
 COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/backend/package.json ./backend/package.json
+COPY --from=builder /app/backend/dist ./backend/dist
+COPY --from=builder /app/backend/migrations ./backend/migrations
+
+WORKDIR /app/backend
+COPY --from=builder /app/backend/node_modules ./node_modules
 
 EXPOSE 4000
 
