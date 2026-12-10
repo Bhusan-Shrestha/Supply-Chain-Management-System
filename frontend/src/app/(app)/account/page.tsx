@@ -1,112 +1,367 @@
 'use client';
 
-import { Check, Minus } from 'lucide-react';
-import { PERMISSION_CATALOG, type Permission } from '@scms/schemas';
+import { useState } from 'react';
+import { z } from 'zod';
+import { KeyRound, Save, UserRound } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
-import { Badge } from '@/components/ui/badge';
-import { Sheet, SheetBody, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { PasswordInput, PasswordRequirements } from '@/components/ui/password-input';
+import { Sheet } from '@/components/ui/sheet';
+import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { ORG_TYPE_LABEL, ROLE_LABEL, describePermission } from '@/lib/labels';
-import { useUser } from '@/providers/auth';
+import { ROLE_LABEL } from '@/lib/labels';
+import { ApiError } from '@/lib/problem';
+import { useAuth, useUser } from '@/providers/auth';
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="grid gap-1 py-3 sm:grid-cols-[10rem_1fr] sm:gap-4">
-      <dt className="text-sm text-ink-soft">{label}</dt>
-      <dd className="min-w-0 break-words text-sm font-medium">{children}</dd>
-    </div>
-  );
+const profileSchema = z.object({
+  name: z.string().trim().min(1, 'Enter your name').max(120),
+  email: z.string().trim().email('Enter a valid email'),
+  phone: z.string().trim().max(30).optional(),
+});
+
+const passwordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Enter your current password'),
+    newPassword: z.string().min(10, 'New password must be at least 10 characters').max(128),
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "Passwords don't match",
+    path: ['confirmPassword'],
+  });
+
+type Tab = 'profile' | 'password';
+
+function fieldErrors(error: z.ZodError): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const issue of error.issues) {
+    const key = String(issue.path[0] ?? 'form');
+    if (!out[key]) out[key] = issue.message;
+  }
+  return out;
 }
 
 export default function AccountPage() {
   const user = useUser();
-  const held = new Set<Permission>(user.permissions);
-  const modules = Object.entries(PERMISSION_CATALOG);
-  const orgUser = user.kind === 'org_admin';
+  const { logout, refresh } = useAuth();
+  const [tab, setTab] = useState<Tab>('profile');
+  const [name, setName] = useState(user.name);
+  const [email, setEmail] = useState(user.email);
+  const [phone, setPhone] = useState(user.phone ?? '');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [failure, setFailure] = useState<ApiError | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+
+  const initials = user.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+
+  const resetProfile = () => {
+    setName(user.name);
+    setEmail(user.email);
+    setPhone(user.phone ?? '');
+    setErrors({});
+    setFailure(null);
+    setSuccess(null);
+  };
+
+  const resetPassword = () => {
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setErrors({});
+    setFailure(null);
+    setSuccess(null);
+  };
+
+  const switchTab = (next: Tab) => {
+    setTab(next);
+    setErrors({});
+    setFailure(null);
+    setSuccess(null);
+  };
+
+  const saveProfile = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setErrors({});
+    setFailure(null);
+    setSuccess(null);
+
+    const parsed = profileSchema.safeParse({ name, email, phone });
+    if (!parsed.success) {
+      setErrors(fieldErrors(parsed.error));
+      return;
+    }
+
+    setSavingProfile(true);
+    try {
+      await api.put('/me', {
+        name: parsed.data.name,
+        email: parsed.data.email,
+        phone: parsed.data.phone || null,
+      });
+      await refresh();
+      setSuccess('Your profile has been updated.');
+    } catch (err) {
+      if (err instanceof ApiError) setFailure(err);
+      else setFailure(new ApiError({ status: 0, code: 'unknown', title: 'Unable to update profile' }));
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const savePassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setErrors({});
+    setFailure(null);
+    setSuccess(null);
+
+    const parsed = passwordSchema.safeParse({ currentPassword, newPassword, confirmPassword });
+    if (!parsed.success) {
+      setErrors(fieldErrors(parsed.error));
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      await api.post('/me/password', {
+        currentPassword: parsed.data.currentPassword,
+        newPassword: parsed.data.newPassword,
+      });
+      setSuccess('Password changed. Signing you out of all devices...');
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      window.setTimeout(() => void logout(), 1200);
+    } catch (err) {
+      if (err instanceof ApiError) setFailure(err);
+      else setFailure(new ApiError({ status: 0, code: 'unknown', title: 'Unable to change password' }));
+    } finally {
+      setSavingPassword(false);
+    }
+  };
 
   return (
     <>
-      <PageHeader title="Account" description="Who you are signed in as, and what you can do." />
-      <div className="grid items-start gap-6 lg:grid-cols-[2fr_3fr]">
-        <Sheet aria-labelledby="profile-title">
-          <SheetHeader>
-            <SheetTitle id="profile-title">Profile</SheetTitle>
-          </SheetHeader>
-          <SheetBody>
-            <dl className="divide-y divide-rail">
-              <Row label="Name">{user.name}</Row>
-              <Row label="Email">{user.email}</Row>
-              {user.phone && <Row label="Phone">{user.phone}</Row>}
-              <Row label="Role">{ROLE_LABEL[user.kind]}</Row>
-              {user.organization && (
-                <Row label="Organization">
-                  <span className="mr-2">{user.organization.name}</span>
-                  <Badge>{ORG_TYPE_LABEL[user.organization.type]}</Badge>
-                </Row>
-              )}
-              <Row label="Settings">
-                <a
-                  href="/settings"
-                  className="text-sm text-signal underline underline-offset-4 hover:text-spruce dark:hover:text-signal"
-                >
-                  Manage password, email, and phone
-                </a>
-              </Row>
-            </dl>
-          </SheetBody>
+      <PageHeader
+        title="Account"
+        description="Manage your profile details and sign-in security."
+      />
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <Sheet className="p-6">
+          <div className="flex items-center gap-4">
+            <span className="grid size-14 shrink-0 place-items-center rounded-full bg-spruce font-display text-lg text-spruce-ink">
+              {initials || 'U'}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate font-display text-xl text-ink">{user.name}</p>
+              <p className="mt-0.5 break-words text-sm text-ink-soft">{user.email}</p>
+            </div>
+          </div>
+
+          <dl className="mt-6 space-y-4 border-t border-rail pt-6 text-sm">
+            <div className="flex items-baseline justify-between gap-4">
+              <dt className="text-ink-soft">Role</dt>
+              <dd className="text-right font-medium text-ink">
+                {ROLE_LABEL[user.kind] ?? user.kind}
+              </dd>
+            </div>
+            {user.organization && (
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="shrink-0 text-ink-soft">Organization</dt>
+                <dd className="text-right font-medium text-ink">{user.organization.name}</dd>
+              </div>
+            )}
+            <div className="flex items-baseline justify-between gap-4">
+              <dt className="text-ink-soft">Phone</dt>
+              <dd className="text-right font-medium text-ink">{user.phone ?? 'Not added'}</dd>
+            </div>
+          </dl>
         </Sheet>
 
-        <Sheet aria-labelledby="perm-title">
-          <SheetHeader>
-            <SheetTitle id="perm-title">What you can do</SheetTitle>
-            <SheetDescription>
-              {user.kind === 'org_admin'
-                ? 'As administrator you hold every organization permission.'
-                : 'Set by the groups your administrator put you in. Ask them if something is missing.'}
-            </SheetDescription>
-          </SheetHeader>
-          <SheetBody className="space-y-6">
-            {orgUser ? (
-              modules.map(([module, keys]) => (
-                <section key={module} aria-label={module}>
-                  <h3 className="mb-2 text-sm font-semibold">{module}</h3>
-                  <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
-                    {(keys as readonly Permission[]).map((key) => {
-                      const has = held.has(key);
-                      return (
-                        <li
-                          key={key}
-                          className={cn(
-                            'flex items-center gap-2 text-sm',
-                            has ? 'text-ink' : 'text-ink-faint',
-                          )}
-                        >
-                          {has ? (
-                            <Check className="size-4 shrink-0 text-ok" aria-hidden />
-                          ) : (
-                            <Minus className="size-4 shrink-0" aria-hidden />
-                          )}
-                          <span>
-                            {describePermission(key)}
-                            <span className="sr-only">{has ? ', allowed' : ', not allowed'}</span>
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              ))
-            ) : (
-              <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
-                {user.permissions.map((key) => (
-                  <li key={key} className="flex items-center gap-2 text-sm">
-                    <Check className="size-4 shrink-0 text-ok" aria-hidden />
-                    {describePermission(key)}
-                  </li>
-                ))}
-              </ul>
+        <Sheet>
+          <div
+            role="tablist"
+            aria-label="Account settings"
+            className="flex gap-6 border-b border-rail px-6 pt-4"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'profile'}
+              onClick={() => switchTab('profile')}
+              className={cn(
+                '-mb-px flex items-center gap-2 border-b-2 px-1 pb-3 text-sm font-medium transition-colors',
+                tab === 'profile'
+                  ? 'border-signal text-ink'
+                  : 'border-transparent text-ink-soft hover:text-ink',
+              )}
+            >
+              <UserRound className="size-4" aria-hidden /> Profile
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'password'}
+              onClick={() => switchTab('password')}
+              className={cn(
+                '-mb-px flex items-center gap-2 border-b-2 px-1 pb-3 text-sm font-medium transition-colors',
+                tab === 'password'
+                  ? 'border-signal text-ink'
+                  : 'border-transparent text-ink-soft hover:text-ink',
+              )}
+            >
+              <KeyRound className="size-4" aria-hidden /> Password
+            </button>
+          </div>
+
+          <div className="p-6">
+            {failure && (
+              <Alert
+                tone="danger"
+                className="mb-5"
+                reference={
+                  failure.status === 0 || failure.status >= 500 ? failure.requestId : undefined
+                }
+              >
+                {failure.userMessage}
+              </Alert>
             )}
-          </SheetBody>
+            {success && (
+              <Alert tone="success" className="mb-5">
+                {success}
+              </Alert>
+            )}
+
+            {tab === 'profile' ? (
+              <form onSubmit={saveProfile} noValidate className="space-y-5">
+                <div>
+                  <h2 className="font-display text-xl text-ink">Profile details</h2>
+                  <p className="mt-1 text-sm text-ink-soft">
+                    This is how you appear to your organization.
+                  </p>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Full name" error={errors.name}>
+                    {(c) => (
+                      <Input
+                        {...c}
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        autoComplete="name"
+                      />
+                    )}
+                  </Field>
+                  <Field label="Phone number" optional error={errors.phone}>
+                    {(c) => (
+                      <Input
+                        {...c}
+                        type="tel"
+                        inputMode="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="+977 98xxxxxxxx"
+                        autoComplete="tel"
+                      />
+                    )}
+                  </Field>
+                </div>
+
+                <Field
+                  label="Email address"
+                  hint="Changing your email changes how you sign in."
+                  error={errors.email}
+                >
+                  {(c) => (
+                    <Input
+                      {...c}
+                      type="email"
+                      inputMode="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      autoComplete="email"
+                    />
+                  )}
+                </Field>
+
+                <div className="flex flex-col-reverse gap-3 border-t border-rail pt-5 sm:flex-row sm:justify-end">
+                  <Button type="button" variant="secondary" onClick={resetProfile}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" loading={savingProfile}>
+                    <Save className="size-4" aria-hidden /> Save changes
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={savePassword} noValidate className="space-y-5">
+                <div>
+                  <h2 className="font-display text-xl text-ink">Change password</h2>
+                  <p className="mt-1 text-sm text-ink-soft">
+                    Changing your password signs you out of every device.
+                  </p>
+                </div>
+
+                <Field label="Current password" error={errors.currentPassword}>
+                  {(c) => (
+                    <PasswordInput
+                      {...c}
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      autoComplete="current-password"
+                    />
+                  )}
+                </Field>
+
+                <div>
+                  <Field label="New password" error={errors.newPassword}>
+                    {(c) => (
+                      <PasswordInput
+                        {...c}
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        autoComplete="new-password"
+                      />
+                    )}
+                  </Field>
+                  <PasswordRequirements value={newPassword} />
+                </div>
+
+                <Field label="Repeat new password" error={errors.confirmPassword}>
+                  {(c) => (
+                    <PasswordInput
+                      {...c}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      autoComplete="new-password"
+                    />
+                  )}
+                </Field>
+
+                <div className="flex flex-col-reverse gap-3 border-t border-rail pt-5 sm:flex-row sm:justify-end">
+                  <Button type="button" variant="secondary" onClick={resetPassword}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" loading={savingPassword}>
+                    <KeyRound className="size-4" aria-hidden /> Change password
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
         </Sheet>
       </div>
     </>

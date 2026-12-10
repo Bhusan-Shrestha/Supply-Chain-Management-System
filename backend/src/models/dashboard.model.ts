@@ -49,9 +49,14 @@ export const dashboardModel = {
       ordersByStatus[row.status] = { count: Number(row.count), total_amount: row.total_amount };
     }
 
+    const stockRow = stockResult.rows[0];
     return {
       ordersByStatus,
-      stock: stockResult.rows[0] ?? { total_stock: 0, total_reserved: 0, total_available: 0 },
+      stock: {
+        total_stock: Number(stockRow?.total_stock ?? 0),
+        total_reserved: Number(stockRow?.total_reserved ?? 0),
+        total_available: Number(stockRow?.total_available ?? 0),
+      },
     };
   },
 

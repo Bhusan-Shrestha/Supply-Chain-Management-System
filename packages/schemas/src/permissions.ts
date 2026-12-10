@@ -11,18 +11,16 @@ export type PartyType = (typeof PARTY_TYPES)[number];
 
 /**
  * The permission catalog is fixed in code: only developers can add real capabilities.
- * Organization admins build groups at runtime out of these keys (requirements section 7).
+ * Organization admins assign these keys to users at runtime.
  */
 export const PERMISSION_CATALOG = {
   Organization: ['org.view', 'org.update'],
-  'Users and groups': [
+  Users: [
     'user.view',
     'user.create',
     'user.update',
     'user.deactivate',
     'user.reset_password',
-    'group.view',
-    'group.manage',
     'permission.assign',
   ],
   'Catalog and pricing': [
@@ -65,9 +63,7 @@ export const PERMISSION_CATALOG = {
   ],
 } as const;
 
-type OrgPermission = (typeof PERMISSION_CATALOG)[keyof typeof PERMISSION_CATALOG][number];
-
-/** Every key organization admins can put in a group. */
+/** Every permission an organization admin can assign. */
 export const ORG_PERMISSIONS = Object.values(PERMISSION_CATALOG).flat();
 
 /** All permissions available in the system. */
@@ -76,9 +72,6 @@ export const ALL_PERMISSIONS = [...ORG_PERMISSIONS] as const;
 export type Permission = (typeof ALL_PERMISSIONS)[number];
 
 export const permissionSchema = z.enum(ALL_PERMISSIONS);
-
-/** What a group editor may assign. */
-export const groupPermissionSchema = z.enum(ORG_PERMISSIONS as [OrgPermission, ...OrgPermission[]]);
 
 export const isPermission = (value: string): value is Permission =>
   (ALL_PERMISSIONS as readonly string[]).includes(value);

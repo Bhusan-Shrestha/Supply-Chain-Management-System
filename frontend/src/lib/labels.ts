@@ -1,7 +1,7 @@
 import type { OrgType, Permission, RoleKind } from '@scms/schemas';
 
 export const ROLE_LABEL: Record<RoleKind, string> = {
-  org_admin: 'Organization',
+  org_admin: 'Organization admin',
 };
 
 export const ORG_TYPE_LABEL: Record<OrgType, string> = {
@@ -54,7 +54,6 @@ const VERBS: Record<string, string> = {
 const NOUNS: Record<string, string> = {
   org: 'the organization',
   user: 'users',
-  group: 'groups',
   permission: 'permissions',
   product: 'products',
   price: 'prices',

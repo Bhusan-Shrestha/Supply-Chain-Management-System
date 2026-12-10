@@ -8,7 +8,10 @@ import { z } from 'zod';
 export const creditNoteController = {
   async list(req: Request, res: Response) {
     const user = req.user;
-    const orderId = req.query.orderId as string | null;
+    const orderId =
+      (req.params.id as string | undefined) ??
+      (req.query.orderId as string | undefined) ??
+      null;
     const creditNotes = await creditNoteModel.list(orderId, user.organizationId, user.kind);
     res.json(creditNotes);
   },

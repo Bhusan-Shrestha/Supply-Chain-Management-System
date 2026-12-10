@@ -10,7 +10,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { SheetBody, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { Toaster } from '@/components/ui/toaster';
 import { useToast } from '@/components/ui/use-toast';
 import { api } from '@/lib/api';
 import { formatDateTime, formatNpr } from '@/lib/format';
@@ -163,7 +162,6 @@ function ProductDetailPage({ params }: { params: Promise<{ productId: string }> 
 
   return (
     <div>
-      <Toaster />
       <PageHeader
         title={product.name}
         description={`SKU: ${product.sku} · ${formatNpr(product.price)}`}
