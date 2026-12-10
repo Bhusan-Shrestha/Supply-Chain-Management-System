@@ -63,16 +63,6 @@ All transactional emails (verification links, password reset links) are sent via
 | POST | `/api/v1/users/:id/activate` | `user.update` | Activate user |
 | POST | `/api/v1/users/:id/permissions` | `permission.assign` | Set user permissions |
 
-### Groups
-
-| Method | Path | Permission | Description |
-|--------|------|------------|-------------|
-| GET | `/api/v1/groups` | `group.view` | List groups |
-| GET | `/api/v1/groups/:id` | `group.view` | Get group details |
-| POST | `/api/v1/groups` | `group.manage` | Create group |
-| PUT | `/api/v1/groups/:id` | `group.manage` | Update group |
-| DELETE | `/api/v1/groups/:id` | `group.manage` | Delete group |
-
 ### Organizations
 
 | Method | Path | Permission | Description |
@@ -121,7 +111,9 @@ District and local-level IDs are UUIDs from the reference tables. Address regist
 
 | Method | Path | Permission | Description |
 |--------|------|------------|-------------|
-| GET | `/api/v1/me` | authenticated | Return current user session |
+| GET | `/api/v1/me` | authenticated | Return current user profile (name, email, phone) |
+| PUT | `/api/v1/me` | authenticated | Update current user profile (name, email, phone) |
+| POST | `/api/v1/me/password` | authenticated | Change current user's password (requires current password) |
 
 ### Addresses
 
@@ -148,6 +140,15 @@ Address create/update requests use `{ name, type, panVat, mobile, address }`; `a
 | GET | `/api/v1/products/:id` | `product.view` | Get product details |
 | PUT | `/api/v1/products/:id` | `product.update` | Update product |
 | DELETE | `/api/v1/products/:id` | `product.delete` | Delete product |
+
+### Product Images
+
+| Method | Path | Permission | Description |
+|--------|------|------------|-------------|
+| GET | `/api/v1/products/:productId/images` | `product.view` | List images for a product |
+| POST | `/api/v1/products/:productId/images` | `product.update` | Upload product image (max 2 per product) |
+| DELETE | `/api/v1/products/images/:imageId` | `product.update` | Delete product image |
+| POST | `/api/v1/products/images/:imageId/primary` | `product.update` | Set product image as primary |
 
 ### Categories
 
@@ -325,9 +326,17 @@ Order state changes lock the order row, verify that the caller belongs to the re
 | POST | `/api/v1/orders/:id/reject` | `order.reject` | Reject order |
 | POST | `/api/v1/orders/:id/cancel` | `order.cancel` | Cancel order |
 | POST | `/api/v1/orders/:id/process` | `order.process` | Process order (Approved → Processing) |
+| POST | `/api/v1/orders/:id/ship` | `order.process` | Ship order (Processing → Shipped) |
 | POST | `/api/v1/orders/:id/receive` | `order.receive` | Receive order (Shipped → Received) |
 | POST | `/api/v1/orders/:id/complete` | `order.process` | Complete order (Received → Completed) |
 | POST | `/api/v1/orders/:id/reopen` | `order.cancel` | Reopen order (Cancelled → Pending) |
+
+### Order Tracking
+
+| Method | Path | Permission | Description |
+|--------|------|------------|-------------|
+| GET | `/api/v1/orders/:id/tracking` | `order.view` | Get order tracking details |
+| GET | `/api/v1/tracking/search` | `order.view` | Search order/batch by number or scanned code |
 
 ### Claims
 
@@ -400,6 +409,15 @@ Order state changes lock the order row, verify that the caller belongs to the re
 | GET | `/api/v1/reviews` | `product.view` | List reviews |
 | POST | `/api/v1/reviews` | `product.view` | Create review |
 | POST | `/api/v1/reviews/:id/reply` | `review.reply` | Reply to review |
+
+### File Uploads
+
+| Method | Path | Permission | Description |
+|--------|------|------------|-------------|
+| POST | `/api/v1/files/upload/prepare` | authenticated | Prepare file upload (get presigned URL) |
+| POST | `/api/v1/files/upload/:id/confirm` | authenticated | Confirm file upload completion |
+| GET | `/api/v1/files/:id/url` | authenticated | Get presigned download URL for file |
+| DELETE | `/api/v1/files/:id` | authenticated | Delete file |
 
 ### Email Job Queue (Maintenance)
 
@@ -480,3 +498,11 @@ Order state changes lock the order row, verify that the caller belongs to the re
 | GET | `/api/v1/reference/districts` |
 | GET | `/api/v1/reference/local-levels` |
 | GET | `/api/v1/reference/marketplace` |
+| GET | `/health` |
+| GET | `/health/live` |
+| GET | `/health/ready` |
+| GET | `/metrics` |
+| GET | `/api/v1/health` |
+| GET | `/api/v1/health/live` |
+| GET | `/api/v1/health/ready` |
+| GET | `/api/v1/metrics` |
