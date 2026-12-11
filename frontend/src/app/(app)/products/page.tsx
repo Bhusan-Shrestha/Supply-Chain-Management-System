@@ -1,22 +1,23 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
 import {
-  ArrowUp,
+  CalendarClock,
   ClipboardList,
   Edit2 as EditIcon,
-  Image,
+  ImagePlus,
   Plus,
   Search,
   Trash2,
   X,
 } from 'lucide-react';
 import {
+  PRODUCT_ITEM_TYPES,
   createProductSchema,
-  type Product,
+  type ProductItemType,
 } from '@scms/schemas';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
@@ -25,75 +26,121 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetBody, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
 import { api } from '@/lib/api';
-import { formatDateTime, formatNpr } from '@/lib/format';
+import { formatDateOnly, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
+import { uploadImage } from '@/lib/upload';
 import { useCan } from '@/providers/auth';
 
-const productsResponseSchema = z.object({
-  data: z.array(
-    z.object({
-      id: z.string(),
-      organizationId: z.string(),
-      sku: z.string(),
-      name: z.string(),
-      description: z.string().optional(),
-      unit: z.string(),
-      price: z.string(),
-      vatApplicable: z.boolean(),
-      moq: z.number().int().default(1),
-      active: z.boolean(),
-      createdAt: z.string(),
-    }),
-  ),
-  meta: z.object({
-    total: z.number(),
-    page: z.number(),
-    limit: z.number(),
-  }),
+const productListSchema = z.object({
+  id: z.string(),
+  organizationId: z.string(),
+  categoryId: z.string().nullable().optional(),
+  sku: z.string(),
+  name: z.string(),
+  description: z.string().nullable().optional(),
+  unit: z.string(),
+  price: z.string(),
+  vatApplicable: z.boolean(),
+  moq: z.number().int(),
+  active: z.boolean(),
+  itemType: z.enum(PRODUCT_ITEM_TYPES).default('other'),
+  manufacturingDate: z.string().nullable().optional(),
+  expiryDate: z.string().nullable().optional(),
+  primaryImageUrl: z.string().nullable().optional(),
+  createdAt: z.string(),
 });
 
+const productsResponseSchema = z.object({
+  data: z.array(productListSchema),
+  meta: z.object({ total: z.number(), page: z.number(), limit: z.number() }),
+});
+
+const productImagesResponseSchema = z.array(
+  z.object({
+    id: z.string(),
+    productId: z.string(),
+    imageUrl: z.string(),
+    objectName: z.string().nullable().optional(),
+    altText: z.string().nullable().optional(),
+    sortOrder: z.number(),
+    isPrimary: z.boolean(),
+  }),
+);
+
+type ProductRow = z.infer<typeof productListSchema>;
+type ProductImageRow = z.infer<typeof productImagesResponseSchema>[number];
 type FormInput = z.input<typeof createProductSchema>;
 
-interface ProductImageInput {
-  imageUrl: string;
-  altText: string;
-  isPrimary: boolean;
+const ITEM_TYPE_LABEL: Record<ProductItemType, string> = {
+  food: 'Food',
+  steel: 'Steel',
+  other: 'Other',
+};
+
+const ITEM_TYPE_BADGE: Record<ProductItemType, 'ok' | 'info' | 'neutral'> = {
+  food: 'ok',
+  steel: 'info',
+  other: 'neutral',
+};
+
+const blankToNull = (value: unknown) => (typeof value === 'string' && value.trim() === '' ? null : value);
+
+interface NewImage {
+  objectName: string;
+  previewUrl: string;
+}
+
+function defaultProductForm(): FormInput {
+  return {
+    sku: '',
+    name: '',
+    description: '',
+    unit: 'piece',
+    price: '100.00',
+    vatApplicable: true,
+    moq: 1,
+    active: true,
+    itemType: 'other',
+    manufacturingDate: undefined,
+    expiryDate: undefined,
+  };
 }
 
 function ProductsContent() {
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<ProductRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [imageUrls, setImageUrls] = useState<string[]>(['']);
+
+  // Image state. Existing images are listed from the API; new ones are uploaded first and
+  // linked to the product once it exists.
+  const [existingImages, setExistingImages] = useState<ProductImageRow[]>([]);
+  const [removedImageIds, setRemovedImageIds] = useState<string[]>([]);
+  const [newImages, setNewImages] = useState<NewImage[]>([]);
+  const [imagesLoading, setImagesLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const canCreate = useCan('product.create');
   const canUpdate = useCan('product.update');
   const canDelete = useCan('product.delete');
 
-  const form = useForm<FormInput & { imageUrls?: string[] }>({
+  const form = useForm<FormInput>({
     resolver: zodResolver(createProductSchema),
-    defaultValues: {
-      sku: '',
-      name: '',
-      description: '',
-      unit: 'piece',
-      price: '100.00',
-      vatApplicable: true,
-      moq: 1,
-      active: true,
-      imageUrls: [''],
-    },
+    defaultValues: defaultProductForm(),
     mode: 'onTouched',
   });
 
-  const { register, handleSubmit, reset, formState, setValue } = form;
+  const { register, handleSubmit, reset, formState, setValue, watch } = form;
   const { errors, isSubmitting } = formState;
+  const itemType = watch('itemType') ?? 'other';
+  const isFood = itemType === 'food';
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -117,91 +164,146 @@ function ProductsContent() {
     if (!search.trim()) return products;
     const q = search.toLowerCase();
     return products.filter(
-      (p) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q),
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        ITEM_TYPE_LABEL[p.itemType].toLowerCase().includes(q),
     );
   }, [products, search]);
 
-  const addImageUrl = () => {
-    setImageUrls((prev) => [...prev, '']);
+  const activeExistingImages = existingImages.filter((image) => !removedImageIds.includes(image.id));
+  const imageCount = activeExistingImages.length + newImages.length;
+
+  const clearImages = useCallback(() => {
+    setExistingImages([]);
+    setRemovedImageIds([]);
+    setNewImages((images) => {
+      for (const image of images) URL.revokeObjectURL(image.previewUrl);
+      return [];
+    });
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }, []);
+
+  const openCreate = () => {
+    setEditingProductId(null);
+    setFormError(null);
+    reset(defaultProductForm());
+    clearImages();
+    setModalOpen(true);
   };
 
-  const removeImageUrl = (index: number) => {
-    setImageUrls((prev) => prev.filter((_, i) => i !== index));
+  const closeModal = () => {
+    setModalOpen(false);
+    setEditingProductId(null);
+    setFormError(null);
+    reset(defaultProductForm());
+    clearImages();
   };
 
-  const updateImageUrl = (index: number, value: string) => {
-    setImageUrls((prev) => {
-      const next = [...prev];
-      next[index] = value;
-      return next;
+  const editProduct = async (product: ProductRow) => {
+    setEditingProductId(product.id);
+    setFormError(null);
+    setExistingImages([]);
+    setRemovedImageIds([]);
+    setNewImages([]);
+    reset({
+      sku: product.sku,
+      name: product.name,
+      description: product.description ?? '',
+      unit: product.unit,
+      price: product.price,
+      vatApplicable: product.vatApplicable,
+      moq: product.moq,
+      active: product.active,
+      itemType: product.itemType,
+      manufacturingDate: product.manufacturingDate ?? undefined,
+      expiryDate: product.expiryDate ?? undefined,
+    });
+    setModalOpen(true);
+
+    setImagesLoading(true);
+    try {
+      const images = await api.get(`/products/${product.id}/images`, productImagesResponseSchema);
+      setExistingImages(images);
+    } catch (err) {
+      if (err instanceof ApiError) setFormError(err.userMessage);
+    } finally {
+      setImagesLoading(false);
+    }
+  };
+
+  const onPickFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setFormError(null);
+
+    const room = 2 - imageCount;
+    if (room <= 0) {
+      setFormError('A product can have at most 2 images.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    setUploading(true);
+    try {
+      for (const file of Array.from(files).slice(0, room)) {
+        const uploaded = await uploadImage(file, 'product_image');
+        setNewImages((images) => [
+          ...images,
+          { objectName: uploaded.objectName, previewUrl: URL.createObjectURL(file) },
+        ]);
+      }
+    } catch (err) {
+      if (err instanceof ApiError) setFormError(err.userMessage);
+      else setFormError('Unable to upload the image');
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const removeNewImage = (index: number) => {
+    setNewImages((images) => {
+      const image = images[index];
+      if (image) URL.revokeObjectURL(image.previewUrl);
+      return images.filter((_, i) => i !== index);
     });
   };
 
-  const onAddProduct = handleSubmit(async (values) => {
+  const onSaveProduct = handleSubmit(async (values) => {
     setFormError(null);
-    try {
-      const { imageUrls: imgUrls, ...productValues } = values;
-      const createdSchema = z.object({
-        id: z.string(),
-        sku: z.string(),
-        name: z.string(),
-      });
-      const created = await api.post('/products', productValues, createdSchema);
-      // Add images if any were provided
-      const validImages = (imgUrls ?? [])
-        .filter((u) => u.trim())
-        .map((u, idx) => ({
-          imageUrl: u.trim(),
-          altText: productValues.name,
-          isPrimary: idx === 0,
-        }));
-      for (const img of validImages) {
-        await api.post(`/products/${created.id}/images`, img);
-      }
-      reset({
-        sku: '',
-        name: '',
-        description: '',
-        unit: 'piece',
-        price: '100.00',
-        vatApplicable: true,
-        moq: 1,
-        active: true,
-        imageUrls: [''],
-      });
-      setImageUrls(['']);
-      setModalOpen(false);
-      await loadProducts();
-    } catch (err) {
-      if (err instanceof ApiError) setFormError(err.userMessage);
-      else setFormError('Unable to create product');
-    }
-  });
+    const payload = {
+      ...values,
+      description: values.description?.trim() ? values.description : undefined,
+      manufacturingDate: values.manufacturingDate || null,
+      expiryDate: values.expiryDate || null,
+    };
 
-  const onUpdateProduct = handleSubmit(async (values) => {
-    setFormError(null);
-    if (!editingProductId) return;
     try {
-      const { imageUrls: imgUrls, ...productValues } = values;
-      await api.put(`/products/${editingProductId}`, productValues);
-      // Replace images: delete existing and add new ones
-      const validImages = (imgUrls ?? [])
-        .filter((u) => u.trim())
-        .map((u, idx) => ({
-          imageUrl: u.trim(),
-          altText: productValues.name,
-          isPrimary: idx === 0,
-        }));
-      // Note: we add new images; the backend supports multiple images per product (max 2)
-      for (const img of validImages) {
-        await api.post(`/products/${editingProductId}/images`, img);
+      let productId = editingProductId;
+      if (productId) {
+        await api.put(`/products/${productId}`, payload);
+        for (const imageId of removedImageIds) {
+          await api.delete(`/products/images/${imageId}`);
+        }
+      } else {
+        const created = await api.post<{ id: string }>('/products', payload, z.object({ id: z.string() }));
+        productId = created.id;
       }
-      setEditingProductId(null);
-      setModalOpen(false);
+
+      const keepPrimary = activeExistingImages.some((image) => image.isPrimary);
+      for (const [index, image] of newImages.entries()) {
+        await api.post(`/products/${productId}/images`, {
+          objectName: image.objectName,
+          altText: values.name,
+          isPrimary: !keepPrimary && index === 0,
+        });
+      }
+
+      closeModal();
       await loadProducts();
     } catch (err) {
       if (err instanceof ApiError) setFormError(err.userMessage);
-      else setFormError('Unable to update product');
+      else setFormError(editingProductId ? 'Unable to update product' : 'Unable to create product');
     }
   });
 
@@ -215,40 +317,21 @@ function ProductsContent() {
     }
   };
 
-  const editProduct = (product: Product) => {
-    setEditingProductId(product.id);
-    setValue('sku', product.sku);
-    setValue('name', product.name);
-    setValue('description', product.description ?? '');
-    setValue('unit', product.unit);
-    setValue('price', product.price);
-    setValue('vatApplicable', product.vatApplicable);
-    setValue('moq', product.moq);
-    setValue('active', product.active);
-    setValue('imageUrls', []);
-    setImageUrls([]);
-    setModalOpen(true);
-  };
-
   return (
     <div>
       <PageHeader
         title="Products"
-        description="Manage your organization's product catalog, units, SKU identification, and pricing."
+        description="Manage your product catalog: photos, pricing, units and shelf life."
         actions={
-          <div className="flex flex-wrap gap-2">
-            {canCreate && (
-              <Button onClick={() => { setEditingProductId(null); reset(); setImageUrls(['']); setModalOpen(true); }}>
-                <Plus className="mr-1.5 size-4" /> Add product
-              </Button>
-            )}
-          </div>
+          canCreate ? (
+            <Button onClick={openCreate}>
+              <Plus className="mr-1.5 size-4" /> Add product
+            </Button>
+          ) : undefined
         }
       />
 
-      {failure && (
-        <Alert tone="danger" className="mb-6">{failure.userMessage}</Alert>
-      )}
+      {failure && <Alert tone="danger" className="mb-6">{failure.userMessage}</Alert>}
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div className="relative w-full max-w-sm">
@@ -257,7 +340,7 @@ function ProductsContent() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name or SKU..."
+            placeholder="Search by name, SKU or type..."
             className="h-10 w-full rounded-sm border border-rail-strong bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-faint hover:border-ink-faint focus:border-signal focus:outline-none"
           />
         </div>
@@ -273,14 +356,12 @@ function ProductsContent() {
           icon={ClipboardList}
           title={search ? 'No matching products' : 'No products found'}
           action={
-            canCreate && !search ? (
-              <Button onClick={() => { setEditingProductId(null); reset(); setImageUrls(['']); setModalOpen(true); }}>
-                Add your first product
-              </Button>
-            ) : undefined
+            canCreate && !search ? <Button onClick={openCreate}>Add your first product</Button> : undefined
           }
         >
-          {search ? 'Try adjusting your search criteria.' : 'Your organization has not registered any catalog items yet.'}
+          {search
+            ? 'Try adjusting your search criteria.'
+            : 'Your organization has not registered any catalog items yet.'}
         </EmptyState>
       ) : (
         <Sheet className="overflow-hidden">
@@ -288,75 +369,64 @@ function ProductsContent() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-rail bg-sunken/40 text-xs font-semibold uppercase tracking-wider text-ink-soft">
                 <tr>
-                  <th className="px-5 py-3.5">SKU</th>
-                  <th className="px-5 py-3.5">Name</th>
-                  <th className="px-5 py-3.5">Unit</th>
+                  <th className="px-5 py-3.5">Product</th>
+                  <th className="px-5 py-3.5">Type</th>
                   <th className="px-5 py-3.5">Price</th>
-                  <th className="px-5 py-3.5">Tax Status</th>
+                  <th className="px-5 py-3.5">Shelf life</th>
+                  <th className="px-5 py-3.5">Tax</th>
                   <th className="px-5 py-3.5">State</th>
-                  <th className="px-5 py-3.5">Created</th>
-                  {canUpdate || canDelete ? <th className="px-5 py-3.5 text-right">Action</th> : null}
+                  <th className="px-5 py-3.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-rail">
                 {filteredProducts.map((p) => (
                   <tr key={p.id} className="transition-colors hover:bg-sunken/20">
-                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-bold text-ink">
-                      {p.sku}
-                    </td>
                     <td className="px-5 py-3.5">
-                      <div className="font-medium text-ink">{p.name}</div>
-                      {p.description && (
-                        <div className="line-clamp-1 text-xs text-ink-soft">{p.description}</div>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-5 py-3.5 capitalize text-ink-soft">
-                      {p.unit}
-                    </td>
-                    <td className="whitespace-nowrap px-5 py-3.5 font-medium text-ink">
-                      {formatNpr(p.price)}
+                      <div className="flex items-center gap-3">
+                        <ProductThumb src={p.primaryImageUrl} name={p.name} />
+                        <div className="min-w-0">
+                          <div className="truncate font-medium text-ink">{p.name}</div>
+                          <div className="font-mono text-xs text-ink-soft">{p.sku}</div>
+                        </div>
+                      </div>
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5">
-                      {p.vatApplicable ? (
-                        <Badge tone="info">13% VAT</Badge>
-                      ) : (
-                        <Badge tone="neutral">Exempt</Badge>
-                      )}
+                      <Badge tone={ITEM_TYPE_BADGE[p.itemType]}>{ITEM_TYPE_LABEL[p.itemType]}</Badge>
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5">
-                      {p.active ? (
-                        <Badge tone="ok" dot>Active</Badge>
-                      ) : (
-                        <Badge tone="neutral">Inactive</Badge>
-                      )}
+                      <div className="font-medium text-ink">{formatNpr(p.price)}</div>
+                      <div className="text-xs text-ink-soft">per {p.unit}</div>
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-xs text-ink-soft">
-                      {formatDateTime(p.createdAt)}
+                      {p.expiryDate ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <CalendarClock className="size-3.5" aria-hidden />
+                          Expires {formatDateOnly(p.expiryDate)}
+                        </span>
+                      ) : (
+                        'No expiry'
+                      )}
                     </td>
-                    {canUpdate || canDelete ? (
-                      <td className="whitespace-nowrap px-5 py-3.5 text-right">
-                        <div className="flex gap-2 justify-end">
-                          {canUpdate && (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => editProduct(p)}
-                            >
-                              <EditIcon className="mr-1 size-3" /> Edit
-                            </Button>
-                          )}
-                          {canDelete && (
-                            <Button
-                              size="sm"
-                              variant="danger"
-                              onClick={() => deleteProduct(p.id)}
-                            >
-                              <Trash2 className="mr-1 size-3" /> Delete
-                            </Button>
-                          )}
-                        </div>
-                      </td>
-                    ) : null}
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      {p.vatApplicable ? <Badge tone="info">13% VAT</Badge> : <Badge tone="neutral">Exempt</Badge>}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      {p.active ? <Badge tone="ok" dot>Active</Badge> : <Badge tone="neutral">Inactive</Badge>}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5 text-right">
+                      <div className="flex justify-end gap-2">
+                        {canUpdate && (
+                          <Button size="sm" variant="secondary" onClick={() => void editProduct(p)}>
+                            <EditIcon className="mr-1 size-3" /> Edit
+                          </Button>
+                        )}
+                        {canDelete && (
+                          <Button size="sm" variant="danger" onClick={() => void deleteProduct(p.id)}>
+                            <Trash2 className="mr-1 size-3" /> Delete
+                          </Button>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -366,20 +436,20 @@ function ProductsContent() {
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
-          <div className="w-full max-w-xl rounded-sm border border-rail-strong bg-surface shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 backdrop-blur-[1px] sm:items-center">
+          <div className="w-full max-w-2xl rounded-sm border border-rail-strong bg-surface shadow-xl">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
-                <SheetTitle>{editingProductId ? 'Edit Product' : 'Add Catalog Product'}</SheetTitle>
+                <SheetTitle>{editingProductId ? 'Edit product' : 'Add catalog product'}</SheetTitle>
                 <p className="mt-1 text-xs text-ink-soft">
                   {editingProductId
-                    ? 'Update the product details below.'
-                    : 'Register a new SKU under your organization.'}
+                    ? 'Update product details, photos and shelf life.'
+                    : 'Register a new SKU, upload a photo and set its shelf life.'}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => { setModalOpen(false); setEditingProductId(null); reset(); setImageUrls(['']); }}
+                onClick={closeModal}
                 className="rounded-sm p-1.5 text-ink-soft hover:bg-sunken hover:text-ink"
                 aria-label="Close"
               >
@@ -388,12 +458,11 @@ function ProductsContent() {
             </SheetHeader>
 
             <SheetBody>
-              {formError && (
-                <Alert tone="danger" className="mb-4">{formError}</Alert>
-              )}
-              <form onSubmit={editingProductId ? onUpdateProduct : onAddProduct} noValidate className="space-y-4">
+              {formError && <Alert tone="danger" className="mb-4">{formError}</Alert>}
+
+              <form onSubmit={onSaveProduct} noValidate className="space-y-5">
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="SKU / Item Code" error={errors.sku?.message}>
+                  <Field label="SKU / item code" error={errors.sku?.message}>
                     {(c) => (
                       <Input
                         {...c}
@@ -404,128 +473,143 @@ function ProductsContent() {
                       />
                     )}
                   </Field>
-                  <Field label="Product Name" error={errors.name?.message}>
-                    {(c) => <Input {...c} {...register('name')} placeholder="e.g. Whole Grain Wheat" required />}
+                  <Field label="Product name" error={errors.name?.message}>
+                    {(c) => <Input {...c} {...register('name')} placeholder="e.g. Whole grain wheat" />}
                   </Field>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-3">
+                  <Field label="Item type" error={errors.itemType?.message}>
+                    {(c) => (
+                      <select
+                        {...c}
+                        {...register('itemType')}
+                        className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
+                      >
+                        {PRODUCT_ITEM_TYPES.map((type) => (
+                          <option key={type} value={type}>
+                            {ITEM_TYPE_LABEL[type]}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </Field>
                   <Field label="Unit" error={errors.unit?.message}>
+                    {(c) => <Input {...c} {...register('unit')} placeholder="e.g. piece, sack, kg" />}
+                  </Field>
+                  <Field label="Unit price (NPR)" error={errors.price?.message}>
+                    {(c) => <Input {...c} {...register('price')} placeholder="0.00" />}
+                  </Field>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <Field label="Manufacture date" optional error={errors.manufacturingDate?.message}>
                     {(c) => (
                       <Input
                         {...c}
-                        {...register('unit')}
-                        placeholder="e.g. piece, sack, kg"
+                        type="date"
+                        {...register('manufacturingDate', { setValueAs: blankToNull })}
                       />
                     )}
                   </Field>
-                  <Field label="Unit Price (NPR)" error={errors.price?.message}>
+                  <Field
+                    label="Expiry date"
+                    optional={!isFood}
+                    hint={isFood ? 'Required for food items' : 'Optional for steel and other items'}
+                    error={errors.expiryDate?.message}
+                    className="sm:col-span-2"
+                  >
                     {(c) => (
                       <Input
                         {...c}
-                        {...register('price')}
-                        placeholder="0.00"
-                      />
-                    )}
-                  </Field>
-                  <Field label="Min Order Qty" error={errors.moq?.message}>
-                    {(c) => (
-                      <Input
-                        {...c}
-                        {...register('moq', { valueAsNumber: true })}
-                        type="number"
-                        min={1}
+                        type="date"
+                        {...register('expiryDate', { setValueAs: blankToNull })}
                       />
                     )}
                   </Field>
                 </div>
 
-                <Field label="Description (optional)" error={errors.description?.message}>
-                  {(c) => (
-                    <Input
-                      {...c}
-                      {...register('description')}
-                      placeholder="Brief specification or notes"
-                    />
-                  )}
-                </Field>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <Field label="Min order qty" error={errors.moq?.message}>
+                    {(c) => (
+                      <Input {...c} {...register('moq', { valueAsNumber: true })} type="number" min={1} />
+                    )}
+                  </Field>
+                  <Field label="Description" optional error={errors.description?.message} className="sm:col-span-2">
+                    {(c) => <Input {...c} {...register('description')} placeholder="Brief specification or notes" />}
+                  </Field>
+                </div>
 
-                <label className="flex items-center gap-2 text-sm text-ink-soft">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-[var(--signal)]"
-                    {...register('vatApplicable')}
-                  />
-                  <span>Subject to standard 13% Nepal VAT</span>
-                </label>
+                <div className="flex flex-wrap gap-6">
+                  <label className="flex items-center gap-2 text-sm text-ink-soft">
+                    <input type="checkbox" className="size-4 accent-[var(--signal)]" {...register('vatApplicable')} />
+                    <span>Subject to standard 13% Nepal VAT</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-ink-soft">
+                    <input type="checkbox" className="size-4 accent-[var(--signal)]" {...register('active')} />
+                    <span>Active product</span>
+                  </label>
+                </div>
 
-                <label className="flex items-center gap-2 text-sm text-ink-soft">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-[var(--signal)]"
-                    {...register('active')}
-                  />
-                  <span>Active product</span>
-                </label>
-
-                {/* Image URLs section */}
-                <div className="pt-6 border-t border-rail">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-soft mb-3">
-                    Product Images (max 2)
-                  </h4>
-                  <div className="space-y-3">
-                    {imageUrls.map((url, idx) => (
-                      <div key={idx} className="flex items-center gap-3">
-                        <Field label={`Image ${idx + 1} URL`} error={errors.imageUrls?.message}>
-                          {(c) => (
-                            <Input
-                              {...c}
-                              {...register(`imageUrls.${idx}`)}
-                              value={imageUrls[idx]}
-                              onChange={(e) => {
-                                setValue(`imageUrls.${idx}`, e.target.value);
-                                updateImageUrl(idx, e.target.value);
-                              }}
-                              placeholder="https://example.com/image.jpg"
-                            />
-                          )}
-                        </Field>
-                        {imageUrls.length > 1 && (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => removeImageUrl(idx)}
-                          >
-                            <Trash2 className="mr-1 size-3" /> Remove
-                          </Button>
-                        )}
-                      </div>
-                    ))}
+                <div className="border-t border-rail pt-5">
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <div>
+                      <h4 className="text-sm font-semibold text-ink">Product photos</h4>
+                      <p className="text-xs text-ink-soft">Up to 2 images. JPEG, PNG, WebP or GIF, 5 MB each.</p>
+                    </div>
                     <Button
                       type="button"
-                      variant="secondary"
                       size="sm"
-                      onClick={addImageUrl}
-                      disabled={imageUrls.length >= 2}
+                      variant="secondary"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={uploading || imageCount >= 2}
                     >
-                      <Plus className="mr-1 size-3" /> Add another image
+                      <ImagePlus className="mr-1 size-3.5" />
+                      {uploading ? 'Uploading…' : 'Upload image'}
                     </Button>
-                    <p className="text-xs text-ink-soft">
-                      You can add up to 2 images per product. Images are added after the product is created.
-                    </p>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      multiple
+                      className="sr-only"
+                      onChange={(e) => void onPickFiles(e.target.files)}
+                    />
                   </div>
+
+                  {imagesLoading ? (
+                    <p className="text-sm text-ink-soft">Loading photos…</p>
+                  ) : imageCount === 0 ? (
+                    <div className="rounded-sm border border-dashed border-rail-strong px-4 py-6 text-center text-sm text-ink-soft">
+                      No photos yet. A photo helps buyers recognise the product.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      {activeExistingImages.map((image) => (
+                        <ImageTile
+                          key={image.id}
+                          src={image.imageUrl}
+                          label={image.isPrimary ? 'Primary' : undefined}
+                          onRemove={() => setRemovedImageIds((ids) => [...ids, image.id])}
+                        />
+                      ))}
+                      {newImages.map((image, index) => (
+                        <ImageTile
+                          key={`${image.objectName}-${index}`}
+                          src={image.previewUrl}
+                          label={activeExistingImages.length === 0 && index === 0 ? 'Primary' : 'New'}
+                          onRemove={() => removeNewImage(index)}
+                        />
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                <div className="mt-6 flex justify-end gap-3 border-t border-rail pt-4">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => { setModalOpen(false); setEditingProductId(null); reset(); setImageUrls(['']); }}
-                  >
+                <div className="flex justify-end gap-3 border-t border-rail pt-4">
+                  <Button type="button" variant="secondary" onClick={closeModal}>
                     Cancel
                   </Button>
-                  <Button type="submit" loading={isSubmitting}>
+                  <Button type="submit" loading={isSubmitting || uploading}>
                     {editingProductId ? 'Save changes' : 'Create product'}
                   </Button>
                 </div>
@@ -534,6 +618,49 @@ function ProductsContent() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function ProductThumb({ src, name }: { src?: string | null; name: string }) {
+  if (!src) {
+    return (
+      <div className="flex size-10 shrink-0 items-center justify-center rounded-sm border border-rail bg-sunken text-ink-faint">
+        <ImagePlus className="size-4" aria-hidden />
+      </div>
+    );
+  }
+  return (
+    // The image comes from our own API. alt is the product name so screen readers get context.
+    <img src={src} alt={name} className="size-10 shrink-0 rounded-sm border border-rail object-cover" />
+  );
+}
+
+function ImageTile({
+  src,
+  label,
+  onRemove,
+}: {
+  src: string;
+  label?: string;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="group relative overflow-hidden rounded-sm border border-rail">
+      <img src={src} alt="" className="aspect-square w-full object-cover" />
+      {label && (
+        <span className="absolute left-1.5 top-1.5 rounded-sm bg-ink/75 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-paper">
+          {label}
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={onRemove}
+        className="absolute right-1.5 top-1.5 rounded-sm bg-ink/75 p-1 text-paper hover:bg-danger"
+        aria-label="Remove image"
+      >
+        <X className="size-3" />
+      </button>
     </div>
   );
 }

@@ -7,7 +7,12 @@ const router: Router = Router();
 
 for (const { method, path, handler } of inventoryRoutes) {
   if (method === 'post') {
-    router.post(path, authenticate, requireAuth, requirePermission('warehouse.manage'), handler);
+    // Check if it's a stock movement or reservation endpoint
+    if (path.includes('/stock/movements') || path.includes('/stock/reservations') || path.includes('/stock/allocate')) {
+      router.post(path, authenticate, requireAuth, requirePermission('stock.adjust'), handler);
+    } else {
+      router.post(path, authenticate, requireAuth, handler);
+    }
   } else {
     router.get(path, authenticate, requireAuth, handler);
   }

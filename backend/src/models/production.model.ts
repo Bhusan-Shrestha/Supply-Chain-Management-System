@@ -35,7 +35,6 @@ export const productionModel = {
       await client.query('BEGIN');
 
       const bomId = input.bomId;
-      const warehouseId = input.warehouseId;
       outputQuantity = Number(input.outputQuantity);
       wastage = Number(input.wastage ?? 0);
 
@@ -52,8 +51,8 @@ export const productionModel = {
 
         // Check stock balance
         const balance = await client.query(
-          `SELECT on_hand, reserved, available FROM stock_balances WHERE product_id = $1 AND warehouse_id = $2`,
-          [componentProductId, warehouseId],
+          `SELECT on_hand, reserved, available FROM stock_balances WHERE product_id = $1`,
+          [componentProductId],
         );
         if (balance.rows.length === 0 || Number(balance.rows[0].available) < requiredQuantity) {
           throw Object.assign(new Error(`Insufficient stock for component ${componentProductId}`), {
@@ -63,28 +62,28 @@ export const productionModel = {
 
         // Consume from stock balance
         await client.query(`
-          INSERT INTO stock_balances (product_id, warehouse_id, on_hand, reserved, available, updated_at)
-          VALUES ($1, $2, $3, 0, $3, NOW())
-          ON CONFLICT (product_id, warehouse_id)
-          DO UPDATE SET on_hand = stock_balances.on_hand - $3,
-                          available = stock_balances.on_hand - $3 - stock_balances.reserved,
+          INSERT INTO stock_balances (product_id, on_hand, reserved, available, updated_at)
+          VALUES ($1, $2, 0, $2, NOW())
+          ON CONFLICT (product_id)
+          DO UPDATE SET on_hand = stock_balances.on_hand - $2,
+                          available = stock_balances.on_hand - $2 - stock_balances.reserved,
                           updated_at = NOW()
-        `, [componentProductId, warehouseId, requiredQuantity]);
+        `, [componentProductId, requiredQuantity]);
 
         // Record stock movement for consumption
         await client.query(
-          `INSERT INTO stock_movements (id, organization_id, product_id, warehouse_id, batch_id, type, quantity, reference, reason)
-           VALUES ($1, $2, $3, $4, NULL, 'OUT', $5, $6, $7)`,
-          [randomUUID(), orgId, componentProductId, warehouseId, requiredQuantity, 'PRODUCTION_CONSUMPTION', 'Production input consumption'],
+          `INSERT INTO stock_movements (id, organization_id, product_id, batch_id, type, quantity, reference, reason)
+           VALUES ($1, $2, $3, NULL, 'OUT', $4, $5, $6)`,
+          [randomUUID(), orgId, componentProductId, requiredQuantity, 'PRODUCTION_CONSUMPTION', 'Production input consumption'],
         );
       }
 
       // Record wastage as stock movement if > 0
       if (wastage > 0) {
         await client.query(
-          `INSERT INTO stock_movements (id, organization_id, product_id, warehouse_id, batch_id, type, quantity, reference, reason)
-           VALUES ($1, $2, $3, $4, NULL, 'OUT', $5, $6, $7)`,
-          [randomUUID(), orgId, bom.rows[0].finished_product_id, warehouseId, wastage, 'PRODUCTION_WASTAGE', 'Production wastage'],
+          `INSERT INTO stock_movements (id, organization_id, product_id, batch_id, type, quantity, reference, reason)
+           VALUES ($1, $2, $3, NULL, 'OUT', $4, $5, $6)`,
+          [randomUUID(), orgId, bom.rows[0].finished_product_id, wastage, 'PRODUCTION_WASTAGE', 'Production wastage'],
         );
       }
 
@@ -98,26 +97,26 @@ export const productionModel = {
 
       // Create stock movement for output
       await client.query(
-        `INSERT INTO stock_movements (id, organization_id, product_id, warehouse_id, batch_id, type, quantity, reference, reason)
-         VALUES ($1, $2, $3, $4, $5, 'IN', $6, $7, $8)`,
-        [randomUUID(), orgId, bom.rows[0].finished_product_id, warehouseId, outputBatchId, outputQuantity, 'PRODUCTION_OUTPUT', 'Production output'],
+        `INSERT INTO stock_movements (id, organization_id, product_id, batch_id, type, quantity, reference, reason)
+         VALUES ($1, $2, $3, $4, 'IN', $5, $6, $7)`,
+        [randomUUID(), orgId, bom.rows[0].finished_product_id, outputBatchId, outputQuantity, 'PRODUCTION_OUTPUT', 'Production output'],
       );
 
       // Update stock balance for output product
       await client.query(`
-        INSERT INTO stock_balances (product_id, warehouse_id, on_hand, reserved, available, updated_at)
-        VALUES ($1, $2, $3, 0, $3, NOW())
-        ON CONFLICT (product_id, warehouse_id)
-        DO UPDATE SET on_hand = stock_balances.on_hand + $3,
-                        available = stock_balances.on_hand + $3 - stock_balances.reserved,
+        INSERT INTO stock_balances (product_id, on_hand, reserved, available, updated_at)
+        VALUES ($1, $2, 0, $2, NOW())
+        ON CONFLICT (product_id)
+        DO UPDATE SET on_hand = stock_balances.on_hand + $2,
+                        available = stock_balances.on_hand + $2 - stock_balances.reserved,
                         updated_at = NOW()
-      `, [bom.rows[0].finished_product_id, warehouseId, outputQuantity]);
+      `, [bom.rows[0].finished_product_id, outputQuantity]);
 
       // Create production run record
       await client.query(
-        `INSERT INTO production_runs (id, organization_id, bom_id, warehouse_id, output_quantity, output_batch_id, wastage, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())`,
-        [id, orgId, bomId, warehouseId, outputQuantity, outputBatchId, wastage],
+        `INSERT INTO production_runs (id, organization_id, bom_id, output_quantity, output_batch_id, wastage, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
+        [id, orgId, bomId, outputQuantity, outputBatchId, wastage],
       );
 
       await client.query('COMMIT');
@@ -131,4 +130,3 @@ export const productionModel = {
     return { id, outputBatchId, outputQuantity, wastage };
   },
 };
-

@@ -21,7 +21,7 @@ import { Input } from '@/components/ui/input';
 import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
 import { api } from '@/lib/api';
-import { formatDateTime } from '@/lib/format';
+import { formatDateOnly, formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
 
@@ -41,6 +41,7 @@ const productsResponseSchema = z.object({
     z.object({
       id: z.string(),
       name: z.string(),
+      price: z.string(),
     }),
   ),
   meta: z.object({ total: z.number(), page: z.number(), limit: z.number() }),
@@ -66,8 +67,13 @@ const reservationsResponseSchema = z.array(
     id: z.string(),
     organizationId: z.string(),
     productId: z.string(),
+    productName: z.string(),
+    sku: z.string(),
+    unit: z.string(),
     warehouseId: z.string().nullable(),
     quantity: z.number(),
+    unitPrice: z.string(),
+    totalAmount: z.string(),
     status: z.string(),
     createdAt: z.string(),
   }),
@@ -83,14 +89,12 @@ const nearExpiryResponseSchema = z.array(
   }),
 );
 
-const warehousesResponseSchema = z.object({
-  data: z.array(
-    z.object({
-      id: z.string(),
-      name: z.string(),
-    }),
-  ),
-});
+const warehousesResponseSchema = z.array(
+  z.object({
+    id: z.string(),
+    name: z.string(),
+  }),
+);
 
 type MovementInput = z.input<typeof recordStockMovementSchema>;
 type ReservationInput = z.input<typeof createReservationSchema>;
@@ -98,8 +102,7 @@ type ReservationInput = z.input<typeof createReservationSchema>;
 function InventoryContent() {
   const [tab, setTab] = useState<'balances' | 'movements' | 'reservations' | 'nearexpiry'>('balances');
   const [balances, setBalances] = useState<StockBalance[]>([]);
-  const [products, setProducts] = useState<{ id: string; name: string }[]>([]);
-  const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
+  const [products, setProducts] = useState<{ id: string; name: string; price: string }[]>([]);
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<ApiError | null>(null);
@@ -112,8 +115,13 @@ function InventoryContent() {
   const [reservations, setReservations] = useState<Array<{
     id: string;
     productId: string;
+    productName: string;
+    sku: string;
+    unit: string;
     warehouseId: string | null;
     quantity: number;
+    unitPrice: string;
+    totalAmount: string;
     status: string;
     createdAt: string;
   }>>([]);
@@ -131,6 +139,7 @@ function InventoryContent() {
     resolver: zodResolver(recordStockMovementSchema),
     defaultValues: {
       type: 'IN',
+      productId: '',
       quantity: 10,
       reason: '',
       reference: '',
@@ -142,8 +151,8 @@ function InventoryContent() {
     resolver: zodResolver(createReservationSchema),
     defaultValues: {
       productId: '',
-      warehouseId: '',
       quantity: 1,
+      unitPrice: '',
     },
     mode: 'onTouched',
   });
@@ -152,17 +161,15 @@ function InventoryContent() {
     setLoading(true);
     setFailure(null);
     try {
-      const [balRes, prodRes, whRes, movRes, resRes, neRes] = await Promise.all([
+      const [balRes, prodRes, movRes, resRes, neRes] = await Promise.all([
         api.get('/stock/balances', balancesSchema).catch(() => []),
         api.get('/products?limit=1000', productsResponseSchema).catch(() => ({ data: [] })),
-        api.get('/warehouses', warehousesResponseSchema).catch(() => ({ data: [] })),
         api.get('/stock/movements', movementsResponseSchema).catch(() => []),
         api.get('/stock/reservations', reservationsResponseSchema).catch(() => []),
         api.get('/stock/near-expiry', nearExpiryResponseSchema).catch(() => []),
       ]);
       setBalances(balRes);
-      setProducts((prodRes.data ?? []).map((p) => ({ id: p.id, name: p.name })));
-      setWarehouses((whRes.data ?? []).map((w) => ({ id: w.id, name: w.name })));
+      setProducts((prodRes.data ?? []).map((p) => ({ id: p.id, name: p.name, price: p.price })));
       setMovements(
         movRes.map((m) => ({
           ...m,
@@ -189,12 +196,17 @@ function InventoryContent() {
     return p ? p.name : productId;
   };
 
-  const getWarehouseName = (warehouseId: string) => {
-    const w = warehouses.find((x) => x.id === warehouseId);
-    return w ? w.name : warehouseId;
-  };
+  const selectedReservationProduct = reservationForm.watch('productId');
+  const reservationQuantity = reservationForm.watch('quantity');
+  const reservationUnitPrice = reservationForm.watch('unitPrice');
+  const reservationTotal =
+    Number(reservationUnitPrice || 0) * Number(reservationQuantity || 0);
 
-  const getDefaultWarehouseId = () => warehouses[0]?.id || '';
+  useEffect(() => {
+    if (!selectedReservationProduct) return;
+    const product = products.find((p) => p.id === selectedReservationProduct);
+    if (product) reservationForm.setValue('unitPrice', product.price, { shouldValidate: true });
+  }, [selectedReservationProduct, products, reservationForm]);
 
   const onRecordMovement = movementForm.handleSubmit(async (values) => {
     setFormError(null);
@@ -351,6 +363,9 @@ function InventoryContent() {
                       </select>
                     )}
                   </Field>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Quantity" error={movementForm.formState.errors.quantity?.message}>
                     {(c) => (
                       <Input
@@ -361,10 +376,7 @@ function InventoryContent() {
                       />
                     )}
                   </Field>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Reference Document #" error={movementForm.formState.errors.reference?.message}>
+                  <Field label="Reference document #" error={movementForm.formState.errors.reference?.message}>
                     {(c) => (
                       <Input
                         {...c}
@@ -373,16 +385,17 @@ function InventoryContent() {
                       />
                     )}
                   </Field>
-                  <Field label="Reason / Notes" error={movementForm.formState.errors.reason?.message}>
-                    {(c) => (
-                      <Input
-                        {...c}
-                        placeholder="e.g. Direct supplier delivery received"
-                        {...movementForm.register('reason')}
-                      />
-                    )}
-                  </Field>
                 </div>
+
+                <Field label="Reason / notes" error={movementForm.formState.errors.reason?.message}>
+                  {(c) => (
+                    <Input
+                      {...c}
+                      placeholder="e.g. Direct supplier delivery received"
+                      {...movementForm.register('reason')}
+                    />
+                  )}
+                </Field>
 
                 <div className="mt-6 flex justify-end gap-3 border-t border-rail pt-4">
                   <Button type="button" variant="secondary" onClick={() => setMovementModal(false)}>
@@ -434,32 +447,37 @@ function InventoryContent() {
                     </select>
                   )}
                 </Field>
-                <Field label="Warehouse" error={reservationForm.formState.errors.warehouseId?.message}>
-                  {(c) => (
-                    <select
-                      {...c}
-                      {...reservationForm.register('warehouseId')}
-                      className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
-                    >
-                      <option value="">Choose a warehouse</option>
-                      {warehouses.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.name}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </Field>
-                <Field label="Quantity" error={reservationForm.formState.errors.quantity?.message}>
-                  {(c) => (
-                    <Input
-                      {...c}
-                      type="number"
-                      min={1}
-                      {...reservationForm.register('quantity', { valueAsNumber: true })}
-                    />
-                  )}
-                </Field>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Unit price (NPR)" error={reservationForm.formState.errors.unitPrice?.message}>
+                    {(c) => (
+                      <Input
+                        {...c}
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        {...reservationForm.register('unitPrice', {
+                          setValueAs: (value) => (value === '' ? undefined : value),
+                        })}
+                      />
+                    )}
+                  </Field>
+                  <Field label="Quantity" error={reservationForm.formState.errors.quantity?.message}>
+                    {(c) => (
+                      <Input
+                        {...c}
+                        type="number"
+                        min={1}
+                        {...reservationForm.register('quantity', { valueAsNumber: true })}
+                      />
+                    )}
+                  </Field>
+                </div>
+
+                <div className="flex items-center justify-between rounded-sm border border-rail bg-sunken/40 px-4 py-3">
+                  <span className="text-sm text-ink-soft">Reservation value</span>
+                  <span className="font-display text-lg font-semibold text-ink">
+                    {formatNpr(reservationTotal)}
+                  </span>
+                </div>
                 <div className="mt-6 flex justify-end gap-3 border-t border-rail pt-4">
                   <Button type="button" variant="secondary" onClick={() => setReservationModal(false)}>
                     Cancel
@@ -507,7 +525,7 @@ function InventoryContent() {
                       </div>
                       <div className="text-right">
                         <p className="text-sm font-medium text-ink">{n.currentQuantity.toLocaleString()}</p>
-                        <p className="text-xs text-ink-soft">Expires {formatDateTime(n.expiryDate)}</p>
+                        <p className="text-xs text-ink-soft">Expires {formatDateOnly(n.expiryDate)}</p>
                       </div>
                     </div>
                   ))}
@@ -557,7 +575,7 @@ function InventoryContent() {
               </thead>
               <tbody className="divide-y divide-rail">
                 {balances.map((b, idx) => (
-                  <tr key={`${b.productId}-${b.warehouseId}-${idx}`} className="transition-colors hover:bg-sunken/20">
+                  <tr key={`${b.productId}-${idx}`} className="transition-colors hover:bg-sunken/20">
                     <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-medium text-ink">
                       {getProductName(b.productId)}
                     </td>
@@ -671,6 +689,8 @@ function InventoryContent() {
                 <tr>
                   <th className="px-5 py-3.5">Product</th>
                   <th className="px-5 py-3.5 text-right">Quantity</th>
+                  <th className="px-5 py-3.5 text-right">Unit price</th>
+                  <th className="px-5 py-3.5 text-right">Value</th>
                   <th className="px-5 py-3.5">Status</th>
                   <th className="px-5 py-3.5">Reserved</th>
                 </tr>
@@ -678,9 +698,22 @@ function InventoryContent() {
               <tbody className="divide-y divide-rail">
                 {reservations.map((r) => (
                   <tr key={r.id} className="transition-colors hover:bg-sunken/20">
-                    <td className="px-5 py-3.5 font-mono text-xs text-ink">{getProductName(r.productId)}</td>
-                    <td className="px-5 py-3.5 text-right text-ink">{r.quantity.toLocaleString()}</td>
-                    <td className="px-5 py-3.5 text-ink-soft">{r.status}</td>
+                    <td className="px-5 py-3.5">
+                      <div className="font-medium text-ink">{r.productName || getProductName(r.productId)}</div>
+                      <div className="font-mono text-xs text-ink-soft">
+                        {r.sku} · {r.unit}
+                      </div>
+                    </td>
+                    <td className="px-5 py-3.5 text-right text-ink">
+                      {r.quantity.toLocaleString()} {r.unit}
+                    </td>
+                    <td className="px-5 py-3.5 text-right text-ink-soft">{formatNpr(r.unitPrice)}</td>
+                    <td className="px-5 py-3.5 text-right font-medium text-ink">
+                      {formatNpr(r.totalAmount)}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <Badge tone="ok" dot>{r.status}</Badge>
+                    </td>
                     <td className="px-5 py-3.5 text-xs text-ink-soft">{formatDateTime(r.createdAt)}</td>
                   </tr>
                 ))}
@@ -720,7 +753,7 @@ function InventoryContent() {
                     <td className="px-5 py-3.5 font-mono text-xs text-ink">{n.batchNumber}</td>
                     <td className="px-5 py-3.5 text-ink-soft">{n.productName}</td>
                     <td className="px-5 py-3.5 text-right text-ink">{n.currentQuantity.toLocaleString()}</td>
-                    <td className="px-5 py-3.5 text-xs text-ink-soft">{formatDateTime(n.expiryDate)}</td>
+                    <td className="px-5 py-3.5 text-xs text-ink-soft">{formatDateOnly(n.expiryDate)}</td>
                   </tr>
                 ))}
               </tbody>

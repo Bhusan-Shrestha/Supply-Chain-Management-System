@@ -8,36 +8,6 @@ import { z } from 'zod';
 const crypto = { randomUUID };
 
 export const inventoryController = {
-  async listWarehouses(req: Request, res: Response) {
-    const user = req.user;
-    const warehouses = await inventoryModel.listWarehouses(
-      user.organizationId ?? null, false,
-    );
-    res.json(warehouses);
-  },
-
-  async getWarehouse(req: Request, res: Response) {
-    const user = req.user;
-    const warehouse = await inventoryModel.getWarehouse(
-      req.params.id as string, user.organizationId ?? null, false,
-    );
-    if (!warehouse) throw Object.assign(new Error('Warehouse not found'), { statusCode: 404, isOperational: true });
-    res.json(warehouse);
-  },
-
-  async createWarehouse(req: Request, res: Response) {
-    const { name, code, location, capacity } = z.object({
-      name: z.string().min(1).max(120),
-      code: z.string().min(1).max(30),
-      location: z.string().optional(),
-      capacity: z.number().int().min(0).optional(),
-    }).parse(req.body);
-    const id = crypto.randomUUID();
-    const orgId = req.user?.organizationId ?? null;
-    const created = await inventoryModel.createWarehouse(id, orgId, { name, code, location, capacity });
-    res.status(201).json(created);
-  },
-
   async listStockBalances(req: Request, res: Response) {
     const user = req.user;
     const balances = await inventoryModel.listStockBalances(
@@ -63,9 +33,8 @@ export const inventoryController = {
   },
 
   async createStockMovement(req: Request, res: Response) {
-    const { productId, warehouseId, batchId, type, quantity, reference, reason } = z.object({
+    const { productId, batchId, type, quantity, reference, reason } = z.object({
       productId: z.string().uuid(),
-      warehouseId: z.string().uuid(),
       batchId: z.string().uuid().optional(),
       type: z.enum(['IN', 'OUT']),
       quantity: z.number().int().positive(),
@@ -75,57 +44,24 @@ export const inventoryController = {
     const id = crypto.randomUUID();
     const orgId = req.user?.organizationId ?? null;
     const created = await inventoryModel.createStockMovement(id, orgId, {
-      productId, warehouseId, batchId, type, quantity, reference, reason,
+      productId, batchId, type, quantity, reference, reason,
     });
     res.status(201).json(created);
   },
 
-  async transferStock(req: Request, res: Response) {
-    const { productId, fromWarehouseId, toWarehouseId, batchId, quantity, reference, reason } = z.object({
-      productId: z.string().uuid(),
-      fromWarehouseId: z.string().uuid(),
-      toWarehouseId: z.string().uuid(),
-      batchId: z.string().uuid().optional(),
-      quantity: z.number().int().positive(),
-      reference: z.string().max(100).optional(),
-      reason: z.string().min(1).max(200),
-    }).parse(req.body);
-    const id = crypto.randomUUID();
-    const orgId = req.user?.organizationId ?? null;
-    const result = await inventoryModel.transferStock(id, orgId, {
-      productId, fromWarehouseId, toWarehouseId, batchId, quantity, reference, reason,
-    });
-    res.status(201).json(result);
-  },
-
-  async listStockTransfers(req: Request, res: Response) {
-    const user = req.user;
-    const transfers = await inventoryModel.listStockTransfers(
-      user.organizationId ?? null, false,
-    );
-    res.json({ data: transfers, meta: { total: transfers.length } });
-  },
-
-  async allocateFefo(req: Request, res: Response) {
-    const { productId, warehouseId, quantity } = z.object({
-      productId: z.string().uuid(),
-      warehouseId: z.string().uuid(),
-      quantity: z.number().int().positive(),
-    }).parse(req.body);
-    const orgId = req.user?.organizationId ?? null;
-    const result = await inventoryModel.allocateFefo(orgId, { productId, warehouseId, quantity });
-    res.status(201).json(result);
-  },
-
   async createStockReservation(req: Request, res: Response) {
-    const { productId, quantity, warehouseId } = z.object({
+    const { productId, quantity, unitPrice } = z.object({
       productId: z.string().uuid(),
       quantity: z.number().int().positive(),
-      warehouseId: z.string().uuid(),
+      unitPrice: z.string().regex(/^\d+(\.\d{1,2})?$/).optional(),
     }).parse(req.body);
     const id = crypto.randomUUID();
     const orgId = req.user?.organizationId ?? null;
-    const created = await inventoryModel.createStockReservation(id, orgId, { productId, quantity, warehouseId });
+    const created = await inventoryModel.createStockReservation(id, orgId, {
+      productId,
+      quantity,
+      unitPrice,
+    });
     res.status(201).json(created);
   },
 
@@ -152,6 +88,14 @@ export const inventoryController = {
     );
     res.json(nearExpiry);
   },
+
+  async allocateFefo(req: Request, res: Response) {
+    const { productId, quantity } = z.object({
+      productId: z.string().uuid(),
+      quantity: z.number().int().positive(),
+    }).parse(req.body);
+    const orgId = req.user?.organizationId ?? null;
+    const result = await inventoryModel.allocateFefo(orgId, { productId, quantity });
+    res.status(201).json(result);
+  },
 };
-
-

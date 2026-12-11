@@ -44,7 +44,7 @@ export const userController = {
     }
 
     await authModel.updateUser(req.params.id as string, {
-      name, email, phone: phone ?? undefined, kind: 'org_admin', organizationId: actor.organizationId!,
+      name, email, phone: phone ?? undefined, kind: targetUser.kind, organizationId: actor.organizationId!,
     });
     const updated = await authModel.findById(req.params.id as string);
     res.json(updated);
@@ -81,14 +81,14 @@ export const userController = {
     }
 
     const { permissions } = z.object({ permissions: z.array(z.string()) }).parse(req.body);
-    assertPermissionsAllowed(permissions);
+    assertPermissionsAllowed(permissions, targetUser.kind);
     await authModel.setPermissions(req.params.id as string, permissions);
     res.json({ id: req.params.id, permissions });
   },
 };
 
-function assertPermissionsAllowed(permissions: string[]) {
-  if (permissions.some((permission) => !isPermissionAssignable('org_admin', permission))) {
+function assertPermissionsAllowed(permissions: string[], userKind: string) {
+  if (permissions.some((permission) => !isPermissionAssignable(userKind, permission))) {
     throw Object.assign(new Error('One or more permissions are not allowed for this user type'), {
       statusCode: 403,
       isOperational: true,

@@ -8,7 +8,7 @@ import { z } from 'zod';
 
 const crypto = { randomUUID };
 
-type OrganizationRow = { id: string; type: string; status: string };
+type OrganizationRow = { id: string; type: string; verified: boolean };
 
 export const orderController = {
   async list(req: Request, res: Response) {
@@ -17,7 +17,7 @@ export const orderController = {
     const status = req.query.status as string | undefined;
     const user = req.user;
     const result = await orderModel.listOrders(
-      user.kind ?? 'org_admin', user.organizationId ?? null, user.id, status, limit, offset,
+      user.kind, user.organizationId ?? null, user.id, status, limit, offset,
     );
     res.json(result);
   },
@@ -25,7 +25,7 @@ export const orderController = {
   async getById(req: Request, res: Response) {
     const user = req.user;
     const order = await orderModel.getOrder(
-      req.params.id as string, user.kind, user.organizationId ?? null, user.id,
+      req.params.id as string, user.organizationId ?? null, user.id,
     );
     if (!order) throw Object.assign(new Error('Order not found'), { statusCode: 404, isOperational: true });
     res.json(order);
@@ -83,18 +83,18 @@ export const orderController = {
     const buyerOrg = buyerOrgId
       ? organizations.rows.find((organization) => organization.id === buyerOrgId)
       : null;
-    if (!sellerOrg || sellerOrg.status !== 'approved') {
-      throw Object.assign(new Error('Seller organization is not approved'), {
-        statusCode: 400, isOperational: true, code: 'org_not_approved',
+    if (!sellerOrg || !sellerOrg.verified) {
+      throw Object.assign(new Error('Seller organization is not verified'), {
+        statusCode: 400, isOperational: true, code: 'org_not_verified',
       });
     }
-    if (buyerOrgId && (!buyerOrg || buyerOrg.status !== 'approved')) {
-      throw Object.assign(new Error('Buyer organization is not approved'), {
-        statusCode: 400, isOperational: true, code: 'org_not_approved',
+    if (buyerOrgId && (!buyerOrg || !buyerOrg.verified)) {
+      throw Object.assign(new Error('Buyer organization is not verified'), {
+        statusCode: 400, isOperational: true, code: 'org_not_verified',
       });
     }
     const sellerOrganizationType = sellerOrg.type;
-    const buyerOrganizationType = buyerOrg?.type ?? 'org_admin';
+    const buyerOrganizationType = buyerOrg?.type ?? 'retailer';
 
     await orderModel.validateTrade(sellerOrganizationType, buyerOrganizationType);
     const pricedOrder = await orderModel.priceOrderLines(sellerOrganizationId, lines);
@@ -103,21 +103,16 @@ export const orderController = {
     const orderNumber = `ORD-${Date.now().toString(36).toUpperCase()}`;
     const orgId = buyerOrgId ?? sellerOrganizationId;
 
-    await orderModel.createOrder({
-      id, orderNumber, orgId, createdBy: user.id,
-      sellerOrgId: sellerOrganizationId, sellerOrgType: sellerOrganizationType,
-      buyerOrgId, buyerOrgType: buyerOrganizationType,
-      subtotal: pricedOrder.subtotal, vatAmount: pricedOrder.vatAmount,
-      total: pricedOrder.total, idempotencyKey,
-    });
-    await orderModel.createOrderLines(id, pricedOrder.lines);
-    await orderModel.reserveOrderStock(id, sellerOrganizationId);
-
-    // Record initial status history
-    await pool.query(
-      `INSERT INTO order_status_history (id, order_id, from_status, to_status, actor, actor_id, actor_name, reason)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [randomUUID(), id, null, 'Pending', 'system', user.id, user.email, 'Order created'],
+    await orderModel.createOrderWithStock(
+      {
+        id, orderNumber, orgId, createdBy: user.id,
+        sellerOrgId: sellerOrganizationId, sellerOrgType: sellerOrganizationType,
+        buyerOrgId, buyerOrgType: buyerOrganizationType,
+        subtotal: pricedOrder.subtotal, vatAmount: pricedOrder.vatAmount,
+        total: pricedOrder.total, idempotencyKey,
+      },
+      pricedOrder.lines,
+      { actorId: user.id, actorName: user.email },
     );
 
     res.status(201).json({ id, orderNumber, status: 'Pending', total: pricedOrder.total });
@@ -236,14 +231,14 @@ export const orderController = {
   },
 
   async removeCartLine(req: Request, res: Response) {
-    const orgId = req.user?.organizationId ?? null;
-    await orderModel.removeCartLine(orgId, req.params.productId as string);
+    const cartId = req.params.cartId as string;
+    await orderModel.removeCartLine(cartId, req.params.productId as string);
     res.status(204).end();
   },
 
   async clearCart(req: Request, res: Response) {
-    const orgId = req.user?.organizationId ?? null;
-    await orderModel.clearCart(orgId);
+    const cartId = req.params.cartId as string;
+    await orderModel.clearCart(cartId);
     res.status(204).end();
   },
 
@@ -252,7 +247,7 @@ export const orderController = {
     const offset = Number(req.query.offset ?? 0);
     const user = req.user;
     const result = await orderModel.listOrdersBySeller(
-      user.organizationId ?? null, false, limit, offset,
+      user.kind, user.organizationId ?? null, user.id, req.query.status as string | undefined, limit, offset,
     );
     res.json(result);
   },
@@ -262,7 +257,7 @@ export const orderController = {
     const offset = Number(req.query.offset ?? 0);
     const user = req.user;
     const result = await orderModel.listOrdersByBuyer(
-      user.organizationId ?? null, user.id, false, limit, offset,
+      user.kind, user.organizationId ?? null, user.id, req.query.status as string | undefined, limit, offset,
     );
     res.json(result);
   },
@@ -275,7 +270,7 @@ export const orderController = {
     }).parse(req.body);
     const user = req.user;
     const orgId = user.organizationId ?? null;
-    const claim = await orderModel.createClaim(orderId, orgId, user.id, reason, amount);
+    const claim = await orderModel.createClaim(randomUUID(), orderId, orgId, { reason, amount });
     res.status(201).json(claim);
   },
 
@@ -290,7 +285,7 @@ export const orderController = {
     const { reason } = z.object({ reason: z.string().min(2).max(1000) }).parse(req.body);
     const user = req.user;
     const orgId = user.organizationId ?? null;
-    const ret = await orderModel.createReturn(orderId, orgId, reason);
+    const ret = await orderModel.createReturn(randomUUID(), orderId, orgId, { reason });
     res.status(201).json(ret);
   },
 
@@ -302,7 +297,7 @@ export const orderController = {
     }).parse(req.body);
     const user = req.user;
     const orgId = user.organizationId ?? null;
-    const cn = await orderModel.createCreditNote(orderId, orgId, amount, reason);
+    const cn = await orderModel.createCreditNote(randomUUID(), orderId, orgId, { amount, reason });
     res.status(201).json(cn);
   },
 

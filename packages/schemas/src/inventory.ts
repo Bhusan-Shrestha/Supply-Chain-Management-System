@@ -2,27 +2,6 @@ import { z } from 'zod';
 import { isoDateTimeSchema, uuidSchema } from './primitives';
 import { cleanText } from './text';
 
-export const warehouseSchema = z.strictObject({
-  id: uuidSchema,
-  organizationId: uuidSchema,
-  name: cleanText(120, 2),
-  code: z.string().trim().min(1).max(30),
-  location: cleanText(200, 2).optional(),
-  capacity: z.number().int().min(0).optional(),
-  active: z.boolean().default(true),
-  createdAt: isoDateTimeSchema,
-});
-export type Warehouse = z.infer<typeof warehouseSchema>;
-
-export const createWarehouseSchema = z.strictObject({
-  name: cleanText(120, 2),
-  code: z.string().trim().min(1).max(30),
-  location: cleanText(200, 2).optional(),
-  capacity: z.number().int().min(0).optional(),
-  active: z.boolean().default(true),
-});
-export type CreateWarehouseInput = z.infer<typeof createWarehouseSchema>;
-
 export const STOCK_MOVEMENT_TYPES = ['IN', 'OUT', 'ADJUSTMENT', 'TRANSFER'] as const;
 export type StockMovementType = (typeof STOCK_MOVEMENT_TYPES)[number];
 
@@ -30,7 +9,6 @@ export const stockMovementSchema = z.strictObject({
   id: uuidSchema,
   organizationId: uuidSchema,
   productId: uuidSchema,
-  warehouseId: uuidSchema,
   batchId: uuidSchema.nullable().optional(),
   type: z.enum(STOCK_MOVEMENT_TYPES),
   quantity: z.number().int(),
@@ -42,7 +20,6 @@ export type StockMovement = z.infer<typeof stockMovementSchema>;
 
 export const stockBalanceSchema = z.strictObject({
   productId: uuidSchema,
-  warehouseId: uuidSchema,
   onHand: z.number().int().min(0),
   reserved: z.number().int().min(0),
   available: z.number().int().min(0),
@@ -52,7 +29,6 @@ export type StockBalance = z.infer<typeof stockBalanceSchema>;
 
 export const recordStockMovementSchema = z.strictObject({
   productId: uuidSchema,
-  warehouseId: uuidSchema,
   batchId: uuidSchema.nullable().optional(),
   batchNumber: z.string().trim().min(1).max(50).optional(),
   expiryDate: isoDateTimeSchema.optional(),
@@ -63,20 +39,8 @@ export const recordStockMovementSchema = z.strictObject({
 });
 export type RecordStockMovementInput = z.infer<typeof recordStockMovementSchema>;
 
-export const transferStockSchema = z.strictObject({
-  productId: uuidSchema,
-  fromWarehouseId: uuidSchema,
-  toWarehouseId: uuidSchema,
-  quantity: z.number().int().positive('Quantity must be greater than zero'),
-  batchId: uuidSchema.nullable().optional(),
-  reason: cleanText(200, 2),
-  reference: cleanText(100, 0).optional(),
-});
-export type TransferStockInput = z.infer<typeof transferStockSchema>;
-
 export const fefoAllocateSchema = z.strictObject({
   productId: uuidSchema,
-  warehouseId: uuidSchema,
   quantity: z.number().int().positive('Quantity must be greater than zero'),
 });
 export type FefoAllocateInput = z.infer<typeof fefoAllocateSchema>;
@@ -93,8 +57,9 @@ export const reservationSchema = z.strictObject({
   id: uuidSchema,
   organizationId: uuidSchema,
   productId: uuidSchema,
-  warehouseId: uuidSchema,
+  productName: z.string().optional(),
   quantity: z.number().int().positive(),
+  unitPrice: z.string().optional(),
   status: z.enum(['active', 'released', 'consumed']),
   createdAt: isoDateTimeSchema,
 });
@@ -102,8 +67,12 @@ export type Reservation = z.infer<typeof reservationSchema>;
 
 export const createReservationSchema = z.strictObject({
   productId: uuidSchema,
-  warehouseId: uuidSchema,
   quantity: z.number().int().positive('Quantity must be greater than zero'),
+  /** Snapshot of the unit price. When omitted the product's catalog price is used. */
+  unitPrice: z
+    .string()
+    .regex(/^\d+(\.\d{1,2})?$/, 'Enter a valid decimal price')
+    .optional(),
 });
 export type CreateReservationInput = z.infer<typeof createReservationSchema>;
 
@@ -135,7 +104,6 @@ export const productionRunSchema = z.strictObject({
   id: uuidSchema,
   organizationId: uuidSchema,
   bomId: uuidSchema,
-  warehouseId: uuidSchema,
   outputQuantity: z.number().int().positive(),
   outputBatchId: uuidSchema,
   wastage: z.number().int().min(0),
@@ -145,7 +113,6 @@ export type ProductionRun = z.infer<typeof productionRunSchema>;
 
 export const runProductionSchema = z.strictObject({
   bomId: uuidSchema,
-  warehouseId: uuidSchema,
   outputQuantity: z.number().int().positive(),
   wastage: z.number().int().min(0).default(0),
 });
@@ -156,7 +123,6 @@ export const nearExpiryAlertSchema = z.strictObject({
   organizationId: uuidSchema,
   batchId: uuidSchema,
   productId: uuidSchema,
-  warehouseId: uuidSchema,
   batchNumber: z.string(),
   expiryDate: isoDateTimeSchema,
   quantity: z.number().int().min(0),

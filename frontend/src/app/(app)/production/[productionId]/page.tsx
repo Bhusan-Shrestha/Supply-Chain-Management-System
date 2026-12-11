@@ -19,7 +19,6 @@ const productionSchema = z.object({
   id: z.string(),
   organizationId: z.string(),
   bomId: z.string(),
-  warehouseId: z.string(),
   outputQuantity: z.number(),
   outputBatchId: z.string().nullable(),
   wastage: z.number(),
@@ -108,8 +107,6 @@ export default function ProductionDetailPage() {
                 <dd className="text-ink font-mono">{production.id}</dd>
                 <dt className="text-ink-soft text-sm">BOM ID</dt>
                 <dd className="text-ink font-mono">{production.bomId}</dd>
-                <dt className="text-ink-soft text-sm">Warehouse ID</dt>
-                <dd className="text-ink font-mono">{production.warehouseId}</dd>
                 <dt className="text-ink-soft text-sm">Output Quantity</dt>
                 <dd className="text-ink font-medium">{production.outputQuantity.toLocaleString()} units</dd>
                 <dt className="text-ink-soft text-sm">Wastage</dt>
@@ -143,8 +140,8 @@ export default function ProductionDetailPage() {
                       ))}
                     </ul>
                   ) : (
-                    <p className="text-xs text-ink-soft">No BOM lines defined.</p>
-                  )}
+                      <p className="text-xs text-ink-soft">No BOM lines defined.</p>
+                    )}
                 </div>
               ) : (
                 <EmptyState icon={Package} title="BOM not found">

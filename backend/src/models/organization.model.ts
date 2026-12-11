@@ -4,17 +4,17 @@ import { pool } from '../db/postgres.js';
 import { camelizeKeys, camelizeRows } from '../utils/camel.js';
 
 export const organizationModel = {
-  /** List all organizations with optional status filter. */
-  async list(_status: string | undefined, _userKind: string, orgId: string | null) {
+  /** List all organizations with optional verified filter. */
+  async list(_verified: boolean | undefined, _userKind: string, orgId: string | null) {
     let queryStr = `
-      SELECT id, name, type, pan_vat, mobile, address, status, created_at
+      SELECT id, name, type, pan_vat, mobile, address, verified, created_at
       FROM organizations
       WHERE 1=1
     `;
     const params: unknown[] = [];
-    if (_status) {
-      queryStr += ` AND status = $${params.length + 1}`;
-      params.push(_status);
+    if (_verified !== undefined) {
+      queryStr += ` AND verified = $${params.length + 1}`;
+      params.push(_verified);
     }
     // Tenant isolation: users only see their own org
     if (orgId) {
@@ -27,10 +27,22 @@ export const organizationModel = {
     return { data: rows, items: rows, meta: { total: result.rows.length, page: 1, limit: result.rows.length } };
   },
 
+  /** Verified organizations for pickers (orders, shipments, etc.). */
+  async directory(excludeId: string | null) {
+    const result = await pool.query(
+      `SELECT id, name, type
+       FROM organizations
+       WHERE verified = true AND ($1::uuid IS NULL OR id <> $1)
+       ORDER BY name`,
+      [excludeId],
+    );
+    return camelizeRows(result.rows);
+  },
+
   /** Get one organization by id. */
   async findById(id: string) {
     const result = await pool.query(
-      `SELECT id, name, type, pan_vat, mobile, address, status, created_at
+      `SELECT id, name, type, pan_vat, mobile, address, verified, created_at
        FROM organizations WHERE id = $1`,
       [id],
     );
@@ -46,32 +58,41 @@ export const organizationModel = {
   /** Create a pending organization. */
   async create(id: string, name: string, type: string, panVat: string, mobile: string | null, address: Record<string, unknown>) {
     await pool.query(
-      `INSERT INTO organizations (id, name, type, pan_vat, mobile, address, status)
-       VALUES ($1, $2, $3, $4, $5, $6, 'pending')`,
+      `INSERT INTO organizations (id, name, type, pan_vat, mobile, address, verified)
+       VALUES ($1, $2, $3, $4, $5, $6, false)`,
       [id, name, type, panVat, mobile, address ?? {}],
     );
   },
 
-  /** Approve or reject an organization. */
-  async decide(id: string, status: 'approved' | 'rejected', reason: string | undefined) {
-    await pool.query(`UPDATE organizations SET status = $1 WHERE id = $2`, [status, id]);
-    return { id, status, reason };
+  /** Verify or reject an organization. */
+  async decide(id: string, verified: boolean, reason: string | undefined) {
+    await pool.query(`UPDATE organizations SET verified = $1 WHERE id = $2`, [verified, id]);
+    return { id, verified, reason };
   },
 
   /** Suspend an organization. */
   async suspend(id: string, reason: string | undefined) {
-    await pool.query(`UPDATE organizations SET status = 'suspended' WHERE id = $1`, [id]);
-    return { id, status: 'suspended', reason };
+    await pool.query(`UPDATE organizations SET verified = false WHERE id = $1`, [id]);
+    return { id, verified: false, reason };
   },
 
   /** Reactivate a suspended organization. */
   async reactivate(id: string) {
-    await pool.query(`UPDATE organizations SET status = 'approved' WHERE id = $1`, [id]);
-    return { id, status: 'approved' };
+    await pool.query(`UPDATE organizations SET verified = true WHERE id = $1`, [id]);
+    return { id, verified: true };
   },
 
   /** Update organization details. Only provided fields are changed. */
-  async update(id: string, fields: { name?: string; type?: string; panVat?: string; mobile?: string | null }) {
+  async update(
+    id: string,
+    fields: {
+      name?: string;
+      type?: string;
+      panVat?: string;
+      mobile?: string | null;
+      address?: Record<string, unknown> | null;
+    },
+  ) {
     const sets: string[] = [];
     const params: unknown[] = [];
     let i = 1;
@@ -79,6 +100,10 @@ export const organizationModel = {
     if (fields.type !== undefined) { sets.push(`type = $${i++}`); params.push(fields.type); }
     if (fields.panVat !== undefined) { sets.push(`pan_vat = $${i++}`); params.push(fields.panVat); }
     if (fields.mobile !== undefined) { sets.push(`mobile = $${i++}`); params.push(fields.mobile); }
+    if (fields.address !== undefined) {
+      sets.push(`address = $${i++}`);
+      params.push(JSON.stringify(fields.address ?? {}));
+    }
     if (sets.length === 0) return this.findById(id);
     sets.push(`updated_at = NOW()`);
     params.push(id);
@@ -86,4 +111,3 @@ export const organizationModel = {
     return this.findById(id);
   },
 };
-

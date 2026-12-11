@@ -98,10 +98,9 @@ beforeEach(() => {
   mockFindById.mockResolvedValue({
     id: USER_ID,
     email: 'admin@example.com',
-    kind: 'org_admin',
+    kind: 'manufacturer',
     organizationId: ORG_ID,
     active: true,
-    approved: true,
     verified: true,
     locked: false,
     lockedUntil: null,

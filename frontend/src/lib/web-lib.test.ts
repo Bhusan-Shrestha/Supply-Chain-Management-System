@@ -26,7 +26,7 @@ const session = (
     name: 'Sita Sharma',
     email: 'sita@example.com',
     phone: null,
-    kind: 'org_admin',
+    kind: 'retailer',
     organization: null,
     permissions: ['order.view'],
     ...over,
@@ -222,26 +222,26 @@ describe('navigation by permission', () => {
 
   it('shows a user with only cart permissions the dashboard and account, nothing from trade menus', () => {
     const items = labels(
-      user('org_admin', ['cart.manage', 'order.view', 'address.manage', 'return.view'], org('retailer')),
+      user('retailer', ['cart.manage', 'order.view', 'address.manage', 'return.view'], org('retailer')),
     );
     expect(items).not.toContain('Products');
     expect(items).not.toContain('Organizations');
     expect(items).toContain('Dashboard');
     expect(items).toContain('Account');
   });
-  it('limits org_admins to what they hold, and shows Production to manufacturers only', () => {
-    const member = labels(user('org_admin', ['product.view', 'order.view'], org('retailer')));
+  it('limits retailers to what they hold, and shows Production to manufacturers only', () => {
+    const member = labels(user('retailer', ['product.view', 'order.view'], org('retailer')));
     expect(member).toEqual(expect.arrayContaining(['Products', 'Orders']));
     expect(member).not.toContain('People');
     expect(member).not.toContain('Production');
-    const maker = labels(user('org_admin', ['production.view'], org('manufacturer')));
+    const maker = labels(user('manufacturer', ['production.view'], org('manufacturer')));
     expect(maker).toContain('Production');
   });
   it('always offers the dashboard and the account page, and marks unbuilt screens as soon', () => {
-    const groups = visibleNav(user('org_admin', []));
+    const groups = visibleNav(user('retailer', []));
     const flat = groups.flatMap((g) => g.items);
     expect(flat.map((i) => i.label)).toEqual(['Dashboard', 'Account']);
-    const all = visibleNav(user('org_admin', ['order.view'], org('retailer'))).flatMap(
+    const all = visibleNav(user('retailer', ['order.view'], org('retailer'))).flatMap(
       (g) => g.items,
     );
     expect(all.find((i) => i.id === 'orders')).toMatchObject({ status: 'ready', href: '/orders' });

@@ -9,8 +9,7 @@ const mockGetOrder = vi.hoisted(() => vi.fn());
 const mockFindByIdempotencyKey = vi.hoisted(() => vi.fn());
 const mockValidateTrade = vi.hoisted(() => vi.fn());
 const mockPriceOrderLines = vi.hoisted(() => vi.fn());
-const mockCreateOrder = vi.hoisted(() => vi.fn());
-const mockCreateOrderLines = vi.hoisted(() => vi.fn());
+const mockCreateOrderWithStock = vi.hoisted(() => vi.fn());
 const mockTransitionStatus = vi.hoisted(() => vi.fn());
 const mockReopen = vi.hoisted(() => vi.fn());
 const mockGetCart = vi.hoisted(() => vi.fn());
@@ -34,8 +33,7 @@ vi.mock('../models/order.model.js', () => ({
     findByIdempotencyKey: mockFindByIdempotencyKey,
     validateTrade: mockValidateTrade,
     priceOrderLines: mockPriceOrderLines,
-    createOrder: mockCreateOrder,
-    createOrderLines: mockCreateOrderLines,
+    createOrderWithStock: mockCreateOrderWithStock,
     transitionStatus: mockTransitionStatus,
     reopen: mockReopen,
     getCart: mockGetCart,
@@ -140,12 +138,10 @@ describe('orderController.create', () => {
       lines: [{ productId: PRODUCT_ID, quantity: 2, unitPrice: '10.00', lineSubtotal: '20.00', vatAmount: '2.60', lineTotal: '22.60' }],
       subtotal: '20.00', vatAmount: '2.60', total: '22.60',
     });
-    mockCreateOrder.mockResolvedValue(undefined);
-    mockCreateOrderLines.mockResolvedValue(undefined);
-    mockReserveOrderStock.mockResolvedValue(undefined);
+    mockCreateOrderWithStock.mockResolvedValue(undefined);
     vi.mocked(pool.query).mockResolvedValue({ rows: [
-      { id: SELLER_ORG_ID, type: 'manufacturer', status: 'approved' },
-      { id: BUYER_ORG_ID, type: 'retailer', status: 'approved' },
+      { id: SELLER_ORG_ID, type: 'manufacturer', verified: true },
+      { id: BUYER_ORG_ID, type: 'retailer', verified: true },
     ] });
 
     const res = makeRes();
@@ -164,8 +160,11 @@ describe('orderController.create', () => {
     );
 
     expect(res.statusCalls).toContain(201);
-    expect(mockCreateOrder).toHaveBeenCalled();
-    expect(mockCreateOrderLines).toHaveBeenCalled();
+    expect(mockCreateOrderWithStock).toHaveBeenCalledWith(
+      expect.objectContaining({ sellerOrgId: SELLER_ORG_ID, buyerOrgId: BUYER_ORG_ID }),
+      expect.any(Array),
+      { actorId: 'user-1', actorName: undefined },
+    );
   });
 
   it('rejects when seller and buyer are the same org', async () => {
@@ -197,7 +196,7 @@ describe('orderController.create', () => {
       res,
     );
     expect(res.json).toHaveBeenCalledWith({ id: ORDER_ID });
-    expect(mockCreateOrder).not.toHaveBeenCalled();
+    expect(mockCreateOrderWithStock).not.toHaveBeenCalled();
   });
 });
 

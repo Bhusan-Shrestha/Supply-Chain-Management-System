@@ -5,7 +5,7 @@
  * - Health endpoint (GET /health/live, /health/ready)
  * - Auth endpoint (POST /api/v1/auth/login)
  * - Order listing (GET /api/v1/orders)
- * - Inventory listing (GET /api/v1/warehouses)
+ * - Inventory listing (GET /api/v1/stock/balances)
  *
  * Usage:
  *   node backend/src/test/load-test.js [baseUrl] [concurrentUsers] [durationSeconds]
@@ -76,14 +76,14 @@ async function worker(workerId, endTime) {
   let requests = 0;
   while (Date.now() < endTime) {
     try {
-      // Mix of endpoints: 50% health, 30% orders, 20% warehouses
+      // Mix of endpoints: 50% health, 30% orders, 20% inventory
       const r = Math.random();
       if (r < 0.5) {
         await makeRequest('/health/live');
       } else if (r < 0.8) {
         await makeRequest('/api/v1/orders');
       } else {
-        await makeRequest('/api/v1/warehouses');
+        await makeRequest('/api/v1/stock/balances');
       }
       requests++;
     } catch {

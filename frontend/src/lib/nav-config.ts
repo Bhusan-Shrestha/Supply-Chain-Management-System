@@ -42,7 +42,7 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-const ORG: readonly RoleKind[] = ['org_admin'];
+const ALL_KINDS: readonly RoleKind[] = ['manufacturer', 'wholesaler', 'retailer'];
 const soon = (item: Omit<NavItem, 'href' | 'status'>): NavItem => ({
   ...item,
   href: null,
@@ -59,7 +59,7 @@ export const NAV: NavGroup[] = [
         icon: LayoutDashboard,
         href: '/dashboard',
         status: 'ready',
-        kinds: ORG,
+        kinds: ALL_KINDS,
       },
     ],
   },
@@ -73,7 +73,7 @@ export const NAV: NavGroup[] = [
         icon: Package,
         href: '/products',
         status: 'ready',
-        kinds: ORG,
+        kinds: ALL_KINDS,
         anyOf: ['product.view'],
       },
       {
@@ -82,8 +82,8 @@ export const NAV: NavGroup[] = [
         icon: Boxes,
         href: '/inventory',
         status: 'ready',
-        kinds: ORG,
-        anyOf: ['inventory.view', 'warehouse.view'],
+        kinds: ALL_KINDS,
+        anyOf: ['inventory.view'],
       },
       {
         id: 'production',
@@ -91,8 +91,7 @@ export const NAV: NavGroup[] = [
         icon: Factory,
         href: '/production',
         status: 'ready',
-        kinds: ORG,
-        orgTypes: ['manufacturer'],
+        kinds: ['manufacturer'],
         anyOf: ['production.view'],
       },
       {
@@ -101,8 +100,7 @@ export const NAV: NavGroup[] = [
         icon: Package,
         href: '/boms',
         status: 'ready',
-        kinds: ORG,
-        orgTypes: ['manufacturer'],
+        kinds: ['manufacturer'],
         anyOf: ['bom.manage'],
       },
       {
@@ -111,7 +109,7 @@ export const NAV: NavGroup[] = [
         icon: ClipboardList,
         href: '/orders',
         status: 'ready',
-        kinds: ORG,
+        kinds: ALL_KINDS,
         anyOf: ['order.view'],
       },
       {
@@ -120,7 +118,7 @@ export const NAV: NavGroup[] = [
         icon: Truck,
         href: '/shipments',
         status: 'ready',
-        kinds: ORG,
+        kinds: ALL_KINDS,
         anyOf: ['shipment.view'],
       },
       {
@@ -129,7 +127,7 @@ export const NAV: NavGroup[] = [
         icon: Undo2,
         href: '/returns',
         status: 'ready',
-        kinds: ORG,
+        kinds: ALL_KINDS,
         anyOf: ['return.view'],
       },
       {
@@ -138,7 +136,7 @@ export const NAV: NavGroup[] = [
         icon: ClipboardList,
         href: '/claims',
         status: 'ready',
-        kinds: ORG,
+        kinds: ALL_KINDS,
         anyOf: ['return.view', 'return.request', 'return.decide'],
       },
       {
@@ -147,7 +145,7 @@ export const NAV: NavGroup[] = [
         icon: BarChart,
         href: '/reports',
         status: 'ready',
-        kinds: ORG,
+        kinds: ALL_KINDS,
         anyOf: ['report.view', 'dashboard.view'],
       },
     ],
@@ -162,7 +160,7 @@ export const NAV: NavGroup[] = [
         icon: ShieldCheck,
         href: '/approvals',
         status: 'ready',
-        kinds: ORG,
+        kinds: ALL_KINDS,
         anyOf: ['approval.manage_rules', 'approval.decide'],
       },
       {
@@ -171,7 +169,7 @@ export const NAV: NavGroup[] = [
         icon: FileClock,
         href: '/audit',
         status: 'ready',
-        kinds: ORG,
+        kinds: ALL_KINDS,
         anyOf: ['audit.view'],
       },
       {
@@ -180,7 +178,7 @@ export const NAV: NavGroup[] = [
         icon: Building2,
         href: '/organizations',
         status: 'ready',
-        kinds: ORG,
+        kinds: ALL_KINDS,
         anyOf: ['org.view'],
       },
     ],
@@ -188,7 +186,7 @@ export const NAV: NavGroup[] = [
   {
     id: 'account',
     items: [
-      { id: 'account', label: 'Account', icon: CircleUser, href: '/account', status: 'ready' },
+      { id: 'account', label: 'Account', icon: CircleUser, href: '/account', status: 'ready', kinds: ALL_KINDS },
     ],
   },
 ];

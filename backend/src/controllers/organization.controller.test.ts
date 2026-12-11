@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { Request, Response } from 'express';
 import { organizationController } from './organization.controller.js';
 import { organizationModel } from '../models/organization.model.js';
 import { authModel } from '../models/auth.model.js';
@@ -29,7 +30,7 @@ vi.mock('../models/audit.model.js', () => ({
 
 function makeReq(overrides: any = {}): Request & { user?: any; params?: any; body?: any } {
   return {
-    user: { id: 'admin-1', email: 'admin@example.com', kind: 'org_admin', organizationId: 'org-1' },
+    user: { id: 'admin-1', email: 'admin@example.com', kind: 'manufacturer', organizationId: 'org-1' },
     params: { id: 'org-1' },
     body: {},
     ...overrides,
@@ -46,12 +47,11 @@ function makeRes(): Response & { statusCode?: number; body?: any; jsonCalls: any
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockFindById.mockResolvedValue({ id: 'org-1', name: 'Acme', status: 'pending' });
-  mockDecide.mockResolvedValue({ id: 'org-1', status: 'approved', reason: 'ok' });
-  mockSuspend.mockResolvedValue({ id: 'org-1', status: 'suspended', reason: null });
-  mockReactivate.mockResolvedValue({ id: 'org-1', status: 'approved' });
-  mockApproveOrgUsers.mockResolvedValue(undefined);
-  mockAuditCreate.mockResolvedValue({ id: 'audit-1', action: 'org.approve' });
+  mockFindById.mockResolvedValue({ id: 'org-1', name: 'Acme', verified: false });
+  mockDecide.mockResolvedValue({ id: 'org-1', verified: true, reason: 'ok' });
+  mockSuspend.mockResolvedValue({ id: 'org-1', verified: false, reason: null });
+  mockReactivate.mockResolvedValue({ id: 'org-1', verified: true });
+  mockAuditCreate.mockResolvedValue({ id: 'audit-1', action: 'org.verified' });
 });
 
 afterEach(() => {
@@ -60,52 +60,50 @@ afterEach(() => {
 
 describe('organizationController.decide — audit logging', () => {
   it('approves org and creates audit event', async () => {
-    const req = makeReq({ body: { status: 'approved', reason: 'Complete docs' } });
+    const req = makeReq({ body: { verified: true, reason: 'Complete docs' } });
     const res = makeRes();
 
     await organizationController.decide(req, res);
 
-    expect(mockDecide).toHaveBeenCalledWith('org-1', 'approved', 'Complete docs');
-    expect(mockApproveOrgUsers).toHaveBeenCalledWith('org-1', true);
+    expect(mockDecide).toHaveBeenCalledWith('org-1', true, 'Complete docs');
     expect(mockAuditCreate).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({
-        action: 'org.approved',
+        action: 'org.verified',
         resourceType: 'organization',
         resourceId: 'org-1',
-        oldValue: 'pending',
-        newValue: 'approved',
+        oldValue: 'false',
+        newValue: 'true',
         actorId: 'admin-1',
         actorName: 'admin@example.com',
       }),
     );
     expect(res.statusCode).toBe(200);
-    expect(res.body.status).toBe('approved');
+    expect(res.body.verified).toBe(true);
   });
 
   it('rejects org and creates audit event', async () => {
-    const req = makeReq({ body: { status: 'rejected', reason: 'Incomplete PAN' } });
+    const req = makeReq({ body: { verified: false, reason: 'Incomplete PAN' } });
     const res = makeRes();
 
     await organizationController.decide(req, res);
 
-    expect(mockDecide).toHaveBeenCalledWith('org-1', 'rejected', 'Incomplete PAN');
-    expect(mockApproveOrgUsers).toHaveBeenCalledWith('org-1', false);
+    expect(mockDecide).toHaveBeenCalledWith('org-1', false, 'Incomplete PAN');
     expect(mockAuditCreate).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({
         action: 'org.rejected',
         resourceType: 'organization',
         resourceId: 'org-1',
-        oldValue: 'pending',
-        newValue: 'rejected',
+        oldValue: 'false',
+        newValue: 'false',
       }),
     );
   });
 
   it('throws 404 when org not found', async () => {
     mockFindById.mockResolvedValue(null);
-    const req = makeReq({ body: { status: 'approved' } });
+    const req = makeReq({ body: { verified: true } });
     const res = makeRes();
 
     await expect(organizationController.decide(req, res)).rejects.toMatchObject({
@@ -118,6 +116,7 @@ describe('organizationController.decide — audit logging', () => {
 
 describe('organizationController.suspend — audit logging', () => {
   it('suspends org and creates audit event', async () => {
+    mockFindById.mockResolvedValue({ id: 'org-1', name: 'Acme', verified: true });
     const req = makeReq({ body: { reason: 'Policy violation' } });
     const res = makeRes();
 
@@ -130,11 +129,11 @@ describe('organizationController.suspend — audit logging', () => {
         action: 'org.suspend',
         resourceType: 'organization',
         resourceId: 'org-1',
-        oldValue: 'pending',
-        newValue: 'suspended',
+        oldValue: 'true',
+        newValue: 'false',
       }),
     );
-    expect(res.body.status).toBe('suspended');
+    expect(res.body.verified).toBe(false);
   });
 
   it('throws 404 when org not found', async () => {
@@ -152,7 +151,7 @@ describe('organizationController.suspend — audit logging', () => {
 
 describe('organizationController.reactivate — audit logging', () => {
   it('reactivates org and creates audit event', async () => {
-    mockFindById.mockResolvedValue({ id: 'org-1', name: 'Acme', status: 'suspended' });
+    mockFindById.mockResolvedValue({ id: 'org-1', name: 'Acme', verified: false });
     const req = makeReq({ body: {} });
     const res = makeRes();
 
@@ -165,11 +164,11 @@ describe('organizationController.reactivate — audit logging', () => {
         action: 'org.reactivate',
         resourceType: 'organization',
         resourceId: 'org-1',
-        oldValue: 'suspended',
-        newValue: 'approved',
+        oldValue: 'false',
+        newValue: 'true',
       }),
     );
-    expect(res.body.status).toBe('approved');
+    expect(res.body.verified).toBe(true);
   });
 
   it('throws 404 when org not found', async () => {

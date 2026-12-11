@@ -7,12 +7,68 @@ import { z } from 'zod';
 
 const crypto = { randomUUID };
 
+const PRODUCT_ITEM_TYPES = ['food', 'steel', 'other'] as const;
+
+const productFields = {
+  categoryId: z.string().uuid().optional(),
+  sku: z.string().min(1).max(50),
+  name: z.string().min(1).max(120),
+  description: z.string().optional(),
+  unit: z.string().min(1).max(30),
+  price: z.string().regex(/^\d+(\.\d{1,2})?$/),
+  vatApplicable: z.boolean().default(true),
+  moq: z.number().int().min(1).default(1),
+  active: z.boolean().default(true),
+  itemType: z.enum(PRODUCT_ITEM_TYPES).default('other'),
+  manufacturingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+};
+
+const createProductInput = z.strictObject(productFields);
+const updateProductInput = z.strictObject({
+  categoryId: z.string().uuid().optional(),
+  sku: z.string().min(1).max(50).optional(),
+  name: z.string().min(1).max(120).optional(),
+  description: z.string().optional(),
+  unit: z.string().min(1).max(30).optional(),
+  price: z.string().regex(/^\d+(\.\d{1,2})?$/).optional(),
+  vatApplicable: z.boolean().optional(),
+  moq: z.number().int().min(1).optional(),
+  active: z.boolean().optional(),
+  itemType: z.enum(PRODUCT_ITEM_TYPES).optional(),
+  manufacturingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+});
+
+function assertProductDates(input: {
+  itemType?: string;
+  manufacturingDate?: string | null;
+  expiryDate?: string | null;
+}) {
+  if (input.itemType === 'food' && !input.expiryDate) {
+    throw Object.assign(new Error('Expiry date is required for food items'), {
+      statusCode: 400,
+      isOperational: true,
+      code: 'expiry_date_required',
+      issues: [{ path: 'expiryDate', message: 'Expiry date is required for food items' }],
+    });
+  }
+  if (input.manufacturingDate && input.expiryDate && input.expiryDate < input.manufacturingDate) {
+    throw Object.assign(new Error('Expiry date cannot be before the manufacture date'), {
+      statusCode: 400,
+      isOperational: true,
+      code: 'invalid_expiry_date',
+      issues: [{ path: 'expiryDate', message: 'Expiry date cannot be before the manufacture date' }],
+    });
+  }
+}
+
 export const productController = {
   async list(req: Request, res: Response) {
     const limit = Math.min(Number(req.query.limit ?? 50), 100);
     const offset = Number(req.query.offset ?? 0);
     const search = req.query.search ?? '';
-    const userKind = req.user?.kind ?? 'org_admin';
+    const userKind = req.user?.kind ?? 'retailer';
     const orgId = req.user?.organizationId ?? null;
     const result = await catalogModel.listProducts(userKind, orgId, String(search), limit, offset);
     res.json(result);
@@ -25,17 +81,8 @@ export const productController = {
   },
 
   async create(req: Request, res: Response) {
-    const input = z.object({
-      categoryId: z.string().uuid().optional(),
-      sku: z.string().min(1).max(50),
-      name: z.string().min(1).max(120),
-      description: z.string().optional(),
-      unit: z.string().min(1).max(30),
-      price: z.string().regex(/^\d+(\.\d{1,2})?$/),
-      vatApplicable: z.boolean().default(true),
-      moq: z.number().int().min(1).default(1),
-      active: z.boolean().default(true),
-    }).parse(req.body);
+    const input = createProductInput.parse(req.body);
+    assertProductDates(input);
     const id = crypto.randomUUID();
     const orgId = req.user?.organizationId ?? null;
     const created = await catalogModel.createProduct(id, orgId, input);
@@ -43,18 +90,26 @@ export const productController = {
   },
 
   async update(req: Request, res: Response) {
-    const input = z.object({
-      categoryId: z.string().uuid().optional(),
-      sku: z.string().min(1).max(50).optional(),
-      name: z.string().min(1).max(120).optional(),
-      description: z.string().optional(),
-      unit: z.string().min(1).max(30).optional(),
-      price: z.string().regex(/^\d+(\.\d{1,2})?$/).optional(),
-      vatApplicable: z.boolean().optional(),
-      moq: z.number().int().min(1).optional(),
-      active: z.boolean().optional(),
-    }).parse(req.body);
+    const input = updateProductInput.parse(req.body);
     const orgId = req.user?.organizationId ?? null;
+    const existing = await catalogModel.getProduct(req.params.id as string);
+    if (!existing) {
+      throw Object.assign(new Error('Product not found'), { statusCode: 404, isOperational: true });
+    }
+    if (existing.organizationId !== orgId) {
+      throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
+    }
+    // Validate against the merged result so clearing the expiry date of a food
+    // item or changing the item type to food is caught even on partial updates.
+    assertProductDates({
+      itemType: input.itemType ?? existing.itemType,
+      manufacturingDate:
+        input.manufacturingDate !== undefined
+          ? input.manufacturingDate
+          : existing.manufacturingDate,
+      expiryDate:
+        input.expiryDate !== undefined ? input.expiryDate : existing.expiryDate,
+    });
     const updated = await catalogModel.updateProduct(req.params.id as string, orgId, input);
     res.json(updated);
   },

@@ -1,15 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
-import { ClipboardList, Plus, Search, X } from 'lucide-react';
-import {
-  ORDER_STATUSES,
-  createOrderSchema,
-  type Order,
-} from '@scms/schemas';
+import { ClipboardList, Plus, Search, Store, Trash2, X } from 'lucide-react';
+import { ORDER_STATUSES, createOrderSchema, type Order } from '@scms/schemas';
 import Link from 'next/link';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
@@ -23,7 +19,7 @@ import { RequirePermission } from '@/features/auth/guards';
 import { api } from '@/lib/api';
 import { formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
-import { useCan } from '@/providers/auth';
+import { useCan, useUser } from '@/providers/auth';
 
 const ordersResponseSchema = z.object({
   data: z.array(
@@ -33,8 +29,10 @@ const ordersResponseSchema = z.object({
       organizationId: z.string(),
       sellerOrganizationId: z.string(),
       sellerOrganizationType: z.string(),
+      sellerOrganizationName: z.string().nullable().optional(),
       buyerOrganizationId: z.string().nullable(),
-      buyerOrganizationType: z.string().nullable(),
+      buyerOrganizationType: z.string().nullable().optional(),
+      buyerOrganizationName: z.string().nullable().optional(),
       status: z.enum(ORDER_STATUSES),
       lines: z.array(
         z.object({
@@ -54,7 +52,6 @@ const ordersResponseSchema = z.object({
       subtotal: z.string(),
       vatAmount: z.string(),
       total: z.string(),
-      idempotencyKey: z.string(),
       createdAt: z.string(),
       updatedAt: z.string(),
     }),
@@ -62,8 +59,31 @@ const ordersResponseSchema = z.object({
   meta: z.object({ total: z.number(), page: z.number(), limit: z.number() }),
 });
 
-type FormInput = z.infer<typeof createOrderSchema>;
+const directorySchema = z.array(
+  z.object({ id: z.string(), name: z.string(), type: z.string() }),
+);
+
+const marketplaceSchema = z.array(
+  z.object({
+    id: z.string(),
+    sku: z.string(),
+    name: z.string(),
+    unit: z.string(),
+    price: z.string(),
+    moq: z.number(),
+    vatApplicable: z.boolean(),
+    organizationId: z.string(),
+    organizationName: z.string(),
+    organizationType: z.string(),
+    itemType: z.string().optional(),
+    expiryDate: z.string().nullable().optional(),
+  }),
+);
+
+type FormInput = z.input<typeof createOrderSchema>;
 type OrderItem = z.infer<typeof ordersResponseSchema>['data'][number];
+type Seller = z.infer<typeof directorySchema>[number];
+type MarketProduct = z.infer<typeof marketplaceSchema>[number];
 
 type BadgeTone = 'neutral' | 'ok' | 'warn' | 'danger' | 'info' | 'signal';
 const STATUS_BADGE: Record<Order['status'], BadgeTone> = {
@@ -77,6 +97,14 @@ const STATUS_BADGE: Record<Order['status'], BadgeTone> = {
   Completed: 'ok',
 };
 
+const TYPE_LABEL: Record<string, string> = {
+  manufacturer: 'Manufacturer',
+  wholesaler: 'Wholesaler',
+  retailer: 'Retailer',
+};
+
+const VAT_RATE = 0.13;
+
 const createOrderDefaults = (): FormInput => ({
   sellerOrganizationId: '',
   buyerOrganizationId: '',
@@ -85,7 +113,10 @@ const createOrderDefaults = (): FormInput => ({
 });
 
 function OrdersContent() {
+  const user = useUser();
   const [orders, setOrders] = useState<OrderItem[]>([]);
+  const [sellers, setSellers] = useState<Seller[]>([]);
+  const [marketplace, setMarketplace] = useState<MarketProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('');
@@ -103,8 +134,12 @@ function OrdersContent() {
     mode: 'onTouched',
   });
 
-  const { register, handleSubmit, reset, formState, setValue, getValues } = form;
-  const { isSubmitting } = formState;
+  const { register, handleSubmit, reset, formState, setValue, watch, control } = form;
+  const { errors, isSubmitting } = formState;
+  const { fields, append, remove } = useFieldArray({ control, name: 'lines' });
+
+  const sellerId = watch('sellerOrganizationId');
+  const watchedLines = watch('lines');
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -123,9 +158,8 @@ function OrdersContent() {
     } finally {
       setLoading(false);
     }
-  }, [page, statusFilter, LIMIT]);
+  }, [page, statusFilter]);
 
-  // Reset to page 1 when the search or status filter changes.
   useEffect(() => {
     setPage(1);
   }, [search, statusFilter]);
@@ -134,6 +168,53 @@ function OrdersContent() {
     void loadOrders();
   }, [loadOrders]);
 
+  useEffect(() => {
+    async function loadPickers() {
+      try {
+        const [orgs, products] = await Promise.all([
+          api.get('/organizations/directory', directorySchema),
+          api.get('/reference/marketplace', marketplaceSchema),
+        ]);
+        setSellers(orgs);
+        setMarketplace(products);
+      } catch (err) {
+        if (err instanceof ApiError) setFailure(err);
+      }
+    }
+    void loadPickers();
+  }, []);
+
+  const sellerProducts = useMemo(
+    () => marketplace.filter((product) => product.organizationId === sellerId),
+    [marketplace, sellerId],
+  );
+  const productById = useMemo(
+    () => new Map(sellerProducts.map((product) => [product.id, product])),
+    [sellerProducts],
+  );
+
+  // Changing the seller clears the lines, because products belong to one seller.
+  useEffect(() => {
+    setValue('lines', [{ productId: '', quantity: 1 }]);
+  }, [sellerId, setValue]);
+
+  const linePreviews = (watchedLines ?? []).map((line) => {
+    const product = productById.get(line.productId);
+    const quantity = Number(line.quantity) || 0;
+    const subtotal = product ? Number(product.price) * quantity : 0;
+    const vat = product?.vatApplicable ? subtotal * VAT_RATE : 0;
+    return { product, quantity, subtotal, vat, total: subtotal + vat };
+  });
+
+  const totals = linePreviews.reduce(
+    (sum, line) => ({
+      subtotal: sum.subtotal + line.subtotal,
+      vat: sum.vat + line.vat,
+      total: sum.total + line.total,
+    }),
+    { subtotal: 0, vat: 0, total: 0 },
+  );
+
   const filtered = useMemo(() => {
     let result = orders;
     if (search.trim()) {
@@ -141,25 +222,26 @@ function OrdersContent() {
       result = result.filter(
         (o) =>
           o.orderNumber.toLowerCase().includes(q) ||
-          o.lines.some((line) => line.name.toLowerCase().includes(q) || line.sku.toLowerCase().includes(q)),
+          (o.sellerOrganizationName ?? '').toLowerCase().includes(q) ||
+          (o.buyerOrganizationName ?? '').toLowerCase().includes(q) ||
+          o.lines.some(
+            (line) => line.name.toLowerCase().includes(q) || line.sku.toLowerCase().includes(q),
+          ),
       );
     }
-    if (statusFilter) result = result.filter((o) => o.status === statusFilter);
     return result;
-  }, [orders, search, statusFilter]);
+  }, [orders, search]);
 
-  const addLine = () => {
-    const lines = getValues('lines');
-    lines.push({ productId: '', quantity: 1 });
-    setValue('lines', lines);
+  const openCreate = () => {
+    reset(createOrderDefaults());
+    setFormError(null);
+    setModalOpen(true);
   };
 
-  const removeLine = (index: number) => {
-    const lines = getValues('lines');
-    if (lines.length > 1) {
-      lines.splice(index, 1);
-      setValue('lines', lines);
-    }
+  const closeModal = () => {
+    setModalOpen(false);
+    setFormError(null);
+    reset(createOrderDefaults());
   };
 
   const onCreateOrder = handleSubmit(async (values) => {
@@ -170,8 +252,7 @@ function OrdersContent() {
         buyerOrganizationId: values.buyerOrganizationId || null,
         lines: values.lines.map(({ productId, quantity }) => ({ productId, quantity })),
       });
-      reset(createOrderDefaults());
-      setModalOpen(false);
+      closeModal();
       await loadOrders();
     } catch (err) {
       if (err instanceof ApiError) setFormError(err.userMessage);
@@ -179,19 +260,19 @@ function OrdersContent() {
     }
   });
 
+  const buyerName = user.organization?.name ?? 'Your organization';
+
   return (
     <div>
       <PageHeader
         title="Orders"
-        description="Create orders along the supply chain and move them through approval, dispatch and delivery."
+        description="Buy from suppliers, track approvals and follow each order to delivery."
         actions={
-          <div className="flex flex-wrap gap-2">
-            {canCreate && (
-              <Button onClick={() => setModalOpen(true)}>
-                <Plus className="mr-1.5 size-4" /> New order
-              </Button>
-            )}
-          </div>
+          canCreate ? (
+            <Button onClick={openCreate}>
+              <Plus className="mr-1.5 size-4" /> New order
+            </Button>
+          ) : undefined
         }
       />
 
@@ -204,57 +285,30 @@ function OrdersContent() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by order number or product..."
+            placeholder="Search by order number, supplier or product..."
             className="h-10 w-full rounded-sm border border-rail-strong bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-faint hover:border-ink-faint focus:border-signal focus:outline-none"
           />
         </div>
-        <div className="flex gap-2">
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-10 rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink focus:border-signal focus:outline-none"
-          >
-            <option value="">All statuses</option>
-            {ORDER_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </div>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="h-10 rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink focus:border-signal focus:outline-none"
+        >
+          <option value="">All statuses</option>
+          {ORDER_STATUSES.map((status) => (
+            <option key={status} value={status}>
+              {status}
+            </option>
+          ))}
+        </select>
         <p className="text-xs text-ink-soft">
           Showing{' '}
           <span className="font-semibold text-ink">
-            {Math.min((page - 1) * LIMIT + 1, totalOrders)} –{' '}
+            {totalOrders === 0 ? 0 : Math.min((page - 1) * LIMIT + 1, totalOrders)} –{' '}
             {Math.min(page * LIMIT, totalOrders)}
           </span>{' '}
           of <span className="font-semibold text-ink">{totalOrders}</span> orders
         </p>
-      </div>
-
-      <div className="flex items-center justify-between gap-4">
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={page === 1 || loading}
-          onClick={() => setPage((p) => p - 1)}
-        >
-          Prev
-        </Button>
-        <span className="text-xs text-ink-soft">
-          Page <span className="font-semibold text-ink">{page}</span> of{' '}
-          <span className="font-semibold text-ink">
-            {Math.ceil(totalOrders / LIMIT) || 1}
-          </span>
-        </span>
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={page * LIMIT >= totalOrders || loading}
-          onClick={() => setPage((p) => p + 1)}
-        >
-          Next
-        </Button>
       </div>
 
       {loading ? (
@@ -265,11 +319,13 @@ function OrdersContent() {
           title={search || statusFilter ? 'No matching orders' : 'No orders yet'}
           action={
             canCreate && !search && !statusFilter ? (
-              <Button onClick={() => setModalOpen(true)}>Create your first order</Button>
+              <Button onClick={openCreate}>Create your first order</Button>
             ) : undefined
           }
         >
-          {search || statusFilter ? 'Try adjusting your search or status filter.' : 'Orders you create will appear here.'}
+          {search || statusFilter
+            ? 'Try adjusting your search or status filter.'
+            : 'Orders you create will appear here.'}
         </EmptyState>
       ) : (
         <Sheet className="overflow-hidden">
@@ -278,6 +334,7 @@ function OrdersContent() {
               <thead className="border-b border-rail bg-sunken/40 text-xs font-semibold uppercase tracking-wider text-ink-soft">
                 <tr>
                   <th className="px-5 py-3.5">Order #</th>
+                  <th className="px-5 py-3.5">Supplier (seller)</th>
                   <th className="px-5 py-3.5">Buyer</th>
                   <th className="px-5 py-3.5">Status</th>
                   <th className="px-5 py-3.5 text-right">Total</th>
@@ -286,26 +343,40 @@ function OrdersContent() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-rail">
-                {filtered.map((o) => (
-                  <tr key={o.id} className="transition-colors hover:bg-sunken/20">
+                {filtered.map((order) => (
+                  <tr key={order.id} className="transition-colors hover:bg-sunken/20">
                     <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-bold text-ink">
-                      {o.orderNumber}
+                      {order.orderNumber}
                     </td>
                     <td className="px-5 py-3.5">
-                      <div className="font-medium text-ink">{o.buyerOrganizationType ?? 'Organization'}</div>
-                      <div className="text-xs text-ink-soft">{o.buyerOrganizationId ?? '—'}</div>
+                      <div className="font-medium text-ink">
+                        {order.sellerOrganizationName ?? 'Unknown seller'}
+                      </div>
+                      <div className="text-xs text-ink-soft">
+                        {TYPE_LABEL[order.sellerOrganizationType] ?? order.sellerOrganizationType}
+                      </div>
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <div className="font-medium text-ink">
+                        {order.buyerOrganizationName ?? 'Unknown buyer'}
+                      </div>
+                      <div className="text-xs text-ink-soft">
+                        {order.buyerOrganizationType
+                          ? (TYPE_LABEL[order.buyerOrganizationType] ?? order.buyerOrganizationType)
+                          : 'No buyer recorded'}
+                      </div>
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5">
-                      <Badge tone={STATUS_BADGE[o.status]}>{o.status}</Badge>
+                      <Badge tone={STATUS_BADGE[order.status]}>{order.status}</Badge>
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-right font-medium text-ink">
-                      {formatNpr(o.total)}
+                      {formatNpr(order.total)}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-xs text-ink-soft">
-                      {formatDateTime(o.createdAt)}
+                      {formatDateTime(order.createdAt)}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-right">
-                      <Link href={`/orders/${o.id}`}>
+                      <Link href={`/orders/${order.id}`}>
                         <Button size="sm" variant="secondary">
                           View
                         </Button>
@@ -316,22 +387,44 @@ function OrdersContent() {
               </tbody>
             </table>
           </div>
+          <div className="flex items-center justify-between gap-4 border-t border-rail px-5 py-3">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={page === 1 || loading}
+              onClick={() => setPage((current) => current - 1)}
+            >
+              Prev
+            </Button>
+            <span className="text-xs text-ink-soft">
+              Page <span className="font-semibold text-ink">{page}</span> of{' '}
+              <span className="font-semibold text-ink">{Math.ceil(totalOrders / LIMIT) || 1}</span>
+            </span>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={page * LIMIT >= totalOrders || loading}
+              onClick={() => setPage((current) => current + 1)}
+            >
+              Next
+            </Button>
+          </div>
         </Sheet>
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 backdrop-blur-[1px] sm:items-center">
           <div className="w-full max-w-2xl rounded-sm border border-rail-strong bg-surface shadow-xl">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
                 <SheetTitle>Create order</SheetTitle>
                 <p className="mt-1 text-xs text-ink-soft">
-                  Set the seller, products and quantities. Prices and tax are calculated from catalog data.
+                  Choose a supplier and products. Prices, VAT and totals are calculated from their catalog.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={closeModal}
                 className="rounded-sm p-1.5 text-ink-soft hover:bg-sunken hover:text-ink"
                 aria-label="Close"
               >
@@ -341,55 +434,147 @@ function OrdersContent() {
 
             <SheetBody>
               {formError && <Alert tone="danger" className="mb-4">{formError}</Alert>}
-              <form onSubmit={onCreateOrder} noValidate className="space-y-6">
+
+              <form onSubmit={onCreateOrder} noValidate className="space-y-5">
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Seller organization ID">
+                  <Field label="Supplier (seller)" error={errors.sellerOrganizationId?.message}>
                     {(c) => (
-                      <Input {...c} placeholder="Seller UUID" {...register('sellerOrganizationId')} />
+                      <select
+                        {...c}
+                        {...register('sellerOrganizationId')}
+                        className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
+                      >
+                        <option value="">Choose a supplier</option>
+                        {sellers.map((seller) => (
+                          <option key={seller.id} value={seller.id}>
+                            {seller.name} — {TYPE_LABEL[seller.type] ?? seller.type}
+                          </option>
+                        ))}
+                      </select>
                     )}
                   </Field>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-1">
-                  <Field label="Buyer organization ID">
-                    {(c) => (
-                      <Input {...c} placeholder="Buyer UUID (optional)" {...register('buyerOrganizationId')} />
-                    )}
-                  </Field>
-                </div>
-
-                <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-ink-soft">
-                  Line items
-                </h3>
-                {getValues('lines').map((_, idx) => (
-                  <div key={idx} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] border border-rail p-4 rounded-sm bg-sunken/30">
-                    <Field label="Product ID">
-                      {(c) => (
-                        <Input {...c} placeholder="Product UUID" {...register(`lines.${idx}.productId`)} />
-                      )}
-                    </Field>
-                    <Field label="Qty">
-                      {(c) => (
-                        <Input {...c} type="number" min={1} {...register(`lines.${idx}.quantity`, { valueAsNumber: true })} />
-                      )}
-                    </Field>
-                    <button
-                      type="button"
-                      onClick={() => removeLine(idx)}
-                      disabled={getValues('lines').length <= 1}
-                      className="self-end p-2 text-ink-soft hover:bg-sunken"
-                      aria-label="Remove line"
-                    >
-                      <X className="size-4" />
-                    </button>
+                  <div>
+                    <p className="mb-1.5 text-sm font-medium">Buyer</p>
+                    <div className="flex h-10 items-center gap-2 rounded-sm border border-rail bg-sunken px-3 text-sm text-ink">
+                      <Store className="size-4 text-ink-soft" aria-hidden />
+                      <span className="truncate">{buyerName}</span>
+                      <span className="ml-auto text-xs text-ink-faint">you</span>
+                    </div>
                   </div>
-                ))}
-                <button type="button" onClick={addLine} className="text-sm text-signal underline underline-offset-4 hover:text-signal">
-                  + Add line item
-                </button>
+                </div>
 
-                <SheetFooter className="border-t border-rail pt-4 flex justify-end gap-3">
-                  <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
+                <div className="pt-1">
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <h3 className="text-sm font-semibold uppercase tracking-wider text-ink-soft">
+                      Line items
+                    </h3>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => append({ productId: '', quantity: 1 })}
+                      disabled={!sellerId}
+                    >
+                      <Plus className="mr-1 size-3.5" /> Add line item
+                    </Button>
+                  </div>
+
+                  {!sellerId && (
+                    <p className="rounded-sm border border-dashed border-rail-strong px-4 py-3 text-sm text-ink-soft">
+                      Choose a supplier first, then add the products you want to buy.
+                    </p>
+                  )}
+
+                  {sellerId && sellerProducts.length === 0 && (
+                    <p className="rounded-sm border border-dashed border-rail-strong px-4 py-3 text-sm text-ink-soft">
+                      This supplier has no active products right now.
+                    </p>
+                  )}
+
+                  <div className="space-y-3">
+                    {fields.map((field, index) => {
+                      const preview = linePreviews[index];
+                      return (
+                        <div key={field.id} className="rounded-sm border border-rail bg-sunken/30 p-4">
+                          <div className="grid gap-3 sm:grid-cols-[1fr_7rem_auto]">
+                            <Field
+                              label={`Product ${index + 1}`}
+                              error={errors.lines?.[index]?.productId?.message}
+                            >
+                              {(c) => (
+                                <select
+                                  {...c}
+                                  {...register(`lines.${index}.productId`)}
+                                  disabled={!sellerId}
+                                  className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
+                                >
+                                  <option value="">Choose a product</option>
+                                  {sellerProducts.map((product) => (
+                                    <option key={product.id} value={product.id}>
+                                      {product.name} — {formatNpr(product.price)} / {product.unit}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                            </Field>
+                            <Field label="Quantity" error={errors.lines?.[index]?.quantity?.message}>
+                              {(c) => (
+                                <Input
+                                  {...c}
+                                  type="number"
+                                  min={1}
+                                  {...register(`lines.${index}.quantity`, { valueAsNumber: true })}
+                                />
+                              )}
+                            </Field>
+                            <button
+                              type="button"
+                              onClick={() => remove(index)}
+                              disabled={fields.length <= 1}
+                              className="self-end rounded-sm p-2 text-ink-soft hover:bg-sunken disabled:opacity-40"
+                              aria-label="Remove line"
+                            >
+                              <Trash2 className="size-4" />
+                            </button>
+                          </div>
+
+                          {preview?.product && (
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-rail pt-2 text-xs text-ink-soft">
+                              <span>
+                                {preview.product.sku} · MOQ {preview.product.moq} {preview.product.unit}
+                                {preview.quantity > 0 && preview.quantity < preview.product.moq
+                                  ? ' · below minimum order quantity'
+                                  : ''}
+                              </span>
+                              <span>
+                                {preview.product.vatApplicable ? '13% VAT' : 'VAT exempt'} ·{' '}
+                                <span className="font-medium text-ink">{formatNpr(preview.total)}</span>
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1 rounded-sm border border-rail bg-sunken/40 px-4 py-3 text-sm">
+                  <div className="flex justify-between text-ink-soft">
+                    <span>Subtotal</span>
+                    <span>{formatNpr(totals.subtotal)}</span>
+                  </div>
+                  <div className="flex justify-between text-ink-soft">
+                    <span>VAT</span>
+                    <span>{formatNpr(totals.vat)}</span>
+                  </div>
+                  <div className="flex justify-between border-t border-rail pt-1 font-semibold text-ink">
+                    <span>Total</span>
+                    <span>{formatNpr(totals.total)}</span>
+                  </div>
+                </div>
+
+                <SheetFooter className="flex justify-end gap-3 border-t border-rail pt-4">
+                  <Button type="button" variant="secondary" onClick={closeModal}>
                     Cancel
                   </Button>
                   <Button type="submit" loading={isSubmitting}>

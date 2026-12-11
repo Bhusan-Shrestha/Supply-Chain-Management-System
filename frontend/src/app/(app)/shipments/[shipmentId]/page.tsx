@@ -20,7 +20,6 @@ const shipmentSchema = z.object({
   carrier: z.string().nullable().optional(),
   trackingNumber: z.string().nullable().optional(),
   status: z.string(),
-  sourceWarehouseId: z.string().nullable().optional(),
   deliveryAddress: z.string().nullable().optional(),
   expectedDate: z.string().nullable().optional(),
   shipmentNote: z.string().nullable().optional(),
@@ -150,8 +149,6 @@ export default function ShipmentDetailPage() {
               </dd>
               <dt className="text-ink-soft text-sm">Order ID</dt>
               <dd className="text-ink font-mono">{shipment.orderId}</dd>
-              <dt className="text-ink-soft text-sm">Warehouse ID</dt>
-              <dd className="text-ink font-mono">{shipment.sourceWarehouseId || '—'}</dd>
               <dt className="text-ink-soft text-sm">Expected Date</dt>
               <dd className="text-ink">
                 {shipment.expectedDate ? formatDateTime(shipment.expectedDate) : '—'}

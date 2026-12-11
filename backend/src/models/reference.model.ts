@@ -40,9 +40,12 @@ export const referenceModel = {
   /** Public marketplace products. */
   async listMarketplace() {
     const result = await pool.query(
-      `SELECT p.id, p.sku, p.name, p.unit, p.price, o.name AS organization_name, o.type AS organization_type
-       FROM products p JOIN organizations o ON p.organization_id = o.id
-       WHERE p.active = true ORDER BY p.created_at DESC LIMIT 50`,
+      `SELECT p.id, p.sku, p.name, p.unit, p.price, p.moq, p.vat_applicable,
+               p.organization_id, p.item_type, p.expiry_date,
+               o.name AS organization_name, o.type AS organization_type
+        FROM products p JOIN organizations o ON p.organization_id = o.id
+        WHERE p.active = true AND o.verified = true
+        ORDER BY p.created_at DESC LIMIT 500`,
     );
     return camelizeRows(result.rows);
   },
@@ -94,4 +97,3 @@ export const referenceModel = {
     await pool.query(`DELETE FROM addresses WHERE id = $1 AND organization_id = $2`, [id, orgId]);
   },
 };
-

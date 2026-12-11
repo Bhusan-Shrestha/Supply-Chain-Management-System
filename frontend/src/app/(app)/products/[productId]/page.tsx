@@ -1,38 +1,43 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useParams } from 'next/navigation';
+import Link from 'next/link';
 import { z } from 'zod';
-import { ArrowLeft, Image, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Image as ImageIcon, Plus, Star, Trash2, X } from 'lucide-react';
+import { PRODUCT_ITEM_TYPES } from '@scms/schemas';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { SheetBody, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useToast } from '@/components/ui/use-toast';
-import { api } from '@/lib/api';
-import { formatDateTime, formatNpr } from '@/lib/format';
-import { ApiError } from '@/lib/problem';
 import { RequirePermission } from '@/features/auth/guards';
+import { api } from '@/lib/api';
+import { formatDateOnly, formatDateTime, formatNpr } from '@/lib/format';
+import { ApiError } from '@/lib/problem';
+import { uploadImage } from '@/lib/upload';
 import { useCan } from '@/providers/auth';
-import { createProductImageSchema, type Product, type ProductImage } from '@scms/schemas';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@/lib/zod-resolver';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 
 const productResponseSchema = z.object({
   id: z.string(),
   organizationId: z.string(),
   sku: z.string(),
   name: z.string(),
-  description: z.string().optional(),
+  description: z.string().nullable().optional(),
   unit: z.string(),
   price: z.string(),
   vatApplicable: z.boolean(),
   moq: z.number().int().default(1),
   active: z.boolean(),
+  itemType: z.enum(PRODUCT_ITEM_TYPES).default('other'),
+  manufacturingDate: z.string().nullable().optional(),
+  expiryDate: z.string().nullable().optional(),
+  primaryImageUrl: z.string().nullable().optional(),
   createdAt: z.string(),
 });
 
@@ -40,42 +45,48 @@ const imagesResponseSchema = z.array(
   z.object({
     id: z.string(),
     productId: z.string(),
-    organizationId: z.string(),
     imageUrl: z.string(),
-    altText: z.string().nullable(),
+    objectName: z.string().nullable().optional(),
+    altText: z.string().nullable().optional(),
     sortOrder: z.number(),
     isPrimary: z.boolean(),
-    createdAt: z.string(),
+    createdAt: z.string().optional(),
   }),
 );
 
-const productImageFormSchema = z.object({
-  imageUrl: z.string().url(),
-  altText: z.string().min(1).max(200).optional(),
-  isPrimary: z.boolean().default(false),
-});
+type Product = z.infer<typeof productResponseSchema>;
+type ProductImage = z.infer<typeof imagesResponseSchema>[number];
 
-function ProductDetailPage({ params }: { params: Promise<{ productId: string }> }) {
+const ITEM_TYPE_LABEL: Record<string, string> = {
+  food: 'Food',
+  steel: 'Steel',
+  other: 'Other',
+};
+
+function ProductDetailContent() {
+  const { productId } = useParams<{ productId: string }>();
   const [product, setProduct] = useState<Product | null>(null);
   const [images, setImages] = useState<ProductImage[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [showUpload, setShowUpload] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [altText, setAltText] = useState('');
+  const [makePrimary, setMakePrimary] = useState(false);
   const { toast } = useToast();
-
-  const productId = (params as unknown as { productId: string }).productId;
+  const canUpdate = useCan('product.update');
 
   const loadProduct = useCallback(async () => {
     setLoading(true);
     setFailure(null);
     try {
-      const [prodRes, imgRes] = await Promise.all([
+      const [productResult, imageResult] = await Promise.all([
         api.get(`/products/${productId}`, productResponseSchema),
-        api.get(`/products/${productId}/images`, imagesResponseSchema),
+        api.get(`/products/${productId}/images`, imagesResponseSchema).catch(() => []),
       ]);
-      setProduct(prodRes);
-      setImages(imgRes);
+      setProduct(productResult);
+      setImages(imageResult);
     } catch (err) {
       if (err instanceof ApiError) setFailure(err);
       else setFailure(new ApiError({ status: 500, code: 'unknown', title: 'Unknown error' }));
@@ -86,15 +97,31 @@ function ProductDetailPage({ params }: { params: Promise<{ productId: string }> 
 
   useEffect(() => {
     void loadProduct();
-  }, [productId, loadProduct]);
+  }, [loadProduct]);
 
-  const handleUpload = async (values: z.infer<typeof productImageFormSchema>) => {
+  const resetUploadForm = () => {
+    setFile(null);
+    setAltText('');
+    setMakePrimary(false);
+  };
+
+  const handleUpload = async () => {
+    if (!file) {
+      toast({ title: 'Choose an image first', variant: 'destructive' });
+      return;
+    }
     setUploading(true);
     try {
-      await api.post(`/products/${productId}/images`, values);
-      toast({ title: 'Image uploaded', description: 'Product image added successfully.' });
+      const uploaded = await uploadImage(file, 'product_image');
+      await api.post(`/products/${productId}/images`, {
+        objectName: uploaded.objectName,
+        altText: altText.trim() || product?.name || undefined,
+        isPrimary: makePrimary || images.length === 0,
+      });
+      toast({ title: 'Image added', description: 'The product photo is ready.' });
       setShowUpload(false);
-      void loadProduct();
+      resetUploadForm();
+      await loadProduct();
     } catch (err) {
       if (err instanceof ApiError) {
         toast({ title: 'Upload failed', description: err.userMessage, variant: 'destructive' });
@@ -107,16 +134,14 @@ function ProductDetailPage({ params }: { params: Promise<{ productId: string }> 
   };
 
   const handleDeleteImage = async (imageId: string) => {
-    if (!confirm('Delete this image?')) return;
+    if (!window.confirm('Delete this image?')) return;
     try {
       await api.delete(`/products/images/${imageId}`);
-      toast({ title: 'Image deleted', description: 'Image removed successfully.' });
-      void loadProduct();
+      toast({ title: 'Image deleted' });
+      await loadProduct();
     } catch (err) {
       if (err instanceof ApiError) {
         toast({ title: 'Delete failed', description: err.userMessage, variant: 'destructive' });
-      } else {
-        toast({ title: 'Delete failed', description: 'Unknown error', variant: 'destructive' });
       }
     }
   };
@@ -124,22 +149,16 @@ function ProductDetailPage({ params }: { params: Promise<{ productId: string }> 
   const handleSetPrimary = async (imageId: string) => {
     try {
       await api.post(`/products/images/${imageId}/primary`, {});
-      toast({ title: 'Primary image updated', description: '' });
-      void loadProduct();
+      toast({ title: 'Primary image updated' });
+      await loadProduct();
     } catch (err) {
       if (err instanceof ApiError) {
         toast({ title: 'Update failed', description: err.userMessage, variant: 'destructive' });
-      } else {
-        toast({ title: 'Update failed', description: 'Unknown error', variant: 'destructive' });
       }
     }
   };
 
-  if (loading) {
-    return (
-      <div className="py-12 text-center text-sm text-ink-soft">Loading product...</div>
-    );
-  }
+  if (loading) return <div className="py-12 text-center text-sm text-ink-soft">Loading product...</div>;
 
   if (failure || !product) {
     return (
@@ -149,160 +168,165 @@ function ProductDetailPage({ params }: { params: Promise<{ productId: string }> 
     );
   }
 
-  const primaryImage = images.find((i) => i.isPrimary);
-  const otherImages = images.filter((i) => !i.isPrimary);
-
-  const form = useForm<z.infer<typeof productImageFormSchema>>({
-    resolver: zodResolver(productImageFormSchema),
-    defaultValues: { imageUrl: '', altText: '', isPrimary: false },
-  });
-
-  const { register, handleSubmit, formState } = form;
-  const { register: reg2 } = form;
+  const primaryImage = images.find((image) => image.isPrimary) ?? images[0];
+  const otherImages = images.filter((image) => image.id !== primaryImage?.id);
+  const typeLabel = ITEM_TYPE_LABEL[product.itemType] ?? product.itemType;
 
   return (
     <div>
       <PageHeader
         title={product.name}
-        description={`SKU: ${product.sku} · ${formatNpr(product.price)}`}
+        description={`${product.sku} · ${formatNpr(product.price)} per ${product.unit}`}
         actions={
           <div className="flex flex-wrap gap-2">
-            {useCan('product.update') && (
+            {canUpdate && (
               <Button variant="secondary" onClick={() => setShowUpload(true)}>
                 <Plus className="mr-1.5 size-4" /> Add image
               </Button>
             )}
             <Button variant="secondary" asChild>
-              <a href="/orders">
-                <ArrowLeft className="mr-1.5 size-4" /> Back to orders
-              </a>
+              <Link href="/products">
+                <ArrowLeft className="mr-1.5 size-4" /> Back to products
+              </Link>
             </Button>
           </div>
         }
       />
 
-      {failure && <Alert tone="danger" className="mb-6">{ (failure as ApiError).userMessage }</Alert>}
-
       <div className="grid gap-6 lg:grid-cols-4">
-        {/* Image Gallery */}
-        <div className="lg:col-span-2">
+        <div className="space-y-4 lg:col-span-2">
           <Card>
             <CardHeader>
-              <CardTitle>Product Images</CardTitle>
+              <CardTitle>Product photo</CardTitle>
             </CardHeader>
             <CardContent>
               {primaryImage ? (
-                <div className="relative aspect-square bg-sunken rounded-sm overflow-hidden">
+                <div className="relative aspect-square overflow-hidden rounded-sm bg-sunken">
                   <img
                     src={primaryImage.imageUrl}
                     alt={primaryImage.altText ?? product.name}
-                    className="w-full h-full object-cover"
+                    className="size-full object-cover"
                   />
-                  <div className="absolute bottom-2 left-2 bg-ink/90 text-ink-inverse text-xs px-2 py-1 rounded">
+                  <span className="absolute bottom-2 left-2 rounded-sm bg-ink/85 px-2 py-1 text-xs font-medium text-paper">
                     Primary
-                  </div>
+                  </span>
                 </div>
               ) : (
-                <div className="aspect-square bg-sunken rounded-sm flex items-center justify-center">
-                  <Image className="w-16 h-16 text-ink-faint" />
-                  <p className="text-xs text-ink-soft mt-2">No primary image</p>
+                <div className="flex aspect-square flex-col items-center justify-center gap-2 rounded-sm bg-sunken">
+                  <ImageIcon className="size-16 text-ink-faint" aria-hidden />
+                  <p className="text-xs text-ink-soft">No product photo yet</p>
+                  {canUpdate && (
+                    <Button size="sm" variant="secondary" onClick={() => setShowUpload(true)}>
+                      <Plus className="mr-1 size-3.5" /> Add photo
+                    </Button>
+                  )}
                 </div>
               )}
             </CardContent>
           </Card>
 
           {otherImages.length > 0 && (
-            <div className="mt-4 grid gap-2">
-              {otherImages.map((img) => (
-                <div key={img.id} className="relative aspect-square bg-sunken rounded-sm overflow-hidden group cursor-pointer">
+            <div className="grid grid-cols-2 gap-3">
+              {otherImages.map((image) => (
+                <div key={image.id} className="group relative aspect-square overflow-hidden rounded-sm border border-rail">
                   <img
-                    src={img.imageUrl}
-                    alt={img.altText ?? product.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                    src={image.imageUrl}
+                    alt={image.altText ?? product.name}
+                    className="size-full object-cover"
                   />
-                  <button
-                    onClick={() => handleSetPrimary(img.id)}
-                    className="absolute top-2 left-2 bg-ink/90 text-ink-inverse text-xs px-2 py-1 rounded hover:bg-ink/70"
-                  >
-                    Set primary
-                  </button>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void handleDeleteImage(img.id);
-                    }}
-                    className="absolute top-2 right-2 bg-red-500/90 text-white text-xs px-2 py-1 rounded hover:bg-red-600"
-                  >
-                    <Trash2 className="size-4" />
-                  </button>
+                  {canUpdate && (
+                    <div className="absolute inset-x-0 bottom-0 flex justify-between gap-2 bg-ink/75 p-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleSetPrimary(image.id)}
+                        className="rounded-sm p-1 text-paper hover:bg-signal"
+                        aria-label="Set as primary image"
+                      >
+                        <Star className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteImage(image.id)}
+                        className="rounded-sm p-1 text-paper hover:bg-danger"
+                        aria-label="Delete image"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
-              {images.length < 2 && useCan('product.update') && (
-                <div className="relative aspect-square bg-sunken/50 rounded-sm border border-dashed border-ink-soft flex items-center justify-center cursor-pointer group hover:bg-sunken/80" onClick={() => setShowUpload(true)}>
-                  <Plus className="w-8 h-8 text-ink-soft" />
-                  <p className="text-xs text-ink-soft mt-2">Add image</p>
-                </div>
-              )}
             </div>
           )}
         </div>
 
-        {/* Product Details */}
         <div className="lg:col-span-2">
           <Card>
             <CardHeader>
-              <CardTitle>Product Details</CardTitle>
+              <CardTitle>Product details</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <p className="text-xs text-ink-soft">SKU</p>
-                  <p className="font-mono text-ink">{product.sku}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-ink-soft">Unit</p>
-                  <p className="text-ink">{product.unit}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-ink-soft">Price</p>
-                  <p className="font-medium text-ink">{formatNpr(product.price)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-ink-soft">MOQ</p>
-                  <p className="text-ink">{product.moq}</p>
-                </div>
-              </div>
-
-              <p className="text-xs text-ink-soft">Description</p>
-              <p className="text-ink-soft">{product.description ?? 'No description'}</p>
+              <dl className="grid gap-4 sm:grid-cols-2">
+                <Detail label="SKU" value={product.sku} mono />
+                <Detail label="Item type" value={typeLabel} />
+                <Detail label="Unit" value={product.unit} />
+                <Detail label="Unit price" value={formatNpr(product.price)} />
+                <Detail label="Minimum order" value={`${product.moq} ${product.unit}`} />
+                <Detail label="VAT" value={product.vatApplicable ? '13% VAT' : 'Exempt'} />
+              </dl>
 
               <Separator />
 
-              <p className="text-xs text-ink-soft">Status</p>
-              <Badge tone={product.active ? 'ok' : 'neutral'}>
-                {product.active ? 'Active' : 'Inactive'}
-              </Badge>
+              <dl className="grid gap-4 sm:grid-cols-2">
+                <Detail
+                  label="Manufacture date"
+                  value={product.manufacturingDate ? formatDateOnly(product.manufacturingDate) : '—'}
+                />
+                <Detail
+                  label="Expiry date"
+                  value={product.expiryDate ? formatDateOnly(product.expiryDate) : 'No expiry'}
+                />
+              </dl>
 
-              <p className="text-xs text-ink-soft mt-4">VAT</p>
-              <Badge tone={product.vatApplicable ? 'info' : 'neutral'}>
-                {product.vatApplicable ? '13% VAT' : 'Exempt'}
-              </Badge>
+              <div>
+                <p className="text-xs text-ink-soft">Description</p>
+                <p className="mt-1 text-sm text-ink">{product.description || 'No description'}</p>
+              </div>
 
-              <p className="text-xs text-ink-soft mt-4">Created</p>
-              <p className="text-ink-soft">{formatDateTime(product.createdAt)}</p>
+              <div className="flex flex-wrap gap-2">
+                <Badge tone={product.active ? 'ok' : 'neutral'} dot>
+                  {product.active ? 'Active' : 'Inactive'}
+                </Badge>
+                <Badge tone={product.vatApplicable ? 'info' : 'neutral'}>
+                  {product.vatApplicable ? '13% VAT' : 'VAT exempt'}
+                </Badge>
+                {product.expiryDate && (
+                  <Badge tone="warn">
+                    Expires {formatDateOnly(product.expiryDate)}
+                  </Badge>
+                )}
+              </div>
+
+              <p className="text-xs text-ink-soft">Created {formatDateTime(product.createdAt)}</p>
             </CardContent>
           </Card>
         </div>
       </div>
 
       {showUpload && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-ink/40 p-4 backdrop-blur-[1px]">
           <div className="w-full max-w-md rounded-sm border border-rail-strong bg-surface shadow-xl">
             <SheetHeader className="flex flex-row items-center justify-between">
-              <SheetTitle>Add Product Image</SheetTitle>
+              <div>
+                <SheetTitle>Add product image</SheetTitle>
+                <p className="mt-1 text-xs text-ink-soft">JPEG, PNG, WebP or GIF, up to 5 MB.</p>
+              </div>
               <button
                 type="button"
-                onClick={() => setShowUpload(false)}
+                onClick={() => {
+                  setShowUpload(false);
+                  resetUploadForm();
+                }}
                 className="rounded-sm p-1.5 text-ink-soft hover:bg-sunken hover:text-ink"
                 aria-label="Close"
               >
@@ -310,48 +334,57 @@ function ProductDetailPage({ params }: { params: Promise<{ productId: string }> 
               </button>
             </SheetHeader>
             <SheetBody className="space-y-4">
-              {images.length >= 2 && (
+              {images.length >= 2 ? (
                 <Alert tone="warning">
                   Maximum 2 images allowed per product. Delete an image to add another.
                 </Alert>
-              )}
-              {images.length < 2 && (
-                <form onSubmit={handleSubmit(handleUpload)} noValidate className="space-y-4">
-                  <div className="space-y-2">
-                    <Label>Image URL</Label>
-                    <Input
-                      {...register('imageUrl')}
-                      placeholder="https://example.com/image.jpg"
-                      className={formState.errors.imageUrl ? 'border-red-500' : ''}
-                    />
-                    {formState.errors.imageUrl?.message && (
-                      <p className="text-xs text-red-500">{String(formState.errors.imageUrl.message)}</p>
+              ) : (
+                <>
+                  <Field label="Image file">
+                    {(c) => (
+                      <Input
+                        {...c}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+                      />
                     )}
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Alt Text (optional)</Label>
-                    <Input
-                      {...register('altText')}
-                      placeholder="Description of the image"
-                    />
-                  </div>
+                  </Field>
+                  <Field label="Alt text" optional>
+                    {(c) => (
+                      <Input
+                        {...c}
+                        value={altText}
+                        onChange={(event) => setAltText(event.target.value)}
+                        placeholder="Describe the photo for screen readers"
+                      />
+                    )}
+                  </Field>
                   <label className="flex items-center gap-2 text-sm text-ink-soft">
                     <input
                       type="checkbox"
                       className="size-4 accent-[var(--signal)]"
-                      {...register('isPrimary')}
+                      checked={makePrimary}
+                      onChange={(event) => setMakePrimary(event.target.checked)}
                     />
                     <span>Set as primary image</span>
                   </label>
                   <div className="flex justify-end gap-3 border-t border-rail pt-4">
-                    <Button type="button" variant="secondary" onClick={() => setShowUpload(false)}>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        setShowUpload(false);
+                        resetUploadForm();
+                      }}
+                    >
                       Cancel
                     </Button>
-                    <Button type="submit" loading={uploading}>
-                      Upload
+                    <Button type="button" loading={uploading} onClick={() => void handleUpload()}>
+                      Upload image
                     </Button>
                   </div>
-                </form>
+                </>
               )}
             </SheetBody>
           </div>
@@ -361,10 +394,19 @@ function ProductDetailPage({ params }: { params: Promise<{ productId: string }> 
   );
 }
 
-export default function ProductDetailPageWrapper({ params }: { params: Promise<{ productId: string }> }) {
+function Detail({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div>
+      <dt className="text-xs text-ink-soft">{label}</dt>
+      <dd className={mono ? 'mt-1 font-mono text-sm text-ink' : 'mt-1 text-sm text-ink'}>{value}</dd>
+    </div>
+  );
+}
+
+export default function ProductDetailPage() {
   return (
     <RequirePermission anyOf={['product.view']}>
-      <ProductDetailPage params={params} />
+      <ProductDetailContent />
     </RequirePermission>
   );
 }
