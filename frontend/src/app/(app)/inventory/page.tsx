@@ -28,7 +28,9 @@ import { useCan } from '@/providers/auth';
 const balancesSchema = z.array(
   z.object({
     productId: z.string(),
-    warehouseId: z.string(),
+    productName: z.string().nullable().optional(),
+    sku: z.string().nullable().optional(),
+    unit: z.string().nullable().optional(),
     onHand: z.number(),
     reserved: z.number(),
     available: z.number(),
@@ -52,7 +54,9 @@ const movementsResponseSchema = z.array(
     id: z.string(),
     organizationId: z.string(),
     productId: z.string(),
-    warehouseId: z.string(),
+    productName: z.string().nullable().optional(),
+    sku: z.string().nullable().optional(),
+    unit: z.string().nullable().optional(),
     batchId: z.string().nullable().optional(),
     type: z.enum(['IN', 'OUT', 'ADJUSTMENT', 'TRANSFER']),
     quantity: z.number(),
@@ -70,7 +74,6 @@ const reservationsResponseSchema = z.array(
     productName: z.string(),
     sku: z.string(),
     unit: z.string(),
-    warehouseId: z.string().nullable(),
     quantity: z.number(),
     unitPrice: z.string(),
     totalAmount: z.string(),
@@ -86,13 +89,6 @@ const nearExpiryResponseSchema = z.array(
     expiryDate: z.string(),
     currentQuantity: z.number(),
     productName: z.string(),
-  }),
-);
-
-const warehousesResponseSchema = z.array(
-  z.object({
-    id: z.string(),
-    name: z.string(),
   }),
 );
 
@@ -118,7 +114,6 @@ function InventoryContent() {
     productName: string;
     sku: string;
     unit: string;
-    warehouseId: string | null;
     quantity: number;
     unitPrice: string;
     totalAmount: string;
@@ -191,9 +186,12 @@ function InventoryContent() {
     void loadData();
   }, [loadData]);
 
-  const getProductName = (productId: string) => {
+  // Prefer the name that came with the row (the API joins products). The local
+  // product list is only a fallback, so a raw UUID is never shown to the user.
+  const getProductName = (productId: string, fallback?: string | null) => {
+    if (fallback) return fallback;
     const p = products.find((x) => x.id === productId);
-    return p ? p.name : productId;
+    return p ? p.name : 'Unknown product';
   };
 
   const selectedReservationProduct = reservationForm.watch('productId');
@@ -576,8 +574,11 @@ function InventoryContent() {
               <tbody className="divide-y divide-rail">
                 {balances.map((b, idx) => (
                   <tr key={`${b.productId}-${idx}`} className="transition-colors hover:bg-sunken/20">
-                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-medium text-ink">
-                      {getProductName(b.productId)}
+                    <td className="px-5 py-3.5">
+                      <div className="font-medium text-ink">
+                        {getProductName(b.productId, b.productName)}
+                      </div>
+                      <div className="font-mono text-xs text-ink-soft">{b.sku ?? '—'}</div>
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-right font-medium text-ink">
                       {b.onHand.toLocaleString()}
@@ -658,8 +659,9 @@ function InventoryContent() {
                     <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs text-ink-soft">
                       {m.reference ?? '—'}
                     </td>
-                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs text-ink-soft">
-                      {getProductName(m.productId)}
+                    <td className="px-5 py-3.5">
+                      <div className="text-ink-soft">{getProductName(m.productId, m.productName)}</div>
+                      <div className="font-mono text-xs text-ink-faint">{m.sku ?? '—'}</div>
                     </td>
                   </tr>
                 ))}

@@ -148,7 +148,6 @@ function CategoriesContent() {
                     <p className="text-sm text-ink-soft mt-1">{cat.description}</p>
                   )}
                 </div>
-                <span className="text-xs text-ink-soft font-mono">{cat.id.slice(0, 8)}</span>
               </div>
             </div>
           ))}

@@ -40,10 +40,22 @@ const createBatchSchema = z.object({
   expiryDate: z.string().optional(),
 });
 
+const productsResponseSchema = z.object({
+  data: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      sku: z.string(),
+    }),
+  ),
+});
+
 type CreateBatchInput = z.input<typeof createBatchSchema>;
+type ProductOption = z.infer<typeof productsResponseSchema>['data'][number];
 
 function BatchesContent() {
   const [batches, setBatches] = useState<Batch[]>([]);
+  const [products, setProducts] = useState<ProductOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [search, setSearch] = useState('');
@@ -80,6 +92,18 @@ function BatchesContent() {
   useEffect(() => {
     void loadBatches();
   }, [loadBatches]);
+
+  useEffect(() => {
+    async function loadProducts() {
+      try {
+        const res = await api.get('/products?limit=100', productsResponseSchema);
+        setProducts(res.data);
+      } catch {
+        // The batch list still works; the form falls back to an empty picker.
+      }
+    }
+    void loadProducts();
+  }, []);
 
   const filtered = useMemo(() => {
     if (!search.trim()) return batches;
@@ -158,7 +182,6 @@ function BatchesContent() {
                     <span className="text-xs text-ink-soft">Expires: {formatDateTime(batch.expiryDate)}</span>
                   )}
                 </div>
-                <span className="text-xs text-ink-soft font-mono">{batch.id.slice(0, 8)}</span>
               </div>
             </div>
           ))}
@@ -186,9 +209,20 @@ function BatchesContent() {
             <SheetBody>
               {formError && <Alert tone="danger" className="mb-4">{formError}</Alert>}
               <form onSubmit={onCreate} noValidate className="space-y-4">
-                <Field label="Product ID">
+                <Field label="Product" error={errors.productId?.message}>
                   {(c) => (
-                    <Input {...c} {...register('productId')} placeholder="Product UUID" required />
+                    <select
+                      {...c}
+                      {...register('productId')}
+                      className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
+                    >
+                      <option value="">Choose a product</option>
+                      {products.map((product) => (
+                        <option key={product.id} value={product.id}>
+                          {product.name} — {product.sku}
+                        </option>
+                      ))}
+                    </select>
                   )}
                 </Field>
                 <Field label="Batch number">

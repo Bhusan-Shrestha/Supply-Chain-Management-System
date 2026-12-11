@@ -16,6 +16,7 @@ import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
+import { useOrderOptions } from '@/features/reference/use-options';
 
 const returnsResponseSchema = z.array(
   z.object({
@@ -55,6 +56,7 @@ function ReturnsContent() {
   const canRequest = useCan('return.request');
   const canView = useCan('return.view');
   const canDecide = useCan('return.decide');
+  const { orders: orderOptions, byId: orderById, label: orderLabel } = useOrderOptions();
 
   const loadReturns = useCallback(async () => {
     setLoading(true);
@@ -80,10 +82,14 @@ function ReturnsContent() {
   const filtered = useMemo(() => {
     if (!search.trim()) return returns;
     const q = search.toLowerCase();
-    return returns.filter(
-      (r) => r.orderId.toLowerCase().includes(q) || r.reason.toLowerCase().includes(q),
-    );
-  }, [returns, search]);
+    return returns.filter((r) => {
+      const order = orderById.get(r.orderId);
+      return (
+        (order?.orderNumber ?? '').toLowerCase().includes(q) ||
+        r.reason.toLowerCase().includes(q)
+      );
+    });
+  }, [returns, orderById, search]);
 
   const onRequest = (values: z.infer<typeof createReturnSchema>) => {
     setFormError(null);
@@ -178,8 +184,8 @@ function ReturnsContent() {
                     <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-bold text-ink">
                       {r.id}
                     </td>
-                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs text-ink-soft">
-                      {r.orderId}
+                    <td className="whitespace-nowrap px-5 py-3.5 font-medium text-ink-soft">
+                      {orderLabel(r.orderId)}
                     </td>
                     <td className="px-5 py-3.5 text-ink-soft line-clamp-1">{r.reason}</td>
                     <td className="whitespace-nowrap px-5 py-3.5">
@@ -247,8 +253,21 @@ function ReturnsContent() {
                 noValidate
                 className="space-y-4"
               >
-                <Field label="Order ID (optional)">
-                  {(c) => <Input {...c} placeholder="Order UUID" name="orderId" />}
+                <Field label="Order (optional)">
+                  {(c) => (
+                    <select
+                      {...c}
+                      name="orderId"
+                      className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
+                    >
+                      <option value="">No specific order</option>
+                      {orderOptions.map((order) => (
+                        <option key={order.id} value={order.id}>
+                          {order.orderNumber} · {order.status}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </Field>
                 <Field label="Reason">
                   {(c) => (

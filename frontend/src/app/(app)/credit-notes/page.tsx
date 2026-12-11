@@ -17,6 +17,7 @@ import { api } from '@/lib/api';
 import { formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
+import { useOrderOptions } from '@/features/reference/use-options';
 
 const creditNoteSchema = z.object({
   id: z.string(),
@@ -45,6 +46,7 @@ export default function CreditNotesPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const canCreate = useCan('credit.manage');
+  const { orders: orderOptions, label: orderLabel } = useOrderOptions();
   const creditNoteForm = useForm<CreateCreditNoteInput>({
     resolver: zodResolver(createCreditNoteSchema),
     defaultValues: { orderId: '', amount: '', reason: '' },
@@ -116,7 +118,7 @@ export default function CreditNotesPage() {
           <table className="w-full text-left text-sm">
             <thead className="border-b border-rail bg-sunken/40 text-xs font-semibold uppercase tracking-wider text-ink-soft">
               <tr>
-                <th className="px-5 py-3.5">Order ID</th>
+                <th className="px-5 py-3.5">Order</th>
                 <th className="px-5 py-3.5">Amount</th>
                 <th className="px-5 py-3.5">Reason</th>
                 <th className="px-5 py-3.5">Created</th>
@@ -125,7 +127,7 @@ export default function CreditNotesPage() {
             <tbody className="divide-y divide-rail">
               {notes.map((note) => (
                 <tr key={note.id}>
-                  <td className="px-5 py-3.5 font-mono text-xs">{note.orderId}</td>
+                  <td className="px-5 py-3.5 font-medium text-ink">{orderLabel(note.orderId)}</td>
                   <td className="px-5 py-3.5 font-mono text-ink">{formatNpr(note.amount)}</td>
                   <td className="px-5 py-3.5 text-ink">{note.reason}</td>
                   <td className="px-5 py-3.5 text-xs text-ink-soft">{formatDateTime(note.createdAt)}</td>
@@ -159,9 +161,20 @@ export default function CreditNotesPage() {
             <SheetBody>
               {formError && <Alert tone="danger" className="mb-4">{formError}</Alert>}
               <form onSubmit={onCreate} noValidate className="space-y-4">
-                <Field label="Order ID">
+                <Field label="Order" error={errors.orderId?.message}>
                   {(c) => (
-                    <Input {...c} placeholder="Order UUID" {...register('orderId')} required />
+                    <select
+                      {...c}
+                      {...register('orderId')}
+                      className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
+                    >
+                      <option value="">Choose an order</option>
+                      {orderOptions.map((order) => (
+                        <option key={order.id} value={order.id}>
+                          {order.orderNumber} · {order.status} · {formatNpr(order.total)}
+                        </option>
+                      ))}
+                    </select>
                   )}
                 </Field>
                 <Field label="Amount (NPR)">

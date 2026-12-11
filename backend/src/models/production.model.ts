@@ -21,7 +21,21 @@ export const productionModel = {
 
   /** Get one production run by id. */
   async getById(id: string) {
-    const result = await pool.query(`SELECT * FROM production_runs WHERE id = $1`, [id]);
+    const result = await pool.query(
+      `SELECT pr.*,
+              bm.version AS bom_version,
+              p.id AS finished_product_id,
+              p.name AS finished_product_name,
+              p.sku AS finished_product_sku,
+              p.unit AS finished_product_unit,
+              b.batch_number AS output_batch_number
+       FROM production_runs pr
+       LEFT JOIN boms bm ON bm.id = pr.bom_id
+       LEFT JOIN products p ON p.id = bm.finished_product_id
+       LEFT JOIN batches b ON b.id = pr.output_batch_id
+       WHERE pr.id = $1`,
+      [id],
+    );
     return result.rows.length ? camelizeKeys(result.rows[0]) : null;
   },
 
@@ -42,7 +56,12 @@ export const productionModel = {
       const bom = await client.query(`SELECT * FROM boms WHERE id = $1 AND organization_id = $2 AND active = true`, [bomId, orgId]);
       if (bom.rows.length === 0) throw Object.assign(new Error('BOM not found or inactive'), { statusCode: 404, isOperational: true });
 
-      const bomLines = JSON.parse(bom.rows[0].lines || '[]');
+      // `lines` is a JSONB column, so pg may hand back a parsed array or, if the column
+      // is ever text, a JSON string. Accept both instead of calling JSON.parse on an array.
+      const storedLines = bom.rows[0].lines;
+      const bomLines = typeof storedLines === 'string'
+        ? JSON.parse(storedLines)
+        : storedLines ?? [];
 
       // Validate and reserve inputs from stock
       for (const line of bomLines) {

@@ -149,7 +149,6 @@ function ApprovalRulesContent() {
                   <p className="text-sm text-ink-soft font-mono">{rule.permission}</p>
                   <p className="text-sm text-ink-soft">Threshold: {rule.threshold}</p>
                 </div>
-                <span className="text-xs text-ink-soft font-mono">{rule.id.slice(0, 8)}</span>
               </div>
             </div>
           ))}

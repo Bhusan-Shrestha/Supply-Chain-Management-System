@@ -165,10 +165,11 @@ async function seedDemoUsers(demoPassword: string): Promise<void> {
 
     for (const organization of demoOrganizations) {
       await client.query(
-        `INSERT INTO organizations (name, type, pan_vat, verified)
-         VALUES ($1, $2, $3, true)
-         ON CONFLICT (pan_vat) DO NOTHING`,
-        [organization.name, organization.type, organization.panVat],
+        `INSERT INTO organizations (name, type, pan_vat, mobile, verified)
+         VALUES ($1, $2, $3, $4, true)
+         ON CONFLICT (pan_vat) DO UPDATE
+           SET mobile = COALESCE(organizations.mobile, EXCLUDED.mobile)`,
+        [organization.name, organization.type, organization.panVat, organization.mobile],
       );
       const result = await client.query<{ id: string }>(
         'SELECT id FROM organizations WHERE pan_vat = $1',
@@ -189,14 +190,17 @@ async function seedDemoUsers(demoPassword: string): Promise<void> {
 
       await client.query(
         `INSERT INTO users (
-           name, email, password_hash, kind, organization_id, permissions,
+           name, email, phone, password_hash, kind, organization_id, permissions,
            verified, active
          )
-         VALUES ($1, $2, $3, $4, $5, $6, true, true)
-         ON CONFLICT (email) DO UPDATE SET permissions = EXCLUDED.permissions`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, true, true)
+         ON CONFLICT (email) DO UPDATE
+           SET permissions = EXCLUDED.permissions,
+               phone = COALESCE(users.phone, EXCLUDED.phone)`,
         [
           user.name,
           user.email,
+          user.phone,
           passwordHash,
           user.kind,
           organizationId,

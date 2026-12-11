@@ -13,7 +13,6 @@ export default function ErrorPage({
 }) {
   useEffect(() => {
     // The browser console is the only log a front end has until error reporting is added.
-    // eslint-disable-next-line no-console
     console.error(error);
   }, [error]);
 

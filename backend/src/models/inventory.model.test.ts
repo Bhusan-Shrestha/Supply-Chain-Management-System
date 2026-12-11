@@ -290,7 +290,7 @@ describe('inventoryModel.listStockMovements', () => {
     await inventoryModel.listStockMovements('org-1', false);
 
     expect(mockQuery).toHaveBeenCalledWith(
-      expect.stringContaining('WHERE $1::boolean OR organization_id = $2'),
+      expect.stringContaining('WHERE $1::boolean OR sm.organization_id = $2'),
       [false, 'org-1'],
     );
   });

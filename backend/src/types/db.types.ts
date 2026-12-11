@@ -6,7 +6,12 @@ export type DbUser = {
   name: string;
   email: string;
   phone: string | null;
-  passwordHash: string;
+  /**
+   * Only `authModel.findByEmail` loads this, because only the login flow checks a
+   * password. Every other query leaves it out on purpose; treat it as absent unless
+   * you fetched it for a reason.
+   */
+  passwordHash?: string;
   kind: string;
   organizationId: string | null;
   organizationName: string | null;
