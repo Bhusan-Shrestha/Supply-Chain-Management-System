@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { z } from 'zod';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -111,7 +112,7 @@ export default function OrderClaimsPage() {
     );
   }
 
-  if (loading) return <div className="py-12 text-center text-sm text-ink-soft">Loading claims...</div>;
+  if (loading) return <ListSkeleton label="Loading claims..." />;
   if (errorMsg) return <Alert tone="danger">{errorMsg}</Alert>;
 
   return (

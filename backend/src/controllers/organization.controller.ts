@@ -6,8 +6,6 @@ import { organizationModel } from '../models/organization.model.js';
 import { auditModel } from '../models/audit.model.js';
 import { z } from 'zod';
 
-const crypto = { randomUUID };
-
 function auditAction(
   user: any,
   req: Request,
@@ -62,9 +60,9 @@ export const organizationController = {
     if (org.id !== user.organizationId) {
       throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true, code: 'forbidden' });
     }
-    const { name, type, panVat, mobile, address } = z.object({
+    const { name, panVat, mobile, address } = z.object({
       name: z.string().min(2).max(120).optional(),
-      type: z.enum(['manufacturer', 'wholesaler', 'retailer']).optional(),
+      type: z.enum(['manufacturer', 'wholesaler', 'retailer']).optional(), // accepted and ignored
       panVat: z.string().min(1).max(60).optional(),
       mobile: z.string().max(30).nullable().optional(),
       address: z
@@ -72,9 +70,9 @@ export const organizationController = {
         .nullable()
         .optional(),
     }).parse(req.body);
+    // The organization type decides who it may trade with, so it cannot be changed after sign-up.
     const updated = await organizationModel.update(req.params.id as string, {
       name,
-      type,
       panVat,
       mobile,
       address,
@@ -86,87 +84,8 @@ export const organizationController = {
       'organization',
       req.params.id as string,
       null,
-      JSON.stringify({ name, type, panVat, mobile }),
+      JSON.stringify({ name, panVat, mobile }),
     );
     res.json(updated);
-  },
-
-  async register(req: Request, res: Response) {
-    const { name, type, panVat, mobile, address } = z.object({
-      name: z.string().min(1).max(120),
-      type: z.enum(['manufacturer', 'wholesaler', 'retailer']),
-      panVat: z.string().min(1).max(60),
-      mobile: z.string().min(1).max(30).optional(),
-      address: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
-    }).parse(req.body);
-
-    if (await organizationModel.panVatTaken(panVat)) {
-      return res.json({ status: 'existing', emailVerificationRequired: false });
-    }
-    const id = crypto.randomUUID();
-    await organizationModel.create(id, name, type, panVat, mobile ?? null, address ?? {});
-    res.status(201).json({ status: 'pending', emailVerificationRequired: false });
-  },
-
-  async decide(req: Request, res: Response) {
-    const { verified, reason } = z.object({
-      verified: z.boolean(),
-      reason: z.string().optional(),
-    }).parse(req.body);
-    const user = req.user;
-    const org = await organizationModel.findById(req.params.id as string);
-    if (!org) throw Object.assign(new Error('Organization not found'), { statusCode: 404, isOperational: true, code: 'organization_not_found' });
-    if (org.id !== user.organizationId) {
-      throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true, code: 'forbidden' });
-    }
-    const oldVerified = org.verified;
-    await organizationModel.decide(req.params.id as string, verified, reason);
-    await auditAction(
-      user,
-      req,
-      `org.${verified ? 'verified' : 'rejected'}`,
-      'organization',
-      req.params.id as string,
-      String(oldVerified),
-      String(verified),
-    );
-    res.json({ id: req.params.id as string, verified, reason });
-  },
-
-  async suspend(req: Request, res: Response) {
-    const { reason } = z.object({ reason: z.string().optional() }).parse(req.body);
-    const user = req.user;
-    const org = await organizationModel.findById(req.params.id as string);
-    if (!org) throw Object.assign(new Error('Organization not found'), { statusCode: 404, isOperational: true, code: 'organization_not_found' });
-    const oldVerified = org.verified;
-    const result = await organizationModel.suspend(req.params.id as string, reason);
-    await auditAction(
-      user,
-      req,
-      'org.suspend',
-      'organization',
-      req.params.id as string,
-      String(oldVerified),
-      'false',
-    );
-    res.json(result);
-  },
-
-  async reactivate(req: Request, res: Response) {
-    const user = req.user;
-    const org = await organizationModel.findById(req.params.id as string);
-    if (!org) throw Object.assign(new Error('Organization not found'), { statusCode: 404, isOperational: true, code: 'organization_not_found' });
-    const oldVerified = org.verified;
-    const result = await organizationModel.reactivate(req.params.id as string);
-    await auditAction(
-      user,
-      req,
-      'org.reactivate',
-      'organization',
-      req.params.id as string,
-      String(oldVerified),
-      'true',
-    );
-    res.json(result);
-  },
+  }
 };

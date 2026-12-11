@@ -88,17 +88,6 @@ describe('authModel.revokeSessionByRefreshToken', () => {
   });
 });
 
-describe('authModel.setUserActive', () => {
-  it('revokes the user sessions in the same statement when deactivating', async () => {
-    mockQuery.mockResolvedValueOnce(undefined);
-
-    await authModel.setUserActive('user-1', false);
-
-    expect(mockQuery.mock.calls[0][0]).toContain('UPDATE sessions SET revoked = true');
-    expect(mockQuery.mock.calls[0][1]).toEqual([false, 'user-1']);
-  });
-});
-
 describe('authModel.findSession', () => {
   it('returns an active non-revoked session with camelized keys', async () => {
     mockQuery.mockResolvedValueOnce({

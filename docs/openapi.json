@@ -20,55 +20,106 @@
     }
   ],
   "tags": [
-    { "name": "Auth", "description": "Authentication, registration, email verification, password reset" },
-    { "name": "Organizations", "description": "Organization management, approval, suspension" },
-    { "name": "Users", "description": "User management within organizations" },
-    { "name": "Groups", "description": "Groups and permissions management" },
-    { "name": "Catalog", "description": "Products, categories, batches, price tiers, unit conversions" },
-    { "name": "Inventory", "description": "Warehouses, stock movements, balances, transfers, reservations" },
-    { "name": "Orders", "description": "Orders, cart, order state transitions" },
-    { "name": "Shipments", "description": "Shipments, payments, payment proofs" },
-    { "name": "Returns", "description": "Return requests, decisions, pickup, stock return, credit notes" },
-    { "name": "Claims", "description": "Order claims" },
-    { "name": "Credit Notes", "description": "Credit note management" },
-    { "name": "Trade Rules", "description": "Trade rule configuration and validation" },
-    { "name": "BOMs", "description": "Bills of Materials management" },
-    { "name": "Production", "description": "Production runs" },
-    { "name": "Approval Rules", "description": "Internal approval rules" },
-    { "name": "Approval Requests", "description": "Internal approval requests and decisions" },
-    { "name": "Reference", "description": "Nepal reference data (provinces, districts, local levels)" },
-    { "name": "Communication", "description": "Chat messages, notifications, audit events" },
-    { "name": "Files", "description": "File upload preparation and management" },
-    { "name": "Dashboard", "description": "Organization and platform dashboards, export jobs" },
-    { "name": "Audit", "description": "Audit events (communication service)" },
-    { "name": "Email Jobs", "description": "Email job queue processing (maintenance)" },
-    { "name": "Maintenance", "description": "Data retention cleanup (maintenance)" }
+    {
+      "name": "Auth",
+      "description": "Authentication, registration, email verification, password reset"
+    },
+    {
+      "name": "Organizations",
+      "description": "Organization profile (verified at registration; no platform approval step)"
+    },
+    {
+      "name": "Users",
+      "description": "User management within organizations"
+    },
+    {
+      "name": "Groups",
+      "description": "Groups and permissions management"
+    },
+    {
+      "name": "Catalog",
+      "description": "Products, categories, batches, price tiers, unit conversions"
+    },
+    {
+      "name": "Inventory",
+      "description": "Warehouses, stock movements, balances, transfers, reservations"
+    },
+    {
+      "name": "Orders",
+      "description": "Orders, cart, order state transitions"
+    },
+    {
+      "name": "Shipments",
+      "description": "Shipments, payments, payment proofs"
+    },
+    {
+      "name": "Returns",
+      "description": "Return requests, decisions, pickup, stock return"
+    },
+    {
+      "name": "Claims",
+      "description": "Order claims"
+    },
+    {
+      "name": "Trade Rules",
+      "description": "Trade rule configuration and validation"
+    },
+    {
+      "name": "BOMs",
+      "description": "Bills of Materials management"
+    },
+    {
+      "name": "Production",
+      "description": "Production runs"
+    },
+    {
+      "name": "Reference",
+      "description": "Nepal reference data (provinces, districts, local levels)"
+    },
+    {
+      "name": "Communication",
+      "description": "Chat messages, notifications, audit events"
+    },
+    {
+      "name": "Files",
+      "description": "File upload preparation and management"
+    },
+    {
+      "name": "Dashboard",
+      "description": "Organization and platform dashboards, export jobs"
+    },
+    {
+      "name": "Audit",
+      "description": "Audit events (communication service)"
+    },
+    {
+      "name": "Email Jobs",
+      "description": "Email job queue processing (maintenance)"
+    },
+    {
+      "name": "Maintenance",
+      "description": "Data retention cleanup (maintenance)"
+    }
   ],
   "paths": {
-    "/health": {
-      "get": {
-        "tags": ["Health"],
-        "summary": "Health check",
-        "responses": { "200": { "description": "Service is healthy" } }
-      }
-    },
-    "/health/live": {
-      "get": {
-        "tags": ["Health"],
-        "summary": "Liveness check",
-        "responses": { "200": { "description": "Service is live" } }
-      }
-    },
     "/health/ready": {
       "get": {
-        "tags": ["Health"],
+        "tags": [
+          "Health"
+        ],
         "summary": "Readiness check",
-        "responses": { "200": { "description": "Service is ready" } }
+        "responses": {
+          "200": {
+            "description": "Service is ready"
+          }
+        }
       }
     },
     "/api/v1/auth/login": {
       "post": {
-        "tags": ["Auth"],
+        "tags": [
+          "Auth"
+        ],
         "summary": "Sign in",
         "requestBody": {
           "required": true,
@@ -76,54 +127,20 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["email", "password"],
+                "required": [
+                  "email",
+                  "password"
+                ],
                 "properties": {
-                  "email": { "type": "string", "format": "email" },
-                  "password": { "type": "string" },
-                  "rememberMe": { "type": "boolean" }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": { "description": "Access token and user info" },
-          "401": { "description": "Invalid credentials" }
-        }
-      }
-    },
-    "/api/v1/auth/register/organization": {
-      "post": {
-        "tags": ["Auth"],
-        "summary": "Register organization",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["organization", "admin"],
-                "properties": {
-                  "organization": {
-                    "type": "object",
-                    "required": ["name", "type", "panVat"],
-                    "properties": {
-                      "name": { "type": "string" },
-                      "type": { "type": "string", "enum": ["manufacturer", "wholesaler", "retailer"] },
-                      "panVat": { "type": "string" },
-                      "mobile": { "type": "string" },
-                      "address": { "type": "object" }
-                    }
+                  "email": {
+                    "type": "string",
+                    "format": "email"
                   },
-                  "admin": {
-                    "type": "object",
-                    "required": ["name", "email", "mobile", "password"],
-                    "properties": {
-                      "name": { "type": "string" },
-                      "email": { "type": "string", "format": "email" },
-                      "mobile": { "type": "string" },
-                      "password": { "type": "string" }
-                    }
+                  "password": {
+                    "type": "string"
+                  },
+                  "rememberMe": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -131,192 +148,83 @@
           }
         },
         "responses": {
-          "201": { "description": "Organization registration pending" },
-          "409": { "description": "Email or PAN/VAT already taken" }
+          "200": {
+            "description": "Access token and user info"
+          },
+          "401": {
+            "description": "Invalid credentials"
+          }
         }
       }
     },
-    "/api/v1/auth/verify-email": {
+    "/api/v1/auth/register/organization": {
       "post": {
-        "tags": ["Auth"],
-        "summary": "Verify email with token",
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Register organization (verified at once; admin must verify email)",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["token"],
-                "properties": { "token": { "type": "string" } }
-              }
-            }
-          }
-        },
-        "responses": { "200": { "description": "Email verified" }, "400": { "description": "Invalid token" } }
-      }
-    },
-    "/api/v1/auth/request-verify-email": {
-      "post": {
-        "tags": ["Auth"],
-        "summary": "Request email verification",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["email"],
-                "properties": { "email": { "type": "string", "format": "email" } }
-              }
-            }
-          }
-        },
-        "responses": { "200": { "description": "Verification email sent" } }
-      }
-    },
-    "/api/v1/auth/forgot-password": {
-      "post": {
-        "tags": ["Auth"],
-        "summary": "Request password reset",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["email"],
-                "properties": { "email": { "type": "string", "format": "email" } }
-              }
-            }
-          }
-        },
-        "responses": { "200": { "description": "Reset email sent" } }
-      }
-    },
-    "/api/v1/auth/reset-password": {
-      "post": {
-        "tags": ["Auth"],
-        "summary": "Reset password with token",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["token", "password"],
+                "required": [
+                  "organization",
+                  "admin"
+                ],
                 "properties": {
-                  "token": { "type": "string" },
-                  "password": { "type": "string" }
-                }
-              }
-            }
-          }
-        },
-        "responses": { "200": { "description": "Password reset" }, "400": { "description": "Invalid token" } }
-      }
-    },
-    "/api/v1/auth/refresh": {
-      "post": {
-        "tags": ["Auth"],
-        "summary": "Refresh access token",
-        "responses": { "200": { "description": "New access token" }, "401": { "description": "Invalid session" } }
-      }
-    },
-    "/api/v1/auth/logout": {
-      "post": {
-        "tags": ["Auth"],
-        "summary": "Sign out",
-        "responses": { "204": { "description": "Logged out" } }
-      }
-    },
-    "/api/v1/auth/me": {
-      "get": {
-        "tags": ["Auth"],
-        "summary": "Get current user session",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "User session" }, "401": { "description": "Not authenticated" } }
-      }
-    },
-    "/api/v1/organizations": {
-      "get": {
-        "tags": ["Organizations"],
-        "summary": "List organizations",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Organization list" } }
-      }
-    },
-    "/api/v1/organizations/register": {
-      "post": {
-        "tags": ["Organizations"],
-        "summary": "Register organization (pending approval)",
-        "responses": { "201": { "description": "Organization registered" } }
-      }
-    },
-    "/api/v1/organizations/{id}/decision": {
-      "post": {
-        "tags": ["Organizations"],
-        "summary": "Approve/reject organization",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Decision recorded" } }
-      }
-    },
-    "/api/v1/products": {
-      "get": {
-        "tags": ["Catalog"],
-        "summary": "List products",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Product list" } }
-      },
-      "post": {
-        "tags": ["Catalog"],
-        "summary": "Create product",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "201": { "description": "Product created" } }
-      }
-    },
-    "/api/v1/price-quote": {
-      "post": {
-        "tags": ["Catalog"],
-        "summary": "Get price quote",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Price quote" } }
-      }
-    },
-    "/api/v1/orders": {
-      "get": {
-        "tags": ["Orders"],
-        "summary": "List orders",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Order list" } }
-      },
-      "post": {
-        "tags": ["Orders"],
-        "summary": "Create order",
-        "security": [{ "bearerAuth": [] }],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["sellerOrganizationId", "paymentTerm", "lines", "idempotencyKey"],
-                "properties": {
-                  "sellerOrganizationId": { "type": "string", "format": "uuid" },
-                  "buyerOrganizationId": { "type": "string", "format": "uuid", "nullable": true },
-                  "paymentTerm": { "type": "string", "enum": ["FULL", "ADVANCE", "CREDIT"] },
-                  "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 128 },
-                  "lines": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 100,
-                    "items": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": ["productId", "quantity"],
-                      "properties": {
-                        "productId": { "type": "string", "format": "uuid" },
-                        "quantity": { "type": "integer", "minimum": 1, "maximum": 1000000 }
+                  "organization": {
+                    "type": "object",
+                    "required": [
+                      "name",
+                      "type",
+                      "panVat"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "manufacturer",
+                          "wholesaler",
+                          "retailer"
+                        ]
+                      },
+                      "panVat": {
+                        "type": "string"
+                      },
+                      "mobile": {
+                        "type": "string"
+                      },
+                      "address": {
+                        "type": "object"
+                      }
+                    }
+                  },
+                  "admin": {
+                    "type": "object",
+                    "required": [
+                      "name",
+                      "email",
+                      "mobile",
+                      "password"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "email": {
+                        "type": "string",
+                        "format": "email"
+                      },
+                      "mobile": {
+                        "type": "string"
+                      },
+                      "password": {
+                        "type": "string"
                       }
                     }
                   }
@@ -325,265 +233,667 @@
             }
           }
         },
-        "responses": { "201": { "description": "Order created" } }
+        "responses": {
+          "201": {
+            "description": "Organization registration pending"
+          },
+          "409": {
+            "description": "Email or PAN/VAT already taken"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/verify-email": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Verify email with token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Email verified"
+          },
+          "400": {
+            "description": "Invalid token"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/request-verify-email": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Request email verification",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verification email sent"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/forgot-password": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Request password reset",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reset email sent"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/reset-password": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Reset password with token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token",
+                  "password"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Password reset"
+          },
+          "400": {
+            "description": "Invalid token"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Refresh access token",
+        "responses": {
+          "200": {
+            "description": "New access token"
+          },
+          "401": {
+            "description": "Invalid session"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sign out",
+        "responses": {
+          "204": {
+            "description": "Logged out"
+          }
+        }
+      }
+    },
+    "/api/v1/organizations": {
+      "get": {
+        "tags": [
+          "Organizations"
+        ],
+        "summary": "List organizations",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Organization list"
+          }
+        }
+      }
+    },
+    "/api/v1/products": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "List products",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Product list"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "Create product",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Product created"
+          }
+        }
+      }
+    },
+    "/api/v1/orders": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "List orders",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order list"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Create order",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "sellerOrganizationId",
+                  "paymentTerm",
+                  "lines",
+                  "idempotencyKey"
+                ],
+                "properties": {
+                  "sellerOrganizationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "buyerOrganizationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "nullable": true
+                  },
+                  "paymentTerm": {
+                    "type": "string",
+                    "enum": [
+                      "FULL",
+                      "ADVANCE",
+                      "CREDIT"
+                    ]
+                  },
+                  "idempotencyKey": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "lines": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "productId",
+                        "quantity"
+                      ],
+                      "properties": {
+                        "productId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1000000
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Order created"
+          }
+        }
       }
     },
     "/api/v1/orders/{id}/approve": {
       "post": {
-        "tags": ["Orders"],
+        "tags": [
+          "Orders"
+        ],
         "summary": "Approve order",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Order approved" } }
-      }
-    },
-    "/api/v1/warehouses": {
-      "get": {
-        "tags": ["Inventory"],
-        "summary": "List warehouses",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Warehouse list" } }
-      },
-      "post": {
-        "tags": ["Inventory"],
-        "summary": "Create warehouse",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "201": { "description": "Warehouse created" } }
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order approved"
+          }
+        }
       }
     },
     "/api/v1/stock/movements": {
       "get": {
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "summary": "List organization-scoped stock movements",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Stock movement list" } }
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stock movement list"
+          }
+        }
       },
       "post": {
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "summary": "Record an organization-owned IN or OUT stock movement",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "201": { "description": "Movement recorded" } }
-      }
-    },
-    "/api/v1/stock/allocate/fefo": {
-      "post": {
-        "tags": ["Inventory"],
-        "summary": "FEFO allocation",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "201": { "description": "Stock allocated" } }
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Movement recorded"
+          }
+        }
       }
     },
     "/api/v1/shipments": {
       "get": {
-        "tags": ["Shipments"],
+        "tags": [
+          "Shipments"
+        ],
         "summary": "List shipments",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Shipment list" } }
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Shipment list"
+          }
+        }
       },
       "post": {
-        "tags": ["Shipments"],
+        "tags": [
+          "Shipments"
+        ],
         "summary": "Create shipment for a visible Processing order",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "201": { "description": "Shipment created" } }
-      }
-    },
-    "/api/v1/files/prepare": {
-      "post": {
-        "tags": ["Files"],
-        "summary": "Prepare file upload",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "201": { "description": "Upload URL" } }
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Shipment created"
+          }
+        }
       }
     },
     "/api/v1/dashboards/organization": {
       "get": {
-        "tags": ["Dashboard"],
+        "tags": [
+          "Dashboard"
+        ],
         "summary": "Organization dashboard metrics",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Dashboard metrics" } }
-      }
-    },
-    "/api/v1/dashboards/platform": {
-      "get": {
-        "tags": ["Dashboard"],
-        "summary": "Platform dashboard metrics",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Platform metrics" } }
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dashboard metrics"
+          }
+        }
       }
     },
     "/api/v1/exports": {
       "post": {
-        "tags": ["Dashboard"],
+        "tags": [
+          "Dashboard"
+        ],
         "summary": "Create export job",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "201": { "description": "Export job created" } }
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Export job created"
+          }
+        }
       },
       "get": {
-        "tags": ["Dashboard"],
+        "tags": [
+          "Dashboard"
+        ],
         "summary": "List export jobs",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Export list" } }
-      }
-    },
-    "/api/v1/exports/{id}/process": {
-      "post": {
-        "tags": ["Dashboard"],
-        "summary": "Process export job",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Export processed" } }
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Export list"
+          }
+        }
       }
     },
     "/api/v1/audit-events": {
       "get": {
-        "tags": ["Audit"],
+        "tags": [
+          "Audit"
+        ],
         "summary": "List audit events",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Audit events" } }
-      },
-      "post": {
-        "tags": ["Audit"],
-        "summary": "Create audit event",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "201": { "description": "Audit event created" } }
-      }
-    },
-    "/api/v1/audit-events/stats": {
-      "get": {
-        "tags": ["Audit"],
-        "summary": "Audit statistics",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Audit stats" } }
-      }
-    },
-    "/api/v1/reference/provinces": {
-      "get": {
-        "tags": ["Reference"],
-        "summary": "List provinces",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Province list" } }
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audit events"
+          }
+        }
       }
     },
     "/api/v1/reference/districts": {
       "get": {
-        "tags": ["Reference"],
+        "tags": [
+          "Reference"
+        ],
         "summary": "List districts",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "District list" } }
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "District list"
+          }
+        }
       }
     },
     "/api/v1/trade-rules": {
       "get": {
-        "tags": ["Trade Rules"],
+        "tags": [
+          "Trade Rules"
+        ],
         "summary": "List trade rules",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Trade rules" } }
-      },
-      "post": {
-        "tags": ["Trade Rules"],
-        "summary": "Create trade rule",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "201": { "description": "Trade rule created" } }
-      }
-    },
-    "/api/v1/trade-rules/check": {
-      "get": {
-        "tags": ["Trade Rules"],
-        "summary": "Check trade eligibility",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Trade allowed or denied" } }
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trade rules"
+          }
+        }
       }
     },
     "/api/v1/boms": {
       "get": {
-        "tags": ["BOMs"],
+        "tags": [
+          "BOMs"
+        ],
         "summary": "List BOMs",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "BOM list" } }
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "BOM list"
+          }
+        }
       },
       "post": {
-        "tags": ["BOMs"],
+        "tags": [
+          "BOMs"
+        ],
         "summary": "Create BOM",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "201": { "description": "BOM created" } }
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "BOM created"
+          }
+        }
       }
     },
     "/api/v1/production": {
       "get": {
-        "tags": ["Production"],
+        "tags": [
+          "Production"
+        ],
         "summary": "List production runs",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Production list" } }
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Production list"
+          }
+        }
       },
       "post": {
-        "tags": ["Production"],
+        "tags": [
+          "Production"
+        ],
         "summary": "Run production",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "201": { "description": "Production run created" } }
-      }
-    },
-    "/api/v1/approval-requests": {
-      "get": {
-        "tags": ["Approval Requests"],
-        "summary": "List approval requests",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Approval requests" } }
-      },
-      "post": {
-        "tags": ["Approval Requests"],
-        "summary": "Create approval request",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "201": { "description": "Request created" } }
-      }
-    },
-    "/api/v1/approval-requests/{id}/decision": {
-      "post": {
-        "tags": ["Approval Requests"],
-        "summary": "Decide approval request",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Decision recorded" } }
-      }
-    },
-    "/api/v1/chat/messages": {
-      "get": {
-        "tags": ["Communication"],
-        "summary": "List chat messages",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Chat messages" } }
-      },
-      "post": {
-        "tags": ["Communication"],
-        "summary": "Send chat message",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "201": { "description": "Message sent" } }
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Production run created"
+          }
+        }
       }
     },
     "/api/v1/notifications": {
       "get": {
-        "tags": ["Communication"],
+        "tags": [
+          "Communication"
+        ],
         "summary": "List notifications",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Notifications" } }
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notifications"
+          }
+        }
+      }
+    },
+    "/api/v1/item-types": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "List item types (shared presets plus your own)",
+        "responses": {
+          "200": {
+            "description": "Item types with requiresExpiry"
+          }
+        }
       },
       "post": {
-        "tags": ["Communication"],
-        "summary": "Create notification",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "201": { "description": "Notification created" } }
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "Add your own item type",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "409": {
+            "description": "Already exists"
+          }
+        }
       }
     },
-    "/api/v1/maintenance/email/process": {
-      "post": {
-        "tags": ["Email Jobs"],
-        "summary": "Process pending email jobs",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Jobs processed" } }
+    "/api/v1/item-types/{id}": {
+      "delete": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "Remove your own unused item type",
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "409": {
+            "description": "Products still use it"
+          }
+        }
       }
     },
-    "/api/v1/maintenance/cleanup/notifications": {
-      "post": {
-        "tags": ["Maintenance"],
-        "summary": "Cleanup old notifications",
-        "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Cleanup result" } }
+    "/api/v1/exports/{id}/download": {
+      "get": {
+        "tags": [
+          "Exports"
+        ],
+        "summary": "Download the finished PDF or Excel file",
+        "responses": {
+          "200": {
+            "description": "The file"
+          },
+          "404": {
+            "description": "Not found for your organization"
+          }
+        }
       }
     }
   },
@@ -600,10 +910,18 @@
       "Error": {
         "type": "object",
         "properties": {
-          "code": { "type": "string" },
-          "title": { "type": "string" },
-          "detail": { "type": "string" },
-          "correlationId": { "type": "string" }
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "correlationId": {
+            "type": "string"
+          }
         }
       }
     }

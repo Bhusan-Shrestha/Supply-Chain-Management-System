@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { Router } from 'express';
-import { authenticate, requireAuth, requirePermission } from '../middleware/auth.js';
+import { authenticate, requireAuth } from '../middleware/auth.js';
 import { tradeRuleController } from '../controllers/tradeRule.controller.js';
 
 const router: Router = Router();
@@ -10,9 +10,6 @@ function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => P
 }
 
 router.get('/trade-rules', authenticate, requireAuth, asyncHandler(tradeRuleController.list.bind(tradeRuleController)));
-router.post('/trade-rules', authenticate, requireAuth, requirePermission('approval.manage_rules'), asyncHandler(tradeRuleController.create.bind(tradeRuleController)));
-router.patch('/trade-rules/:id', authenticate, requireAuth, requirePermission('approval.manage_rules'), asyncHandler(tradeRuleController.update.bind(tradeRuleController)));
-router.get('/trade-rules/check', authenticate, requireAuth, asyncHandler(tradeRuleController.check.bind(tradeRuleController)));
 
 export default router;
 

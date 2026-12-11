@@ -15,17 +15,20 @@ import {
   Package,
   Plus,
   Search,
+  Tag,
   Trash2,
   X,
 } from 'lucide-react';
-import { PRODUCT_ITEM_TYPES, createProductSchema } from '@scms/schemas';
+import { createProductSchema } from '@scms/schemas';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
 import { Sheet, SheetBody, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
 import { api } from '@/lib/api';
@@ -46,7 +49,7 @@ const productListSchema = z.object({
   vatApplicable: z.boolean(),
   moq: z.number().int(),
   active: z.boolean(),
-  itemType: z.string().default('material'),
+  itemType: z.string().default('Material'),
   manufacturingDate: z.string().nullable().optional(),
   expiryDate: z.string().nullable().optional(),
   primaryImageUrl: z.string().nullable().optional(),
@@ -74,29 +77,19 @@ type ProductRow = z.infer<typeof productListSchema>;
 type ProductImageRow = z.infer<typeof productImagesResponseSchema>[number];
 type FormInput = z.input<typeof createProductSchema>;
 
-const ITEM_TYPE_LABEL: Record<string, string> = {
-  material: 'Material',
-  food: 'Food',
-  other: 'Other',
-};
+const itemTypesResponseSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      requiresExpiry: z.boolean(),
+      preset: z.boolean(),
+    }),
+  ),
+});
+type ItemType = z.infer<typeof itemTypesResponseSchema>['items'][number];
 
-/** Custom item types are displayed as typed, with a capital first letter. */
-function itemTypeLabel(value: string): string {
-  const preset = ITEM_TYPE_LABEL[value.toLowerCase()];
-  if (preset) return preset;
-  return value.charAt(0).toUpperCase() + value.slice(1);
-}
-
-function itemTypeBadge(value: string): 'ok' | 'info' | 'neutral' | 'signal' {
-  const normalized = value.toLowerCase();
-  if (normalized === 'food') return 'ok';
-  if (normalized === 'material') return 'info';
-  if (normalized === 'other') return 'neutral';
-  return 'signal';
-}
-
-const isPresetItemType = (value: string) =>
-  (PRODUCT_ITEM_TYPES as readonly string[]).includes(value.toLowerCase());
+const today = () => new Date().toISOString().slice(0, 10);
 
 const blankToNull = (value: unknown) => (typeof value === 'string' && value.trim() === '' ? null : value);
 
@@ -111,21 +104,27 @@ function defaultProductForm(): FormInput {
     name: '',
     description: '',
     unit: 'piece',
-    price: '100.00',
+    price: '100',
     vatApplicable: true,
     moq: 1,
     active: true,
-    itemType: 'material',
-    manufacturingDate: undefined,
+    itemType: 'Material',
+    manufacturingDate: today(),
     expiryDate: undefined,
   };
 }
+
+/** Expired, or running out within 90 days. */
+const expiresSoon = (iso: string) => new Date(iso).getTime() <= Date.now() + 90 * 24 * 60 * 60 * 1000;
 
 function ProductsContent() {
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('all');
+  const [itemTypes, setItemTypes] = useState<ItemType[]>([]);
+  const [newType, setNewType] = useState<{ name: string; requiresExpiry: boolean } | null>(null);
+  const [newTypeError, setNewTypeError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [failure, setFailure] = useState<ApiError | null>(null);
@@ -150,10 +149,22 @@ function ProductsContent() {
     mode: 'onTouched',
   });
 
-  const { register, handleSubmit, reset, formState, setValue, watch } = form;
+  const { register, handleSubmit, reset, formState, setValue, setError, watch } = form;
   const { errors, isSubmitting } = formState;
-  const itemType = watch('itemType') ?? 'material';
-  const isFood = itemType.trim().toLowerCase() === 'food';
+  const itemType = watch('itemType') ?? 'Material';
+  const expiryValue = watch('expiryDate');
+  const selectedType = itemTypes.find((t) => t.name.toLowerCase() === itemType.toLowerCase());
+  const expiryRequired = selectedType?.requiresExpiry ?? false;
+  // Expiry is shown only when the type needs it (or the product already has one to keep).
+  const showExpiry = expiryRequired || Boolean(expiryValue);
+
+  const loadItemTypes = useCallback(async () => {
+    try {
+      setItemTypes((await api.get('/item-types', itemTypesResponseSchema)).items);
+    } catch {
+      setItemTypes([]);
+    }
+  }, []);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -171,32 +182,36 @@ function ProductsContent() {
 
   useEffect(() => {
     void loadProducts();
-  }, [loadProducts]);
+    void loadItemTypes();
+  }, [loadProducts, loadItemTypes]);
+
+  const requiresExpiryByName = useMemo(
+    () => new Map(itemTypes.map((t) => [t.name.toLowerCase(), t.requiresExpiry])),
+    [itemTypes],
+  );
 
   const stats = useMemo(() => {
     const in90Days = Date.now() + 90 * 24 * 60 * 60 * 1000;
     return {
       total: products.length,
       active: products.filter((p) => p.active).length,
-      food: products.filter((p) => p.itemType.toLowerCase() === 'food').length,
+      food: products.filter((p) => requiresExpiryByName.get(p.itemType.toLowerCase())).length,
       expiringSoon: products.filter(
         (p) => p.expiryDate && new Date(p.expiryDate).getTime() <= in90Days,
       ).length,
     };
-  }, [products]);
+  }, [products, requiresExpiryByName]);
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return products.filter((p) => {
-      if (typeFilter === 'custom' && isPresetItemType(p.itemType)) return false;
-      if (typeFilter !== 'all' && typeFilter !== 'custom' && p.itemType.toLowerCase() !== typeFilter) {
-        return false;
-      }
+      if (typeFilter !== 'all' && p.itemType.toLowerCase() !== typeFilter) return false;
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
         p.sku.toLowerCase().includes(q) ||
-        itemTypeLabel(p.itemType).toLowerCase().includes(q)
+        p.itemType.toLowerCase().includes(q) ||
+        (p.description ?? '').toLowerCase().includes(q)
       );
     });
   }, [products, search, typeFilter]);
@@ -246,7 +261,7 @@ function ProductsContent() {
       moq: product.moq,
       active: product.active,
       itemType: product.itemType,
-      manufacturingDate: product.manufacturingDate ?? undefined,
+      manufacturingDate: product.manufacturingDate ?? today(),
       expiryDate: product.expiryDate ?? undefined,
     });
     setModalOpen(true);
@@ -301,10 +316,13 @@ function ProductsContent() {
 
   const onSaveProduct = handleSubmit(async (values) => {
     setFormError(null);
+    if (expiryRequired && !values.expiryDate) {
+      setError('expiryDate', { type: 'required', message: `Expiry date is required for ${itemType} items` });
+      return;
+    }
     const payload = {
       ...values,
       description: values.description?.trim() ? values.description : undefined,
-      manufacturingDate: values.manufacturingDate || null,
       expiryDate: values.expiryDate || null,
     };
 
@@ -332,10 +350,44 @@ function ProductsContent() {
       closeModal();
       await loadProducts();
     } catch (err) {
-      if (err instanceof ApiError) setFormError(err.userMessage);
-      else setFormError(editingProductId ? 'Unable to update product' : 'Unable to create product');
+      if (err instanceof ApiError) {
+        // Show server-side field problems (for example "SKU already used") under the field too.
+        for (const [field, message] of Object.entries(err.fieldErrors())) {
+          if (field in values) setError(field as keyof FormInput, { type: 'server', message });
+        }
+        setFormError(err.userMessage);
+      } else setFormError(editingProductId ? 'Unable to update product' : 'Unable to create product');
     }
   });
+
+  const addItemType = async () => {
+    if (!newType) return;
+    setNewTypeError(null);
+    const name = newType.name.trim();
+    if (name.length < 2) {
+      setNewTypeError('Enter at least 2 characters');
+      return;
+    }
+    try {
+      const created = await api.post('/item-types', { name, requiresExpiry: newType.requiresExpiry }, z.object({ name: z.string() }));
+      await loadItemTypes();
+      setValue('itemType', created.name, { shouldValidate: true, shouldDirty: true });
+      setNewType(null);
+    } catch (err) {
+      setNewTypeError(err instanceof ApiError ? err.userMessage : 'Unable to add the item type');
+    }
+  };
+
+  const removeItemType = async (type: ItemType) => {
+    if (!window.confirm(`Remove the item type "${type.name}"?`)) return;
+    try {
+      await api.delete(`/item-types/${type.id}`);
+      setValue('itemType', 'Material', { shouldDirty: true });
+      await loadItemTypes();
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.userMessage : 'Unable to remove the item type');
+    }
+  };
 
   const deleteProduct = async (id: string) => {
     if (!window.confirm('Delete this product? This cannot be undone.')) return;
@@ -363,7 +415,7 @@ function ProductsContent() {
 
       {failure && <Alert tone="danger" className="mb-6">{failure.userMessage}</Alert>}
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard
           label="Products"
           value={stats.total}
@@ -377,9 +429,9 @@ function ProductsContent() {
           icon={<Check className="size-4" aria-hidden />}
         />
         <StatCard
-          label="Food items"
+          label="Perishable"
           value={stats.food}
-          hint="Expiry date required"
+          hint="Types with an expiry date"
           icon={<ClipboardList className="size-4" aria-hidden />}
         />
         <StatCard
@@ -393,8 +445,7 @@ function ProductsContent() {
       <div className="mb-4 flex flex-wrap gap-2">
         {[
           { value: 'all', label: 'All types' },
-          ...PRODUCT_ITEM_TYPES.map((type) => ({ value: type, label: ITEM_TYPE_LABEL[type] })),
-          { value: 'custom', label: 'Custom' },
+          ...itemTypes.map((type) => ({ value: type.name.toLowerCase(), label: type.name })),
         ].map((filter) => (
           <Button
             key={filter.value}
@@ -425,7 +476,7 @@ function ProductsContent() {
       </div>
 
       {loading ? (
-        <div className="py-12 text-center text-sm text-ink-soft">Loading catalog items...</div>
+        <ListSkeleton label="Loading catalog items..." />
       ) : filteredProducts.length === 0 ? (
         <EmptyState
           icon={ClipboardList}
@@ -449,8 +500,8 @@ function ProductsContent() {
                   <th className="px-5 py-3.5">Product</th>
                   <th className="px-5 py-3.5">Type</th>
                   <th className="px-5 py-3.5">Price</th>
-                  <th className="px-5 py-3.5">Shelf life</th>
-                  <th className="px-5 py-3.5">Tax</th>
+                  <th className="px-5 py-3.5">Dates</th>
+                  <th className="hidden px-5 py-3.5 2xl:table-cell">Tax</th>
                   <th className="px-5 py-3.5">State</th>
                   <th className="px-5 py-3.5 text-right">Action</th>
                 </tr>
@@ -458,7 +509,7 @@ function ProductsContent() {
               <tbody className="divide-y divide-rail">
                 {filteredProducts.map((p) => (
                   <tr key={p.id} className="transition-colors hover:bg-sunken/20">
-                    <td className="px-5 py-3.5">
+                    <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
                         <ProductThumb src={p.primaryImageUrl} name={p.name} />
                         <div className="min-w-0">
@@ -468,23 +519,25 @@ function ProductsContent() {
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5">
-                      <Badge tone={itemTypeBadge(p.itemType)}>{itemTypeLabel(p.itemType)}</Badge>
+                      <Badge tone={requiresExpiryByName.get(p.itemType.toLowerCase()) ? 'ok' : 'info'}>{p.itemType}</Badge>
                     </td>
-                    <td className="whitespace-nowrap px-5 py-3.5">
-                      <div className="font-medium text-ink">{formatNpr(p.price)}</div>
-                      <div className="text-xs text-ink-soft">per {p.unit}</div>
+                    <td className="whitespace-nowrap px-5 py-4">
+                      <span className="font-semibold text-ink">{formatNpr(p.price)}</span>
+                      <span className="ml-1 text-xs text-ink-faint">/ {p.unit}</span>
                     </td>
-                    <td className="whitespace-nowrap px-5 py-3.5 text-xs text-ink-soft">
-                      {p.expiryDate ? (
-                        <span className="inline-flex items-center gap-1.5">
-                          <CalendarClock className="size-3.5" aria-hidden />
-                          Expires {formatDateOnly(p.expiryDate)}
-                        </span>
-                      ) : (
-                        'No expiry'
-                      )}
+                    <td className="px-5 py-4">
+                      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
+                        <dt className="text-ink-faint">Made</dt>
+                        <dd className="text-ink-soft">{p.manufacturingDate ? formatDateOnly(p.manufacturingDate) : '—'}</dd>
+                        {p.expiryDate && (
+                          <>
+                            <dt className="text-ink-faint">Expires</dt>
+                            <dd className={expiresSoon(p.expiryDate) ? 'font-medium text-warn' : 'text-ink-soft'}>{formatDateOnly(p.expiryDate)}</dd>
+                          </>
+                        )}
+                      </dl>
                     </td>
-                    <td className="whitespace-nowrap px-5 py-3.5">
+                    <td className="hidden whitespace-nowrap px-5 py-3.5 2xl:table-cell">
                       {p.vatApplicable ? <Badge tone="info">13% VAT</Badge> : <Badge tone="neutral">Exempt</Badge>}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5">
@@ -494,17 +547,17 @@ function ProductsContent() {
                       <div className="flex justify-end gap-2">
                         <Button size="sm" variant="ghost" asChild>
                           <Link href={`/products/${p.id}`}>
-                            <Eye className="mr-1 size-3" /> View
+                            <Eye className="size-3.5" aria-hidden /> <span className="hidden 2xl:inline">View</span><span className="sr-only 2xl:hidden">View</span>
                           </Link>
                         </Button>
                         {canUpdate && (
                           <Button size="sm" variant="secondary" onClick={() => void editProduct(p)}>
-                            <EditIcon className="mr-1 size-3" /> Edit
+                            <EditIcon className="size-3.5" aria-hidden /> <span className="hidden 2xl:inline">Edit</span><span className="sr-only 2xl:hidden">Edit</span>
                           </Button>
                         )}
                         {canDelete && (
                           <Button size="sm" variant="danger" onClick={() => void deleteProduct(p.id)}>
-                            <Trash2 className="mr-1 size-3" /> Delete
+                            <Trash2 className="size-3.5" aria-hidden /> <span className="hidden 2xl:inline">Delete</span><span className="sr-only 2xl:hidden">Delete</span>
                           </Button>
                         )}
                       </div>
@@ -518,9 +571,9 @@ function ProductsContent() {
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 backdrop-blur-[1px] sm:items-center">
-          <div className="w-full max-w-2xl rounded-sm border border-rail-strong bg-surface shadow-xl">
-            <SheetHeader className="flex flex-row items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
+          <div className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
+            <SheetHeader className="sticky top-0 z-10 flex flex-row items-center justify-between bg-surface">
               <div>
                 <SheetTitle>{editingProductId ? 'Edit product' : 'Add catalog product'}</SheetTitle>
                 <p className="mt-1 text-xs text-ink-soft">
@@ -560,83 +613,113 @@ function ProductsContent() {
                   </Field>
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <Field
-                    label="Item type"
-                    hint="Pick a preset or add your own category"
-                    error={errors.itemType?.message}
-                  >
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Item type" error={errors.itemType?.message}>
                     {(c) => (
                       <div className="space-y-2">
-                        <select
-                          {...c}
-                          value={isPresetItemType(itemType) ? itemType.toLowerCase() : 'custom'}
-                          onChange={(event) => {
-                            const value = event.target.value;
-                            setValue('itemType', value === 'custom' ? '' : value, {
-                              shouldValidate: true,
-                              shouldDirty: true,
-                            });
-                          }}
-                          className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
-                        >
-                          {PRODUCT_ITEM_TYPES.map((type) => (
-                            <option key={type} value={type}>
-                              {ITEM_TYPE_LABEL[type]}
-                            </option>
-                          ))}
-                          <option value="custom">Custom type…</option>
-                        </select>
-                        {!isPresetItemType(itemType) && (
-                          <Input
-                            {...register('itemType')}
-                            aria-label="Custom item type"
-                            placeholder="e.g. Electronics, Packaging"
-                            autoFocus
-                          />
+                        <div className="flex gap-2">
+                          <Select
+                            {...c}
+                            value={selectedType ? selectedType.name : itemType}
+                            onChange={(event) => {
+                              setNewType(null);
+                              setValue('itemType', event.target.value, { shouldValidate: true, shouldDirty: true });
+                            }}
+                          >
+                            {!selectedType && <option value={itemType}>{itemType}</option>}
+                            {itemTypes.map((type) => (
+                              <option key={type.id} value={type.name}>
+                                {type.name}
+                                {type.requiresExpiry ? ' (has expiry)' : ''}
+                              </option>
+                            ))}
+                          </Select>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => setNewType({ name: '', requiresExpiry: false })}
+                            aria-label="Add a new item type"
+                            title="Add a new item type"
+                          >
+                            <Plus className="size-4" />
+                          </Button>
+                          {selectedType && !selectedType.preset && (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              onClick={() => void removeItemType(selectedType)}
+                              aria-label={`Remove the item type ${selectedType.name}`}
+                              title="Remove this custom type"
+                            >
+                              <Trash2 className="size-4" />
+                            </Button>
+                          )}
+                        </div>
+                        {newType && (
+                          <div className="space-y-2 rounded-sm border border-rail bg-sunken/40 p-3">
+                            <Input
+                              value={newType.name}
+                              onChange={(e) => setNewType({ ...newType, name: e.target.value })}
+                              placeholder="New type, e.g. Packaging"
+                              aria-label="New item type name"
+                              aria-invalid={newTypeError ? true : undefined}
+                              autoFocus
+                            />
+                            <label className="flex items-center gap-2 text-sm text-ink-soft">
+                              <input
+                                type="checkbox"
+                                className="size-4 accent-[var(--signal)]"
+                                checked={newType.requiresExpiry}
+                                onChange={(e) => setNewType({ ...newType, requiresExpiry: e.target.checked })}
+                              />
+                              Items of this type expire (expiry date required)
+                            </label>
+                            {newTypeError && <p className="text-xs font-medium text-danger">{newTypeError}</p>}
+                            <div className="flex gap-2">
+                              <Button type="button" size="sm" onClick={() => void addItemType()}>
+                                <Tag className="mr-1 size-3.5" /> Save type
+                              </Button>
+                              <Button type="button" size="sm" variant="secondary" onClick={() => setNewType(null)}>
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
                         )}
                       </div>
                     )}
                   </Field>
-                  <Field label="Unit" error={errors.unit?.message}>
-                    {(c) => <Input {...c} {...register('unit')} placeholder="e.g. piece, sack, kg" />}
-                  </Field>
-                  <Field label="Unit price (NPR)" error={errors.price?.message}>
-                    {(c) => <Input {...c} {...register('price')} placeholder="0.00" />}
-                  </Field>
+                  <div className="grid grid-cols-2 gap-4">
+                    <Field label="Unit" error={errors.unit?.message}>
+                      {(c) => <Input {...c} {...register('unit')} placeholder="piece, kg" />}
+                    </Field>
+                    <Field label="Unit price (NPR)" error={errors.price?.message}>
+                      {(c) => <Input {...c} {...register('price')} inputMode="decimal" placeholder="0.00" />}
+                    </Field>
+                  </div>
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <Field label="Manufacture date" optional error={errors.manufacturingDate?.message}>
-                    {(c) => (
-                      <Input
-                        {...c}
-                        type="date"
-                        {...register('manufacturingDate', { setValueAs: blankToNull })}
-                      />
-                    )}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Manufacture date" error={errors.manufacturingDate?.message} className={showExpiry ? undefined : 'sm:col-span-2'}>
+                    {(c) => <Input {...c} type="date" max={today()} {...register('manufacturingDate')} />}
                   </Field>
-                  <Field
-                    label="Expiry date"
-                    optional={!isFood}
-                    hint={isFood ? 'Required for food items' : 'Optional for non-food items'}
-                    error={errors.expiryDate?.message}
-                    className="sm:col-span-2"
-                  >
-                    {(c) => (
-                      <Input
-                        {...c}
-                        type="date"
-                        {...register('expiryDate', { setValueAs: blankToNull })}
-                      />
-                    )}
-                  </Field>
+                  {showExpiry && (
+                    <Field
+                      label="Expiry date"
+                      optional={!expiryRequired}
+                      hint={expiryRequired ? `Required for ${itemType} items` : undefined}
+                      error={errors.expiryDate?.message}
+                    >
+                      {(c) => (
+                        <Input {...c} type="date" {...register('expiryDate', { setValueAs: blankToNull })} />
+                      )}
+                    </Field>
+                  )}
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-3">
                   <Field label="Min order qty" error={errors.moq?.message}>
                     {(c) => (
-                      <Input {...c} {...register('moq', { valueAsNumber: true })} type="number" min={1} />
+                      <Input {...c} {...register('moq', { valueAsNumber: true })} type="number" inputMode="numeric" min={1} />
                     )}
                   </Field>
                   <Field label="Description" optional error={errors.description?.message} className="sm:col-span-2">
@@ -709,7 +792,7 @@ function ProductsContent() {
                   )}
                 </div>
 
-                <div className="flex justify-end gap-3 border-t border-rail pt-4">
+                <div className="sticky bottom-0 -mx-5 -mb-5 flex justify-end gap-3 border-t border-rail bg-surface px-5 py-4">
                   <Button type="button" variant="secondary" onClick={closeModal}>
                     Cancel
                   </Button>

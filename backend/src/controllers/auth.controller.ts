@@ -2,15 +2,20 @@
 
 import type { Request, Response } from 'express';
 import { createHash, randomUUID } from 'node:crypto';
+import { sha256 } from '../utils/crypto.js';
 import { authModel } from '../models/auth.model.js';
 import { organizationModel } from '../models/organization.model.js';
 import { jwt, signAccessToken, signRefreshToken, signEmailVerificationToken } from '../utils/jwt.js';
 import { comparePassword, hashPassword } from '../utils/crypto.js';
 import { sendVerifyEmail } from '../utils/mail.js';
+import { ORGANIZATION_PERMISSIONS } from '../utils/permissions.js';
 import { config } from '../config/index.js';
 import { z } from 'zod';
 
 const crypto = { randomUUID };
+
+let cachedDummyHash: Promise<string> | undefined;
+const dummyHash = () => (cachedDummyHash ??= hashPassword('not-a-real-password'));
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -34,16 +39,6 @@ const organizationRegisterSchema = z.object({
   }),
 });
 
-const DEFAULT_ORG_ADMIN_PERMISSIONS: string[] = [
-  'org.view', 'org.update',
-  'user.view', 'user.create',
-  'product.view', 'product.create', 'product.update', 'product.delete', 'batch.manage',
-  'inventory.view', 'stock.receive', 'stock.adjust',
-  'order.view', 'order.create', 'order.approve', 'order.reject', 'order.cancel', 'order.process', 'order.receive',
-  'shipment.view', 'shipment.create', 'shipment.assign', 'shipment.dispatch', 'shipment.deliver',
-  'dashboard.view', 'report.view',
-];
-
 function parseCookies(cookieHeader: string | undefined): Record<string, string> {
   const cookies: Record<string, string> = {};
   if (!cookieHeader) return cookies;
@@ -59,7 +54,19 @@ export const authController = {
   async login(req: Request, res: Response) {
     const { email, password, rememberMe } = loginSchema.parse(req.body);
     const user = await authModel.findByEmail(email);
-    if (!user) throw Object.assign(new Error('Invalid credentials'), { statusCode: 401, isOperational: true, code: 'invalid_credentials' });
+
+    // Always run one password check, so an unknown email takes as long as a wrong password
+    // and the answer never says which of the two it was.
+    const hash = user?.passwordHash ?? (await dummyHash());
+    const valid = await comparePassword(password, hash);
+    if (!user || !user.passwordHash || !valid) {
+      if (user && !user.locked && !(user.lockedUntil && new Date(user.lockedUntil) > new Date())) {
+        await authModel.recordFailedAttempt(user.id);
+      }
+      throw Object.assign(new Error('Invalid credentials'), { statusCode: 401, isOperational: true, code: 'invalid_credentials' });
+    }
+
+    // Account state is revealed only to someone who knows the password.
     if (!user.active) throw Object.assign(new Error('Account deactivated'), { statusCode: 401, isOperational: true, code: 'account_deactivated' });
     if (user.locked || (user.lockedUntil && new Date(user.lockedUntil) > new Date())) {
       throw Object.assign(new Error('Account locked'), { statusCode: 401, isOperational: true, code: 'account_locked' });
@@ -70,14 +77,6 @@ export const authController = {
       err.isOperational = true;
       err.code = 'email_not_verified';
       throw err;
-    }
-
-    const valid = user.passwordHash
-      ? await comparePassword(password, user.passwordHash)
-      : false;
-    if (!valid) {
-      await authModel.recordFailedAttempt(user.id);
-      throw Object.assign(new Error('Invalid credentials'), { statusCode: 401, isOperational: true, code: 'invalid_credentials' });
     }
     await authModel.resetFailedAttempts(user.id);
 
@@ -118,21 +117,35 @@ export const authController = {
     const token = parseCookies(req.headers.cookie).scms_refresh ?? req.body.refreshToken;
     if (!token) throw Object.assign(new Error('Authentication required'), { statusCode: 401, isOperational: true, code: 'authentication_required' });
 
-    const payload: any = jwt.verifyToken(token);
+    let payload: any;
+    try {
+      payload = jwt.verifyToken(token);
+    } catch {
+      throw Object.assign(new Error('Invalid or expired session'), { statusCode: 401, isOperational: true, code: 'invalid_session' });
+    }
+    if (payload.payload.type !== 'refresh') {
+      throw Object.assign(new Error('Invalid session'), { statusCode: 401, isOperational: true, code: 'invalid_session' });
+    }
     const userId = payload.payload.sub;
     const sessionId = payload.payload.sid;
 
     const session = await authModel.findSession(sessionId, userId);
     if (!session) throw Object.assign(new Error('Invalid session'), { statusCode: 401, isOperational: true, code: 'invalid_session' });
 
-    // Refresh-token reuse detection: the presented token must match the stored hash.
-    // A mismatch means the token was reused (stolen or replayed) — revoke the entire family.
-    const presentedHash = createHash('sha256').update(token).digest('hex');
-    if (session.refreshTokenHash !== presentedHash) {
-      await authModel.revokeAllSessions(userId);
-      throw Object.assign(new Error('Refresh token reuse detected — all sessions revoked'), {
-        statusCode: 401, isOperational: true, code: 'refresh_token_reuse',
-      });
+    // Rotate in ONE statement: the swap only succeeds for the holder of the current token, so two
+    // simultaneous refreshes cannot both win. A token that no longer matches was already used
+    // (stolen or replayed), so the whole session family is revoked -- except inside a short grace
+    // window, where it is almost certainly the same browser retrying after a lost response.
+    const newRefreshToken = signRefreshToken(userId, sessionId);
+    const rotated = await authModel.rotateRefreshToken(sessionId, sha256(token), newRefreshToken);
+    if (!rotated) {
+      // Inside the grace window the other request already set the new cookie; just issue an access token.
+      if (!(await authModel.wasRecentlyRotated(sessionId, sha256(token)))) {
+        await authModel.revokeAllSessions(userId);
+        throw Object.assign(new Error('Refresh token reuse detected — all sessions revoked'), {
+          statusCode: 401, isOperational: true, code: 'refresh_token_reuse',
+        });
+      }
     }
 
     const user = await authModel.findById(userId);
@@ -143,15 +156,13 @@ export const authController = {
 
     const permissions = await authModel.getPermissions(user.id);
     const accessToken = signAccessToken(user.id, user.email, user.kind, user.organizationId, sessionId, permissions);
-    const newRefreshToken = signRefreshToken(user.id, sessionId);
-
-    // Rotate: store the hash of the new refresh token so the next use must present it.
-    await authModel.updateSessionRefreshToken(sessionId, newRefreshToken);
 
     const isSecure = config.NODE_ENV === 'production';
-    res.cookie('scms_refresh', newRefreshToken, {
-      httpOnly: true, secure: isSecure, sameSite: 'lax', path: '/api/v1', maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    if (rotated) {
+      res.cookie('scms_refresh', newRefreshToken, {
+        httpOnly: true, secure: isSecure, sameSite: 'lax', path: '/api/v1', maxAge: 7 * 24 * 60 * 60 * 1000,
+      });
+    }
 
     const org = user.organizationId && user.organizationType
       ? { id: user.organizationId, name: user.organizationName ?? user.organizationType, type: user.organizationType }
@@ -177,10 +188,6 @@ export const authController = {
     res.status(204).end();
   },
 
-  me(req: Request, res: Response) {
-    const user = req.user;
-    res.json({ id: user.id, email: user.email, kind: user.kind, organizationId: user.organizationId, permissions: user.permissions ?? [] });
-  },
 
   async registerOrganization(req: Request, res: Response) {
     const { organization, admin } = organizationRegisterSchema.parse(req.body);
@@ -201,7 +208,7 @@ export const authController = {
     await organizationModel.create(orgId, organization.name, organization.type, organization.panVat,
       organization.mobile ?? null, organization.address ?? {});
     // Org admin is not verified until they verify email; not approved until org is approved
-    await authModel.createOrgUser(userId, orgId, admin.name, admin.email, passwordHash, DEFAULT_ORG_ADMIN_PERMISSIONS, organization.type, false, admin.mobile);
+    await authModel.createOrgUser(userId, orgId, admin.name, admin.email, passwordHash, ORGANIZATION_PERMISSIONS, organization.type, false, admin.mobile);
 
     // Generate email verification token for the org admin
     const token = signEmailVerificationToken(userId, admin.email);

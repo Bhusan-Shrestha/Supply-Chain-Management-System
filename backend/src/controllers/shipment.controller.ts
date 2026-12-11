@@ -4,6 +4,8 @@ import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { shipmentModel } from '../models/shipment.model.js';
 import { getMongo } from '../db/mongo.js';
+import { pool } from '../db/postgres.js';
+import { logger } from '../utils/logger.js';
 import { z } from 'zod';
 
 const crypto = { randomUUID };
@@ -21,10 +23,16 @@ export const shipmentController = {
     const { orderId } = z.object({ orderId: z.string().uuid() }).parse(req.body);
     const id = crypto.randomUUID();
     const user = req.user;
-    const created = await shipmentModel.createShipment(
-      id, orderId, user.organizationId ?? null, user.id,
-    );
-    if (!created) throw Object.assign(new Error('Order not found'), { statusCode: 404, isOperational: true });
+    let created;
+    try {
+      created = await shipmentModel.createShipment(id, orderId, user.organizationId ?? null, user.id);
+    } catch (err) {
+      if ((err as { code?: string }).code === '23505') {
+        throw Object.assign(new Error('This order already has a shipment'), { statusCode: 409, isOperational: true, code: 'shipment_exists' });
+      }
+      throw err;
+    }
+    if (!created) throw Object.assign(new Error('Order not found, not in Processing, or you are not its seller'), { statusCode: 404, isOperational: true });
     res.status(201).json(created);
   },
 
@@ -71,7 +79,7 @@ export const shipmentController = {
       );
       if (shipment) {
         const orderId = (shipment as any).orderId;
-        const orderDetail = await (await import('../db/postgres.js')).pool.query<{
+        const orderDetail = await pool.query<{
           order_number: string;
           buyer_organization_id: string | null;
           seller_organization_id: string;
@@ -95,7 +103,7 @@ export const shipmentController = {
         }
       }
     } catch (notifyErr) {
-      console.warn({ event: 'shipment.notification_failed', shipmentId: req.params.id, error: String(notifyErr) });
+      logger.warn({ event: 'shipment.notification_failed', shipmentId: req.params.id, error: String(notifyErr) }, 'Could not notify buyer');
     }
 
     res.json(result);

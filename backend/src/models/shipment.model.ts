@@ -21,18 +21,15 @@ export const shipmentModel = {
   },
 
   /** Create a shipment. */
-  async createShipment(id: string, orderId: string, orgId: string | null, userId: string) {
+  /** Only the seller ships. */
+  async createShipment(id: string, orderId: string, orgId: string | null, _userId: string) {
     const result = await pool.query(
       `INSERT INTO shipments (id, order_id, status, created_at)
        SELECT $1, o.id, 'pending', NOW()
        FROM orders o
-       WHERE o.id = $2 AND o.status = 'Processing' AND (
-         ($3::uuid IS NOT NULL AND (
-           o.seller_organization_id = $3 OR o.buyer_organization_id = $3
-         )) OR o.created_by = $4
-       )
+       WHERE o.id = $2 AND o.status = 'Processing' AND o.seller_organization_id = $3
        RETURNING id`,
-      [id, orderId, orgId, userId],
+      [id, orderId, orgId],
     );
     if (!result.rows.length) return null;
     return { id, orderId, status: 'pending' };
@@ -55,32 +52,28 @@ export const shipmentModel = {
   },
 
   /** Assign a carrier. */
-  async assignShipment(id: string, carrier: string, orgId: string | null, userId: string) {
+  async assignShipment(id: string, carrier: string, orgId: string | null, _userId: string) {
     const result = await pool.query(
       `UPDATE shipments s SET carrier = $1, status = 'assigned', assigned_at = NOW()
        FROM orders o
        WHERE s.id = $2 AND o.id = s.order_id AND s.status = 'pending'
-         AND (($3::uuid IS NOT NULL AND (
-             o.seller_organization_id = $3 OR o.buyer_organization_id = $3
-           )) OR o.created_by = $4)
+         AND o.seller_organization_id = $3
        RETURNING s.id`,
-      [carrier, id, orgId, userId],
+      [carrier, id, orgId],
     );
     if (!result.rows.length) return null;
     return { id, status: 'assigned', carrier };
   },
 
   /** Dispatch with tracking number. */
-  async dispatchShipment(id: string, trackingNumber: string, orgId: string | null, userId: string) {
+  async dispatchShipment(id: string, trackingNumber: string, orgId: string | null, _userId: string) {
     const result = await pool.query(
       `UPDATE shipments s SET tracking_number = $1, status = 'dispatched', dispatched_at = NOW()
        FROM orders o
        WHERE s.id = $2 AND o.id = s.order_id AND s.status = 'assigned'
-         AND (($3::uuid IS NOT NULL AND (
-             o.seller_organization_id = $3 OR o.buyer_organization_id = $3
-           )) OR o.created_by = $4)
+         AND o.seller_organization_id = $3
        RETURNING s.id`,
-      [trackingNumber, id, orgId, userId],
+      [trackingNumber, id, orgId],
     );
     if (!result.rows.length) return null;
     return { id, status: 'dispatched', trackingNumber };
@@ -92,9 +85,7 @@ export const shipmentModel = {
       `UPDATE shipments s SET status = 'delivered', delivered_at = NOW()
        FROM orders o
        WHERE s.id = $1 AND o.id = s.order_id AND s.status = 'dispatched'
-         AND (($2::uuid IS NOT NULL AND (
-             o.seller_organization_id = $2 OR o.buyer_organization_id = $2
-           )) OR o.created_by = $3)
+         AND (o.buyer_organization_id = $2 OR (o.buyer_organization_id IS NULL AND o.created_by = $3))
        RETURNING s.id`,
       [id, orgId, userId],
     );
@@ -108,9 +99,7 @@ export const shipmentModel = {
       `UPDATE shipments s SET status = 'returned', return_reason = $1
        FROM orders o
        WHERE s.id = $2 AND o.id = s.order_id AND s.status = 'delivered'
-         AND (($3::uuid IS NOT NULL AND (
-             o.seller_organization_id = $3 OR o.buyer_organization_id = $3
-           )) OR o.created_by = $4)
+         AND (o.buyer_organization_id = $3 OR (o.buyer_organization_id IS NULL AND o.created_by = $4))
        RETURNING s.id`,
       [reason, id, orgId, userId],
     );

@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
 import Script from 'next/script';
 import type { ReactNode } from 'react';
-import { DemoBanner } from '@/components/shell/demo-banner';
 import { Providers } from '@/providers';
 import { THEME_SCRIPT } from '@/providers/theme';
 import { Toaster } from '@/components/ui/toaster';
@@ -16,8 +15,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#fffafa' },
-    { media: '(prefers-color-scheme: dark)', color: '#120309' },
+    { media: '(prefers-color-scheme: light)', color: '#f7f9fc' },
+    { media: '(prefers-color-scheme: dark)', color: '#0f1114' },
   ],
 };
 
@@ -32,7 +31,6 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </Script>
       </head>
       <body>
-        <DemoBanner />
         <Providers>{children}</Providers>
         <Toaster />
       </body>

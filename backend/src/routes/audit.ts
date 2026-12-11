@@ -10,9 +10,6 @@ function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => P
 }
 
 router.get('/audit-events', authenticate, requireAuth, requirePermission('audit.view'), asyncHandler(auditController.list.bind(auditController)));
-router.get('/audit-events/:id', authenticate, requireAuth, requirePermission('audit.view'), asyncHandler(auditController.getById.bind(auditController)));
-router.post('/audit-events', authenticate, requireAuth, requirePermission('audit.view'), asyncHandler(auditController.create.bind(auditController)));
-router.get('/audit-events/stats', authenticate, requireAuth, requirePermission('audit.view'), asyncHandler(auditController.getStats.bind(auditController)));
 
 export default router;
 

@@ -22,6 +22,14 @@ const mockProductController = vi.hoisted(() => ({
   getById: vi.fn(),
   update: vi.fn(),
   remove: vi.fn(),
+  listItemTypes: vi.fn(),
+  createItemType: vi.fn(),
+  removeItemType: vi.fn(),
+  updateCategory: vi.fn(),
+  removeCategory: vi.fn(),
+  updatePriceTier: vi.fn(),
+  removePriceTier: vi.fn(),
+  removeBatch: vi.fn(),
   listCategories: vi.fn(),
   createCategory: vi.fn(),
   listBatches: vi.fn(),
@@ -39,17 +47,7 @@ const mockProductController = vi.hoisted(() => ({
 }));
 const mockTradeRuleController = vi.hoisted(() => ({
   list: vi.fn(),
-  create: vi.fn(),
-  update: vi.fn(),
   check: vi.fn(),
-}));
-const mockApprovalController = vi.hoisted(() => ({
-  listRules: vi.fn(),
-  createRule: vi.fn(),
-  listRequests: vi.fn(),
-  getById: vi.fn(),
-  createRequest: vi.fn(),
-  decide: vi.fn(),
 }));
 const mockAuthState = vi.hoisted(() => ({ permissions: [] as string[] }));
 
@@ -64,9 +62,6 @@ vi.mock('../controllers/product.controller.js', () => ({
 }));
 vi.mock('../controllers/tradeRule.controller.js', () => ({
   tradeRuleController: mockTradeRuleController,
-}));
-vi.mock('../controllers/approval.controller.js', () => ({
-  approvalController: mockApprovalController,
 }));
 
 // Mock the authenticate middleware to inject a fake user
@@ -101,7 +96,6 @@ import authRoutes from './auth.js';
 import productRoutes from './products.js';
 import referenceRoutes from './reference.js';
 import tradeRuleRoutes from './tradeRules.js';
-import approvalRoutes from './approvals.js';
 
 function makeApp(...routers: any[]) {
   const app = express();
@@ -127,8 +121,6 @@ beforeEach(() => {
     'product.create',
     'order.view',
     'platform.organization.review',
-    'approval.manage_rules',
-    'approval.decide',
   ];
 });
 
@@ -208,31 +200,6 @@ describe('API — Product routes', () => {
     expect(res.body.data[0].sku).toBe('SKU-001');
   });
 
-  it('POST /api/v1/price-quote — returns pricing quote', async () => {
-    mockProductController.priceQuote.mockImplementation((_req: Request, res: Response) => {
-      res.json({
-        productId: 'p1',
-        sku: 'SKU-001',
-        quantity: 5,
-        unitPrice: '10.00',
-        lineSubtotal: '50.00',
-        vatAmount: '6.50',
-        lineTotal: '56.50',
-        tierApplied: null,
-      });
-    });
-
-    const app = makeApp(productRoutes);
-    const res = await request(app).post('/api/v1/price-quote').send({
-      productId: 'p1',
-      quantity: 5,
-    });
-
-    expect(res.status).toBe(200);
-    expect(res.body.lineTotal).toBe('56.50');
-    expect(res.body.tierApplied).toBeNull();
-  });
-
   it('POST /api/v1/products — requires product.create permission', async () => {
     mockProductController.create.mockImplementation((_req: Request, res: Response) => {
       res.status(201).json({ id: 'p-new', sku: 'SKU-NEW' });
@@ -255,7 +222,7 @@ describe('API — Product routes', () => {
     });
 
     const app = makeApp(productRoutes);
-    const res = await request(app).get('/api/v1/products/p1');
+    const res = await request(app).get('/api/v1/products/11111111-1111-4111-8111-111111111111');
 
     expect(res.status).toBe(200);
     expect(res.body.id).toBe('p1');
@@ -278,58 +245,20 @@ describe('API — Product routes', () => {
 });
 
 describe('API — Dedicated route precedence', () => {
-  it('uses the trade-rule and approval controllers after the reference router', async () => {
-    mockTradeRuleController.create.mockImplementation((_req: Request, res: Response) => {
-      res.status(201).json({ source: 'trade-rules' });
-    });
-    mockTradeRuleController.check.mockImplementation((_req: Request, res: Response) => {
-      res.json({ source: 'trade-rules' });
-    });
-    mockTradeRuleController.update.mockImplementation((_req: Request, res: Response) => {
-      res.json({ source: 'trade-rules' });
-    });
-    mockApprovalController.createRule.mockImplementation((_req: Request, res: Response) => {
-      res.status(201).json({ source: 'approvals' });
-    });
-    mockApprovalController.createRequest.mockImplementation((_req: Request, res: Response) => {
-      res.status(201).json({ source: 'approvals' });
-    });
-    mockApprovalController.decide.mockImplementation((_req: Request, res: Response) => {
-      res.json({ source: 'approvals' });
-    });
-
-    const app = makeApp(referenceRoutes, tradeRuleRoutes, approvalRoutes);
-    const responses = await Promise.all([
-      request(app).post('/api/v1/trade-rules').send({}),
-      request(app).get('/api/v1/trade-rules/check'),
-      request(app).patch('/api/v1/trade-rules/rule-id').send({ allowed: false }),
-      request(app).post('/api/v1/approval-rules').send({}),
-      request(app).post('/api/v1/approval-requests').send({}),
-      request(app).post('/api/v1/approval-requests/request-id/decision').send({ decision: 'approve' }),
-    ]);
-
-    expect(responses.map((response) => response.body.source)).toEqual([
-      'trade-rules',
-      'trade-rules',
-      'trade-rules',
-      'approvals',
-      'approvals',
-      'approvals',
-    ]);
-    expect(mockTradeRuleController.create).toHaveBeenCalledOnce();
-    expect(mockTradeRuleController.check).toHaveBeenCalledOnce();
-    expect(mockTradeRuleController.update).toHaveBeenCalledOnce();
-    expect(mockApprovalController.createRule).toHaveBeenCalledOnce();
-    expect(mockApprovalController.createRequest).toHaveBeenCalledOnce();
-    expect(mockApprovalController.decide).toHaveBeenCalledOnce();
-  });
-});
-
 describe('API — error handling', () => {
   it('returns 404 for unknown routes', async () => {
     const app = makeApp(authRoutes);
     const res = await request(app).get('/api/v1/nonexistent');
 
+    expect(res.status).toBe(404);
+  });
+});
+});
+
+describe('API — ids in the URL', () => {
+  it('answers 404, not a server error, when the id is not a UUID', async () => {
+    const app = makeApp(productRoutes);
+    const res = await request(app).get('/api/v1/products/not-an-id');
     expect(res.status).toBe(404);
   });
 });

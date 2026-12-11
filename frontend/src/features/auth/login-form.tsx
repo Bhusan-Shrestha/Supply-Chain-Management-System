@@ -12,8 +12,6 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
-import { env } from '@/lib/env';
-import { MOCK_ACCOUNTS, MOCK_PASSWORD } from '@/lib/mock-accounts';
 import { publicApi } from '@/lib/api';
 import { ApiError } from '@/lib/problem';
 import { safeNextPath } from '@/lib/safe-next';
@@ -194,33 +192,6 @@ export function LoginForm() {
         </Link>
       </p>
 
-      {env.mockAuth && (
-        <section
-          aria-label="Demo accounts"
-          className="mt-8 rounded-sm border border-dashed border-rail-strong p-4"
-        >
-          <p className="text-sm font-medium">Demo accounts</p>
-          <p className="mt-1 text-xs text-ink-soft">
-            Mock sign-in for exploring the screens without a backend. Pick one to fill the form.
-          </p>
-          <ul className="mt-3 flex flex-wrap gap-2">
-            {MOCK_ACCOUNTS.map((a) => (
-              <li key={a.email}>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    setValue('email', a.email, { shouldValidate: true });
-                    setValue('password', MOCK_PASSWORD, { shouldValidate: true });
-                  }}
-                >
-                  {a.label}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
     </div>
   );
 }

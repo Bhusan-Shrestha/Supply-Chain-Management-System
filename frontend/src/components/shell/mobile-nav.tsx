@@ -13,14 +13,14 @@ export function MobileNav({ user }: { user: SessionUser }) {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
-        <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open menu">
+        <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu">
           <Menu className="size-5" aria-hidden />
         </Button>
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-spruce/60 md:hidden" />
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/55 lg:hidden" />
         <Dialog.Content
-          className="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] shadow-overlay md:hidden"
+          className="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] shadow-overlay lg:hidden"
           aria-describedby={undefined}
         >
           <Dialog.Title className="sr-only">Main menu</Dialog.Title>

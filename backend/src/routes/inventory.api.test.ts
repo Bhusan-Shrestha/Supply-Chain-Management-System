@@ -118,41 +118,6 @@ describe('API — Inventory routes', () => {
     expect(res.status).toBe(500);
   });
 
-  it('POST /api/v1/stock/allocate/fefo — allocates stock FEFO', async () => {
-    mockInventoryModel.allocateFefo.mockResolvedValue({
-      allocations: [{ batchId: 'b1', batchNumber: 'BATCH-001', quantity: 5 }],
-      totalAllocated: 5,
-    });
-
-    const app = makeApp();
-    const res = await request(app).post('/api/v1/stock/allocate/fefo').send({
-      productId: UUID,
-      quantity: 5,
-    });
-
-    expect(res.status).toBe(201);
-    expect(res.body.totalAllocated).toBe(5);
-    expect(mockInventoryModel.allocateFefo).toHaveBeenCalledWith('org-1', {
-      productId: UUID,
-      quantity: 5,
-    });
-  });
-
-  it('POST /api/v1/stock/allocate/fefo — 400 on insufficient stock', async () => {
-    mockInventoryModel.allocateFefo.mockRejectedValue(
-      Object.assign(new Error('Insufficient stock'), { statusCode: 400, code: 'insufficient_stock' }),
-    );
-
-    const app = makeApp();
-    const res = await request(app).post('/api/v1/stock/allocate/fefo').send({
-      productId: UUID,
-      quantity: 10000,
-    });
-
-    expect(res.status).toBe(400);
-    expect(res.body.code).toBe('insufficient_stock');
-  });
-
   it('POST /api/v1/stock/reservations — creates reservation', async () => {
     mockInventoryModel.createStockReservation.mockResolvedValue({
       id: UUID, productId: 'p1', quantity: 10, status: 'active',
@@ -203,19 +168,4 @@ describe('API — Inventory routes', () => {
     expect(res.body).toHaveLength(1);
   });
 
-  it('GET /api/v1/inventory — gets inventory summary', async () => {
-    mockInventoryModel.getInventorySummary.mockResolvedValue({
-      productCount: 10,
-      totalOnHand: 1000,
-      totalReserved: 100,
-      totalAvailable: 900,
-    });
-
-    const app = makeApp();
-    const res = await request(app).get('/api/v1/inventory');
-
-    expect(res.status).toBe(200);
-    expect(res.body.productCount).toBe(10);
-    expect(res.body.totalOnHand).toBe(1000);
-  });
 });

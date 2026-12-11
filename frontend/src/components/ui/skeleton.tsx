@@ -12,39 +12,6 @@ export function Skeleton({ className, ...props }: ComponentProps<'div'>) {
   );
 }
 
-/** Text line skeleton for headings, titles and labels. */
-export function SkeletonText({ className, ...props }: ComponentProps<'div'>) {
-  return (
-    <div
-      aria-hidden
-      className={cn('h-4 bg-sunken rounded-sm motion-safe:animate-pulse', className)}
-      {...props}
-    />
-  );
-}
-
-/** Circular skeleton for avatars, status dots and profile images. */
-export function SkeletonCircle({ className, ...props }: ComponentProps<'div'>) {
-  return (
-    <div
-      aria-hidden
-      className={cn('size-10 rounded-full bg-sunken motion-safe:animate-pulse', className)}
-      {...props}
-    />
-  );
-}
-
-/** Button-width skeleton for submit, save and action buttons. */
-export function SkeletonButton({ className, ...props }: ComponentProps<'div'>) {
-  return (
-    <div
-      aria-hidden
-      className={cn('h-10 w-32 rounded-sm bg-sunken motion-safe:animate-pulse', className)}
-      {...props}
-    />
-  );
-}
-
 /** Full-width line skeleton for table rows and list items. */
 export function SkeletonLine({ className, ...props }: ComponentProps<'div'>) {
   return (
@@ -67,5 +34,17 @@ export function SkeletonCard({ className, ...props }: ComponentProps<'div'>) {
       )}
       {...props}
     />
+  );
+}
+
+/** Placeholder rows while a list loads: keeps the page height steady (no jump) and tells screen readers what is loading. */
+export function ListSkeleton({ label = 'Loading…', rows = 5 }: { label?: string; rows?: number }) {
+  return (
+    <div role="status" aria-live="polite" className="space-y-3 py-2">
+      <span className="sr-only">{label}</span>
+      {Array.from({ length: rows }, (_, i) => (
+        <Skeleton key={i} className="h-14 w-full" />
+      ))}
+    </div>
   );
 }

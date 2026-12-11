@@ -1,6 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createHash } from 'node:crypto';
-import jwt from 'jsonwebtoken';
 import { authController } from './auth.controller.js';
 import { authModel } from '../models/auth.model.js';
 import { hashPassword } from '../utils/crypto.js';
@@ -23,6 +21,9 @@ vi.mock('../models/auth.model.js', () => ({
     findByEmail: vi.fn(),
     findById: vi.fn(),
     resetFailedAttempts: vi.fn(),
+    recordFailedAttempt: vi.fn(),
+    rotateRefreshToken: vi.fn(),
+    wasRecentlyRotated: vi.fn(),
   },
 }));
 
@@ -34,8 +35,10 @@ const mockCreateSession = vi.mocked(authModel.createSession);
 const mockGetPermissions = vi.mocked(authModel.getPermissions);
 const mockFindByEmail = vi.mocked(authModel.findByEmail);
 const mockFindById = vi.mocked(authModel.findById);
+const mockRotate = vi.mocked(authModel.rotateRefreshToken);
+const mockRecent = vi.mocked(authModel.wasRecentlyRotated);
 
-const JWT_SECRET = process.env.JWT_SECRET ?? 'change_this_jwt_secret_in_production';
+import { signRefreshToken } from '../utils/jwt.js';
 
 function makeReq(overrides: any = {}): Request & { headers?: Record<string, string>; body?: any } {
   return {
@@ -80,7 +83,7 @@ const USER_ID = 'user-1';
 const ORG_ID = 'org-1';
 
 function signToken(sub: string, sid: string): string {
-  return jwt.sign({ sub, sid }, JWT_SECRET, { algorithm: 'HS256' });
+  return signRefreshToken(sub, sid);
 }
 
 beforeEach(() => {
@@ -106,130 +109,109 @@ beforeEach(() => {
     lockedUntil: null,
   });
   mockCreateSession.mockResolvedValue(SESSION_ID);
+  mockRotate.mockResolvedValue(true);
+  mockRecent.mockResolvedValue(false);
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('authController.refresh — reuse detection', () => {
-  it('rotates tokens when presented token matches stored hash', async () => {
-    const validToken = signToken(USER_ID, SESSION_ID);
-    const storedHash = createHash('sha256').update(validToken).digest('hex');
+describe('authController.refresh — rotation and reuse detection', () => {
+  const cookieFor = (token: string) => makeReq({ headers: { cookie: `scms_refresh=${token}` } });
 
-    mockFindSession.mockResolvedValue({ id: SESSION_ID, user_id: USER_ID, refreshTokenHash: storedHash });
-
-    const req = makeReq({ headers: { cookie: `scms_refresh=${validToken}` } });
+  it('rotates the token atomically and sets the new cookie', async () => {
+    mockFindSession.mockResolvedValue({ id: SESSION_ID, userId: USER_ID } as any);
     const res = makeRes();
 
-    await authController.refresh(req, res);
+    await authController.refresh(cookieFor(signToken(USER_ID, SESSION_ID)), res);
 
-    expect(mockUpdateSessionRefreshToken).toHaveBeenCalledWith(SESSION_ID, expect.any(String));
+    expect(mockRotate).toHaveBeenCalledWith(SESSION_ID, expect.any(String), expect.any(String));
     expect(mockRevokeAllSessions).not.toHaveBeenCalled();
-    expect(res.statusCode).toBe(200);
     expect(res.body.accessToken).toBeDefined();
     expect(res.cookieCalls.some((c: any) => c.name === 'scms_refresh')).toBe(true);
   });
 
-  it('revokes all sessions and rejects when presented token does NOT match stored hash (reuse detected)', async () => {
-    const oldToken = signToken(USER_ID, SESSION_ID);
-    const storedHash = createHash('sha256').update(oldToken).digest('hex');
+  it('revokes every session when an already-used token is replayed', async () => {
+    mockFindSession.mockResolvedValue({ id: SESSION_ID, userId: USER_ID } as any);
+    mockRotate.mockResolvedValue(false);
+    mockRecent.mockResolvedValue(false);
 
-    mockFindSession.mockResolvedValue({ id: SESSION_ID, user_id: USER_ID, refreshTokenHash: storedHash });
-
-    // Present a DIFFERENT token than what's stored (reuse/replay attack)
-    const reusedToken = signToken(USER_ID, 'session-2');
-
-    const req = makeReq({ headers: { cookie: `scms_refresh=${reusedToken}` } });
-    const res = makeRes();
-
-    await expect(authController.refresh(req, res)).rejects.toMatchObject({
+    await expect(authController.refresh(cookieFor(signToken(USER_ID, SESSION_ID)), makeRes())).rejects.toMatchObject({
       statusCode: 401,
       code: 'refresh_token_reuse',
     });
-
     expect(mockRevokeAllSessions).toHaveBeenCalledWith(USER_ID);
-    expect(mockUpdateSessionRefreshToken).not.toHaveBeenCalled();
+  });
+
+  it('does not revoke when the same browser retries inside the grace window, and sets no cookie', async () => {
+    mockFindSession.mockResolvedValue({ id: SESSION_ID, userId: USER_ID } as any);
+    mockRotate.mockResolvedValue(false);
+    mockRecent.mockResolvedValue(true);
+    const res = makeRes();
+
+    await authController.refresh(cookieFor(signToken(USER_ID, SESSION_ID)), res);
+
+    expect(mockRevokeAllSessions).not.toHaveBeenCalled();
+    expect(res.body.accessToken).toBeDefined();
+    expect(res.cookieCalls).toHaveLength(0);
+  });
+
+  it('rejects a token that is not a refresh token (for example an access token)', async () => {
+    const { signAccessToken } = await import('../utils/jwt.js');
+    const accessToken = signAccessToken(USER_ID, 'a@b.c', 'manufacturer', ORG_ID, SESSION_ID, []);
+
+    await expect(authController.refresh(cookieFor(accessToken), makeRes())).rejects.toMatchObject({ statusCode: 401 });
+    expect(mockRotate).not.toHaveBeenCalled();
+  });
+
+  it('answers 401, not 500, for a garbage token', async () => {
+    await expect(authController.refresh(cookieFor('not-a-jwt'), makeRes())).rejects.toMatchObject({ statusCode: 401 });
   });
 
   it('throws 401 when no session found', async () => {
-    const validToken = signToken(USER_ID, SESSION_ID);
-
     mockFindSession.mockResolvedValue(null);
-
-    const req = makeReq({ headers: { cookie: `scms_refresh=${validToken}` } });
-    const res = makeRes();
-
-    await expect(authController.refresh(req, res)).rejects.toMatchObject({
-      statusCode: 401,
-    });
+    await expect(authController.refresh(cookieFor(signToken(USER_ID, SESSION_ID)), makeRes())).rejects.toMatchObject({ statusCode: 401 });
   });
 
   it('throws 401 when no refresh token provided', async () => {
-    const req = makeReq({ headers: {} });
-    const res = makeRes();
-
-    await expect(authController.refresh(req, res)).rejects.toMatchObject({
-      statusCode: 401,
-    });
-  });
-});
-
-describe('authController.refresh — hash comparison edge cases', () => {
-  it('detects reuse when stored hash is empty (placeholder never updated)', async () => {
-    const validToken = signToken(USER_ID, SESSION_ID);
-
-    mockFindSession.mockResolvedValue({ id: SESSION_ID, user_id: USER_ID, refreshTokenHash: '' });
-
-    const req = makeReq({ headers: { cookie: `scms_refresh=${validToken}` } });
-    const res = makeRes();
-
-    // Empty stored hash won't match presented hash → reuse detected
-    await expect(authController.refresh(req, res)).rejects.toMatchObject({
-      statusCode: 401,
-      code: 'refresh_token_reuse',
-    });
-
-    expect(mockRevokeAllSessions).toHaveBeenCalledWith(USER_ID);
-  });
-
-  it('allows refresh when stored hash matches exactly', async () => {
-    const validToken = signToken(USER_ID, SESSION_ID);
-    const storedHash = createHash('sha256').update(validToken).digest('hex');
-
-    mockFindSession.mockResolvedValue({ id: SESSION_ID, user_id: USER_ID, refreshTokenHash: storedHash });
-
-    const req = makeReq({ headers: { cookie: `scms_refresh=${validToken}` } });
-    const res = makeRes();
-
-    await authController.refresh(req, res);
-
-    expect(mockUpdateSessionRefreshToken).toHaveBeenCalledWith(SESSION_ID, expect.any(String));
-    expect(res.statusCode).toBe(200);
+    await expect(authController.refresh(makeReq({ headers: {} }), makeRes())).rejects.toMatchObject({ statusCode: 401 });
   });
 
   it('rejects refresh when the account has been deactivated', async () => {
-    const validToken = signToken(USER_ID, SESSION_ID);
-    const storedHash = createHash('sha256').update(validToken).digest('hex');
-    mockFindSession.mockResolvedValue({ id: SESSION_ID, userId: USER_ID, refreshTokenHash: storedHash });
-    mockFindById.mockResolvedValue({ id: USER_ID, active: false });
+    mockFindSession.mockResolvedValue({ id: SESSION_ID, userId: USER_ID } as any);
+    mockFindById.mockResolvedValue({ id: USER_ID, active: false } as any);
 
-    await expect(authController.refresh(
-      makeReq({ headers: { cookie: `scms_refresh=${validToken}` } }),
-      makeRes(),
-    )).rejects.toMatchObject({ statusCode: 401 });
-    expect(mockUpdateSessionRefreshToken).not.toHaveBeenCalled();
+    await expect(authController.refresh(cookieFor(signToken(USER_ID, SESSION_ID)), makeRes())).rejects.toMatchObject({ statusCode: 401 });
   });
 });
 
-describe('authController.login and logout', () => {
-  it('rejects a deactivated user before issuing any token', async () => {
-    mockFindByEmail.mockResolvedValue({ id: USER_ID, active: false });
+describe('authController.login', () => {
+  it('gives the same answer for an unknown email and a wrong password', async () => {
+    mockFindByEmail.mockResolvedValue(null);
+    const unknown = await authController.login(
+      makeReq({ body: { email: 'nobody@example.com', password: 'whatever-password' } }), makeRes(),
+    ).catch((e) => e);
+
+    mockFindByEmail.mockResolvedValue({
+      id: USER_ID, active: true, verified: false, locked: false, passwordHash: await hashPassword('right-password-1'),
+    } as any);
+    const wrong = await authController.login(
+      makeReq({ body: { email: 'admin@example.com', password: 'wrong-password' } }), makeRes(),
+    ).catch((e) => e);
+
+    expect(unknown).toMatchObject({ statusCode: 401, code: 'invalid_credentials' });
+    expect(wrong).toMatchObject({ statusCode: 401, code: 'invalid_credentials' });
+  });
+
+  it('reveals "email not verified" only after the correct password', async () => {
+    mockFindByEmail.mockResolvedValue({
+      id: USER_ID, active: true, verified: false, locked: false, passwordHash: await hashPassword('right-password-1'),
+    } as any);
 
     await expect(authController.login(
-      makeReq({ body: { email: 'admin@example.com', password: 'correct-password' } }),
-      makeRes(),
-    )).rejects.toMatchObject({ statusCode: 401 });
+      makeReq({ body: { email: 'admin@example.com', password: 'right-password-1' } }), makeRes(),
+    )).rejects.toMatchObject({ code: 'email_not_verified' });
     expect(mockGetPermissions).not.toHaveBeenCalled();
   });
 });

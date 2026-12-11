@@ -1,17 +1,17 @@
 import type { Request, Response, NextFunction } from 'express';
 import { Router } from 'express';
+import { requireUuidParams } from '../middleware/params.js';
 import { authenticate, requireAuth, requirePermission } from '../middleware/auth.js';
 import { orderController } from '../controllers/order.controller.js';
 
 const router: Router = Router();
+requireUuidParams(router, 'id', 'productId');
 
 function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => Promise<unknown>) {
   return (req: Request, res: Response, next: NextFunction) => Promise.resolve(fn(req, res, next)).catch(next);
 }
 
 router.get('/orders', authenticate, requireAuth, asyncHandler(orderController.list.bind(orderController)));
-router.get('/orders/seller', authenticate, requireAuth, asyncHandler(orderController.listBySeller.bind(orderController)));
-router.get('/orders/buyer', authenticate, requireAuth, asyncHandler(orderController.listByBuyer.bind(orderController)));
 router.get('/orders/:id', authenticate, requireAuth, asyncHandler(orderController.getById.bind(orderController)));
 router.get('/orders/:id/tracking', authenticate, requireAuth, asyncHandler(orderController.getTracking.bind(orderController)));
 router.post('/orders', authenticate, requireAuth, requirePermission('order.create'), asyncHandler(orderController.create.bind(orderController)));
@@ -27,16 +27,11 @@ router.get('/cart', authenticate, requireAuth, asyncHandler(orderController.getC
 router.post('/cart', authenticate, requireAuth, requirePermission('order.create'), asyncHandler(orderController.createCart.bind(orderController)));
 router.post('/cart/lines', authenticate, requireAuth, requirePermission('order.create'), asyncHandler(orderController.addCartLine.bind(orderController)));
 router.delete('/cart/lines/:productId', authenticate, requireAuth, asyncHandler(orderController.removeCartLine.bind(orderController)));
-router.delete('/cart', authenticate, requireAuth, asyncHandler(orderController.clearCart.bind(orderController)));
 
 router.post('/orders/:id/claims', authenticate, requireAuth, asyncHandler(orderController.createClaim.bind(orderController)));
 router.get('/orders/:id/claims', authenticate, requireAuth, asyncHandler(orderController.listClaims.bind(orderController)));
 router.post('/orders/:id/returns', authenticate, requireAuth, requirePermission('return.request'), asyncHandler(orderController.createReturnFromOrder.bind(orderController)));
-router.post('/orders/:id/credit-notes', authenticate, requireAuth, requirePermission('credit.manage'), asyncHandler(orderController.createCreditNoteFromOrder.bind(orderController)));
-router.get('/orders/:id/credit-notes', authenticate, requireAuth, requirePermission('credit.manage'), asyncHandler(orderController.listCreditNotesByOrder.bind(orderController)));
 
-// Tracking search - find an order or batch from a number or scanned code
-router.get('/tracking/search', authenticate, requireAuth, asyncHandler(orderController.trackingSearch.bind(orderController)));
 
 export default router;
 

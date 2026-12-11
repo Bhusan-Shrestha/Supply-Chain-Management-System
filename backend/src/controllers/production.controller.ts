@@ -13,7 +13,7 @@ export const productionController = {
   },
 
   async getById(req: Request, res: Response) {
-    const run = await productionModel.getById(req.params.id as string);
+    const run = await productionModel.getById(req.params.id as string, req.user?.organizationId ?? null);
     if (!run) throw Object.assign(new Error('Production run not found'), { statusCode: 404, isOperational: true });
     res.json(run);
   },

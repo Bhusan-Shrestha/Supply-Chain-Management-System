@@ -20,7 +20,7 @@ export const productionModel = {
   },
 
   /** Get one production run by id. */
-  async getById(id: string) {
+  async getById(id: string, orgId: string | null) {
     const result = await pool.query(
       `SELECT pr.*,
               bm.version AS bom_version,
@@ -33,8 +33,8 @@ export const productionModel = {
        LEFT JOIN boms bm ON bm.id = pr.bom_id
        LEFT JOIN products p ON p.id = bm.finished_product_id
        LEFT JOIN batches b ON b.id = pr.output_batch_id
-       WHERE pr.id = $1`,
-      [id],
+       WHERE pr.id = $1 AND pr.organization_id IS NOT DISTINCT FROM $2`,
+      [id, orgId],
     );
     return result.rows.length ? camelizeKeys(result.rows[0]) : null;
   },
@@ -70,7 +70,7 @@ export const productionModel = {
 
         // Check stock balance
         const balance = await client.query(
-          `SELECT on_hand, reserved, available FROM stock_balances WHERE product_id = $1`,
+          `SELECT on_hand, reserved, available FROM stock_balances WHERE product_id = $1 FOR UPDATE`,
           [componentProductId],
         );
         if (balance.rows.length === 0 || Number(balance.rows[0].available) < requiredQuantity) {
@@ -110,7 +110,7 @@ export const productionModel = {
       outputBatchId = randomUUID();
       await client.query(
         `INSERT INTO batches (id, organization_id, product_id, batch_number, manufacturing_date, expiry_date, initial_quantity, current_quantity, created_at)
-         VALUES ($1, $2, $3, $4, NOW(), NULL, $5, $5, NOW())`,
+         SELECT $1, $2, p.id, $4, NOW(), p.expiry_date, $5, $5, NOW() FROM products p WHERE p.id = $3`,
         [outputBatchId, orgId, bom.rows[0].finished_product_id, `BATCH-${Date.now().toString(36).toUpperCase()}`, outputQuantity],
       );
 

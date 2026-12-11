@@ -11,11 +11,6 @@ export async function comparePassword(password: string, hash: string): Promise<b
   return argon2.verify(hash, password);
 }
 
-/** Hash a password using Argon2id. */
-export async function hashPasswordArgon2id(password: string): Promise<string> {
-  return argon2.hash(password, { type: argon2.argon2id });
-}
-
 export function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }

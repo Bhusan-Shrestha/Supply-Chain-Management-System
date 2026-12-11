@@ -24,13 +24,6 @@ export const inventoryController = {
     res.json(movements);
   },
 
-  async getInventorySummary(req: Request, res: Response) {
-    const user = req.user;
-    const summary = await inventoryModel.getInventorySummary(
-      user.organizationId ?? null, false,
-    );
-    res.json(summary);
-  },
 
   async createStockMovement(req: Request, res: Response) {
     const { productId, batchId, type, quantity, reference, reason } = z.object({
@@ -89,13 +82,4 @@ export const inventoryController = {
     res.json(nearExpiry);
   },
 
-  async allocateFefo(req: Request, res: Response) {
-    const { productId, quantity } = z.object({
-      productId: z.string().uuid(),
-      quantity: z.number().int().positive(),
-    }).parse(req.body);
-    const orgId = req.user?.organizationId ?? null;
-    const result = await inventoryModel.allocateFefo(orgId, { productId, quantity });
-    res.status(201).json(result);
-  },
 };

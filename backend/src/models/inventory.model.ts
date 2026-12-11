@@ -1,7 +1,6 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import { pool } from '../db/postgres.js';
-import { randomUUID } from 'node:crypto';
 import { camelizeRows } from '../utils/camel.js';
 
 export const inventoryModel = {
@@ -18,32 +17,6 @@ export const inventoryModel = {
     return camelizeRows(result.rows);
   },
 
-  /** Get inventory summary. */
-  async getInventorySummary(orgId: string | null, platformAdmin: boolean) {
-    const balances = await pool.query<{
-      product_count: string;
-      total_on_hand: string;
-      total_reserved: string;
-      total_available: string;
-    }>(`
-      SELECT
-        COUNT(*) as product_count,
-        COALESCE(SUM(COALESCE(sb.on_hand, 0)), 0) as total_on_hand,
-        COALESCE(SUM(COALESCE(sb.reserved, 0)), 0) as total_reserved,
-        COALESCE(SUM(COALESCE(sb.available, 0)), 0) as total_available
-      FROM products p
-      LEFT JOIN stock_balances sb ON sb.product_id = p.id
-      WHERE $1::boolean OR p.organization_id = $2
-    `, [platformAdmin, orgId]);
-    const row = balances.rows[0];
-    if (!row) throw new Error('Inventory summary query returned no rows');
-    return {
-      productCount: Number(row.product_count),
-      totalOnHand: Number(row.total_on_hand),
-      totalReserved: Number(row.total_reserved),
-      totalAvailable: Number(row.total_available),
-    };
-  },
 
   /**
    * List stock balances for every product in scope, including products that never had a
@@ -273,100 +246,6 @@ export const inventoryModel = {
     return camelizeRows(result.rows);
   },
 
-  /** FEFO allocation: allocate stock from nearest-expiry batches first. */
-  async allocateFefo(orgId: string | null, input: Record<string, unknown>) {
-    if (!orgId) {
-      throw Object.assign(new Error('Organization scope is required for stock allocation'), {
-        statusCode: 403, isOperational: true,
-      });
-    }
-    const productId = input.productId;
-    const quantityNeeded = Number(input.quantity);
-    const client = await pool.connect();
-    const allocations: Array<{ batchId: string; batchNumber: string; expiryDate: Date | null; quantity: number }> = [];
-    try {
-      await client.query('BEGIN');
-      const balance = await client.query<{ available: number }>(
-        `SELECT available FROM stock_balances
-         WHERE product_id = $1 FOR UPDATE`,
-        [productId],
-      );
-      const stockBalance = balance.rows[0];
-      if (!stockBalance || Number(stockBalance.available) < quantityNeeded) {
-        throw Object.assign(new Error('Insufficient available stock for allocation'), {
-          statusCode: 409, isOperational: true, code: 'insufficient_stock',
-        });
-      }
-
-      const batches = await client.query<{
-        id: string;
-        batch_number: string;
-        expiry_date: Date | null;
-        current_quantity: number;
-      }>(
-        `SELECT b.id, b.batch_number, b.expiry_date, b.current_quantity
-         FROM batches b
-         JOIN products p ON p.id = b.product_id AND p.organization_id = $2
-         WHERE b.product_id = $1 AND b.current_quantity > 0
-           AND b.organization_id = $2
-         ORDER BY b.expiry_date ASC NULLS LAST, b.created_at ASC
-         FOR UPDATE OF b`,
-        [productId, orgId],
-      );
-      let remaining = quantityNeeded;
-      for (const batch of batches.rows) {
-        if (remaining <= 0) break;
-        const available = Number(batch.current_quantity);
-        const take = Math.min(available, remaining);
-        allocations.push({
-          batchId: batch.id,
-          batchNumber: batch.batch_number,
-          expiryDate: batch.expiry_date,
-          quantity: take,
-        });
-        remaining -= take;
-      }
-      if (remaining > 0) {
-        throw Object.assign(new Error(`Insufficient stock: only ${quantityNeeded - remaining} of ${quantityNeeded} available`), {
-          statusCode: 409, isOperational: true, code: 'insufficient_stock',
-        });
-      }
-
-      for (const alloc of allocations) {
-        const movementId = randomUUID();
-        await client.query(
-          `INSERT INTO stock_movements (id, organization_id, product_id, batch_id, type, quantity, reference, reason)
-           VALUES ($1, $2, $3, $4, 'OUT', $5, $6, $7)`,
-          [movementId, orgId, productId, alloc.batchId, alloc.quantity,
-            'FEFO_ALLOCATION', 'FEFO allocation'],
-        );
-        await client.query(
-          `UPDATE stock_balances
-           SET on_hand = on_hand - $1, available = available - $1, updated_at = NOW()
-           WHERE product_id = $2`,
-          [alloc.quantity, productId],
-        );
-        const batchUpdate = await client.query(
-          `UPDATE batches SET current_quantity = current_quantity - $1, updated_at = NOW()
-           WHERE id = $2 AND current_quantity >= $1 RETURNING id`,
-          [alloc.quantity, alloc.batchId],
-        );
-        if (!batchUpdate.rows.length) {
-          throw Object.assign(new Error('Insufficient batch stock for allocation'), {
-            statusCode: 409, isOperational: true, code: 'insufficient_stock',
-          });
-        }
-      }
-      await client.query('COMMIT');
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
-
-    return { allocations, totalAllocated: quantityNeeded };
-  },
 
   /** Release a reservation. */
   async releaseReservation(reservationId: string, orgId: string | null) {
@@ -378,7 +257,7 @@ export const inventoryModel = {
         quantity: number;
       }>(
         `SELECT product_id, quantity FROM stock_reservations
-         WHERE id = $1 AND organization_id = $2 AND status = 'active'
+         WHERE id = $1 AND organization_id = $2 AND status = 'active' AND order_id IS NULL
          FOR UPDATE`,
         [reservationId, orgId],
       );

@@ -162,7 +162,7 @@ export default function AccountPage() {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <Sheet className="p-6">
           <div className="flex items-center gap-4">
-            <span className="grid size-14 shrink-0 place-items-center rounded-full bg-spruce font-display text-lg text-spruce-ink">
+            <span className="grid size-14 shrink-0 place-items-center rounded-full bg-signal font-display text-lg text-signal-ink">
               {initials || 'U'}
             </span>
             <div className="min-w-0">

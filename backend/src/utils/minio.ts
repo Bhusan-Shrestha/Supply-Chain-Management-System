@@ -29,11 +29,6 @@ export async function ensureBucket(): Promise<void> {
   bucketInitialized = true;
 }
 
-export async function getPresignedUrl(objectName: string, expiresInSeconds = 3600): Promise<string> {
-  const client = getMinio();
-  return client.presignedGetObject(config.MINIO_BUCKET, objectName, expiresInSeconds);
-}
-
 export async function uploadObject(
   objectName: string,
   file: Buffer,

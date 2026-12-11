@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
-import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Boxes, ClipboardList, Plus, Truck, X } from 'lucide-react';
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Boxes, ClipboardList, Plus, Search, Truck, X } from 'lucide-react';
 import {
   recordStockMovementSchema,
   createReservationSchema,
@@ -13,6 +13,7 @@ import {
 } from '@scms/schemas';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -78,6 +79,7 @@ const reservationsResponseSchema = z.array(
     unitPrice: z.string(),
     totalAmount: z.string(),
     status: z.string(),
+    orderId: z.string().nullable().optional(),
     createdAt: z.string(),
   }),
 );
@@ -96,6 +98,7 @@ type MovementInput = z.input<typeof recordStockMovementSchema>;
 type ReservationInput = z.input<typeof createReservationSchema>;
 
 function InventoryContent() {
+  const [search, setSearch] = useState('');
   const [tab, setTab] = useState<'balances' | 'movements' | 'reservations' | 'nearexpiry'>('balances');
   const [balances, setBalances] = useState<StockBalance[]>([]);
   const [products, setProducts] = useState<{ id: string; name: string; price: string }[]>([]);
@@ -118,6 +121,7 @@ function InventoryContent() {
     unitPrice: string;
     totalAmount: string;
     status: string;
+    orderId?: string | null | undefined;
     createdAt: string;
   }>>([]);
   const [nearExpiry, setNearExpiry] = useState<Array<{
@@ -158,7 +162,7 @@ function InventoryContent() {
     try {
       const [balRes, prodRes, movRes, resRes, neRes] = await Promise.all([
         api.get('/stock/balances', balancesSchema).catch(() => []),
-        api.get('/products?limit=1000', productsResponseSchema).catch(() => ({ data: [] })),
+        api.get('/products?limit=100', productsResponseSchema).catch(() => ({ data: [] })),
         api.get('/stock/movements', movementsResponseSchema).catch(() => []),
         api.get('/stock/reservations', reservationsResponseSchema).catch(() => []),
         api.get('/stock/near-expiry', nearExpiryResponseSchema).catch(() => []),
@@ -232,6 +236,22 @@ function InventoryContent() {
     }
   });
 
+  /** Keep only rows where any visible field contains the search text. */
+  const inView = <T extends object>(rows: T[]): T[] => {
+    const q = search.trim().toLowerCase();
+    return q ? rows.filter((row) => Object.values(row).some((v) => typeof v === 'string' && v.toLowerCase().includes(q))) : rows;
+  };
+
+  const releaseReservation = async (id: string) => {
+    if (!window.confirm('Release this reserved stock back to available?')) return;
+    try {
+      await api.post(`/stock/reservations/${id}/release`, {});
+      await loadData();
+    } catch (err) {
+      if (err instanceof ApiError) setFailure(err);
+    }
+  };
+
   const totalOnHand = balances.reduce((acc, b) => acc + b.onHand, 0);
   const totalAvailable = balances.reduce((acc, b) => acc + b.available, 0);
   const totalReserved = balances.reduce((acc, b) => acc + b.reserved, 0);
@@ -274,7 +294,19 @@ function InventoryContent() {
         </Sheet>
       </div>
 
-      <div className="mb-6 flex border-b border-rail">
+      <div className="relative mb-4 w-full max-w-sm">
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search product, SKU, reference or reason..."
+          aria-label="Search inventory"
+          className="h-10 w-full rounded-sm border border-rail-strong bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-faint hover:border-ink-faint focus:border-signal focus:outline-none"
+        />
+      </div>
+
+      <div className="mb-6 flex overflow-x-auto border-b border-rail">
         <button
           type="button"
           onClick={() => setTab('balances')}
@@ -308,8 +340,8 @@ function InventoryContent() {
       {renderTabContent()}
 
       {movementModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
-          <div className="w-full max-w-lg rounded-sm border border-rail-strong bg-surface shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
+          <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
                 <SheetTitle>Record Stock Movement</SheetTitle>
@@ -374,7 +406,7 @@ function InventoryContent() {
                       />
                     )}
                   </Field>
-                  <Field label="Reference document #" error={movementForm.formState.errors.reference?.message}>
+                  <Field label="Reference document #" optional error={movementForm.formState.errors.reference?.message}>
                     {(c) => (
                       <Input
                         {...c}
@@ -410,8 +442,8 @@ function InventoryContent() {
       )}
 
       {canAdjust && reservationModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
-          <div className="w-full max-w-lg rounded-sm border border-rail-strong bg-surface shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
+          <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
             <div className="flex flex-row items-center justify-between p-5 border-b border-rail">
               <div>
                 <h3 className="text-sm font-semibold text-ink">Reserve Stock</h3>
@@ -491,8 +523,8 @@ function InventoryContent() {
       )}
 
       {nearExpiryModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
-          <div className="w-full max-w-lg rounded-sm border border-rail-strong bg-surface shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
+          <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
             <div className="flex flex-row items-center justify-between p-5 border-b border-rail">
               <div>
                 <h3 className="text-sm font-semibold text-ink">Near Expiry Alerts</h3>
@@ -538,7 +570,7 @@ function InventoryContent() {
 
   function renderTabContent() {
     if (loading) {
-      return <div className="py-12 text-center text-sm text-ink-soft">Loading inventory ledger...</div>;
+      return <ListSkeleton label="Loading inventory ledger..." />;
     }
 
     if (tab === 'balances') {
@@ -572,7 +604,7 @@ function InventoryContent() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-rail">
-                {balances.map((b, idx) => (
+                {inView(balances).map((b, idx) => (
                   <tr key={`${b.productId}-${idx}`} className="transition-colors hover:bg-sunken/20">
                     <td className="px-5 py-3.5">
                       <div className="font-medium text-ink">
@@ -634,7 +666,7 @@ function InventoryContent() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-rail">
-                {movements.map((m) => (
+                {inView(movements).map((m) => (
                   <tr key={m.id} className="transition-colors hover:bg-sunken/20">
                     <td className="whitespace-nowrap px-5 py-3.5 text-xs text-ink-soft">
                       {formatDateTime(m.createdAt)}
@@ -695,10 +727,11 @@ function InventoryContent() {
                   <th className="px-5 py-3.5 text-right">Value</th>
                   <th className="px-5 py-3.5">Status</th>
                   <th className="px-5 py-3.5">Reserved</th>
+                  <th className="px-5 py-3.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-rail">
-                {reservations.map((r) => (
+                {inView(reservations).map((r) => (
                   <tr key={r.id} className="transition-colors hover:bg-sunken/20">
                     <td className="px-5 py-3.5">
                       <div className="font-medium text-ink">{r.productName || getProductName(r.productId)}</div>
@@ -717,6 +750,13 @@ function InventoryContent() {
                       <Badge tone="ok" dot>{r.status}</Badge>
                     </td>
                     <td className="px-5 py-3.5 text-xs text-ink-soft">{formatDateTime(r.createdAt)}</td>
+                    <td className="px-5 py-3.5 text-right">
+                      {canAdjust && !r.orderId ? (
+                        <Button size="sm" variant="secondary" onClick={() => void releaseReservation(r.id)}>Release</Button>
+                      ) : (
+                        <span className="text-xs text-ink-faint">{r.orderId ? 'Held by an order' : ''}</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -750,7 +790,7 @@ function InventoryContent() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-rail">
-                {nearExpiry.map((n) => (
+                {inView(nearExpiry).map((n) => (
                   <tr key={n.id} className="transition-colors hover:bg-sunken/20">
                     <td className="px-5 py-3.5 font-mono text-xs text-ink">{n.batchNumber}</td>
                     <td className="px-5 py-3.5 text-ink-soft">{n.productName}</td>

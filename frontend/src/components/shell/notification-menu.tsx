@@ -1,7 +1,7 @@
 'use client';
 
-import { Bell, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Bell, CheckCheck } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   DropdownMenu,
@@ -12,121 +12,95 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { api } from '@/lib/api';
-import { notificationListQuery, type Notification } from '@scms/schemas';
-import { z } from 'zod';
+import { timeAgo } from '@/lib/format';
+import { notificationsResponseSchema, type NotificationItem } from '@/features/notifications/schemas';
 
-const notificationsResponseSchema = z.object({
-  data: z.array(
-    z.object({
-      id: z.string(),
-      organizationId: z.string(),
-      userId: z.string().nullable(),
-      title: z.string(),
-      message: z.string(),
-      read: z.boolean(),
-      createdAt: z.string(),
-    }),
-  ),
-  meta: z.object({ total: z.number(), page: z.number(), limit: z.number() }),
-});
+const POLL_MS = 30_000;
 
+/** The bell in the header: unread count, latest alerts, one click to the order they are about. */
 export function NotificationMenu() {
   const router = useRouter();
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [items, setItems] = useState<NotificationItem[]>([]);
+  const [unread, setUnread] = useState(0);
 
-  const loadNotifications = async () => {
-    setLoading(true);
+  const load = useCallback(async () => {
     try {
-      const res = await api.get(`/notifications?limit=10`, notificationsResponseSchema);
-      setNotifications(res.data);
-      setUnreadCount(res.data.filter((n) => !n.read).length);
+      const res = await api.get('/notifications?limit=8', notificationsResponseSchema);
+      setItems(res.data);
+      setUnread(res.meta.unread ?? res.data.filter((n) => !n.read).length);
     } catch {
-      setNotifications([]);
-      setUnreadCount(0);
-    } finally {
-      setLoading(false);
+      // The bell is a convenience: stay quiet if it cannot load.
     }
-  };
-
-  useEffect(() => {
-    void loadNotifications();
   }, []);
 
-  const markAsRead = async (id: string) => {
-    try {
-      await api.post(`/notifications/${id}/read`, undefined, undefined);
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, read: true } : n)),
-      );
-      setUnreadCount((c) => Math.max(0, c - 1));
-    } catch {
-      // Ignore errors
+  useEffect(() => {
+    void load();
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  const open = async (n: NotificationItem) => {
+    if (!n.read) {
+      setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
+      setUnread((c) => Math.max(0, c - 1));
+      void api.post(`/notifications/${n.id}/read`, {}).catch(() => undefined);
     }
+    router.push((n.link ?? '/notifications') as never);
+  };
+
+  const markAll = async () => {
+    setItems((prev) => prev.map((x) => ({ ...x, read: true })));
+    setUnread(0);
+    await api.post('/notifications/read-all', {}).catch(() => undefined);
   };
 
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(isOpen) => isOpen && void load()}>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-12 w-12 rounded-full whitespace-nowrap relative"
-          aria-label="Notifications"
-        >
+        <Button variant="ghost" size="icon" className="relative rounded-full" aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}>
           <Bell className="size-5" aria-hidden />
-          {unreadCount > 0 && (
-            <span className="absolute top-1 right-1 size-2.5 rounded-full bg-danger text-surface text-[10px] font-bold flex items-center justify-center">
-              {unreadCount > 9 ? '9+' : unreadCount}
+          {unread > 0 && (
+            <span className="absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold leading-none text-white">
+              {unread > 9 ? '9+' : unread}
             </span>
           )}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80 p-0">
+      <DropdownMenuContent align="end" className="w-[min(24rem,calc(100vw-1.5rem))] p-0">
         <DropdownMenuLabel className="px-4 py-3">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-ink">Notifications</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                router.replace('/notifications');
-              }}
-            >
-              View all
-            </Button>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold text-ink">Notifications</span>
+            <div className="flex gap-1">
+              {unread > 0 && (
+                <Button variant="ghost" size="sm" onClick={() => void markAll()}>
+                  <CheckCheck className="mr-1 size-3.5" /> Mark all read
+                </Button>
+              )}
+              <Button variant="ghost" size="sm" onClick={() => router.push('/notifications')}>
+                View all
+              </Button>
+            </div>
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {loading ? (
-          <div className="p-4 text-center text-sm text-ink-soft">Loading…</div>
-        ) : notifications.length === 0 ? (
-          <div className="p-4 text-center text-sm text-ink-soft">
-            No new notifications
-          </div>
+        {items.length === 0 ? (
+          <div className="p-6 text-center text-sm text-ink-soft">You are all caught up.</div>
         ) : (
-          <div className="max-h-60 no-scrollbar overflow-y-auto">
-            {notifications.map((n) => (
+          <div className="max-h-[60dvh] overflow-y-auto">
+            {items.map((n) => (
               <DropdownMenuItem
                 key={n.id}
-                className={`px-4 py-3 ${
-                  n.read ? 'bg-surface/50 text-ink-soft' : 'bg-signal-soft text-ink'
-                }`}
-                onSelect={() => {
-                  void markAsRead(n.id);
-                  router.replace('/notifications');
-                }}
+                className={`flex-col items-start gap-1 rounded-none px-4 py-3 ${n.read ? 'text-ink-soft' : 'bg-signal-soft text-ink'}`}
+                onSelect={() => void open(n)}
               >
-                <div className="flex justify-between items-start mb-1">
+                <div className="flex w-full items-start justify-between gap-3">
                   <span className="text-sm font-medium">{n.title}</span>
-                  <span className="text-xs text-ink-faint">
-                    {new Date(n.createdAt).toLocaleDateString()}
-                  </span>
+                  <span className="shrink-0 text-xs text-ink-faint">{timeAgo(n.createdAt)}</span>
                 </div>
-                <p className="text-xs">{n.message}</p>
+                <p className="text-xs leading-relaxed">{n.message}</p>
               </DropdownMenuItem>
             ))}
           </div>

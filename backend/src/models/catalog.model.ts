@@ -3,6 +3,7 @@
 import { pool } from '../db/postgres.js';
 import { camelizeKeys, camelizeRows } from '../utils/camel.js';
 import { deleteObject } from '../utils/minio.js';
+import { rupees } from '../utils/money.js';
 
 const PRODUCT_COLUMNS: Record<string, string> = {
   categoryId: 'category_id',
@@ -110,8 +111,8 @@ export const catalogModel = {
           vat_applicable, moq, active, item_type, manufacturing_date, expiry_date)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
       [id, orgId, input.categoryId ?? null, input.sku, input.name, input.description ?? null,
-        input.unit, input.price, input.vatApplicable, input.moq, input.active,
-        input.itemType ?? 'other', input.manufacturingDate ?? null, input.expiryDate ?? null],
+        input.unit, rupees(input.price), input.vatApplicable, input.moq, input.active,
+        input.itemType ?? 'Material', input.manufacturingDate, input.expiryDate ?? null],
     );
     return { id, ...input };
   },
@@ -123,7 +124,7 @@ export const catalogModel = {
     );
     if (entries.length === 0) return this.getProduct(id);
     const sets = entries.map(([key], i) => `${PRODUCT_COLUMNS[key]} = $${i + 2}`);
-    const params = [id, ...entries.map(([, value]) => value ?? null), orgId];
+    const params = [id, ...entries.map(([key, value]) => (key === 'price' ? rupees(value) : (value ?? null))), orgId];
     await pool.query(
       `UPDATE products SET ${sets.join(', ')}, updated_at = NOW()
        WHERE id = $1 AND organization_id = $${entries.length + 2}`,
@@ -132,23 +133,140 @@ export const catalogModel = {
     return this.getProduct(id);
   },
 
-  /** Delete a product (scoped to org). */
+  /** Delete a product (scoped to org). Returns false when nothing matched. */
   async deleteProduct(id: string, orgId: string | null) {
-    await pool.query(`DELETE FROM products WHERE id = $1 AND organization_id = $2`, [id, orgId]);
+    const result = await pool.query(`DELETE FROM products WHERE id = $1 AND organization_id = $2`, [id, orgId]);
+    return (result.rowCount ?? 0) > 0;
+  },
+
+  /** Shared presets plus this organization's own item types. */
+  async listItemTypes(orgId: string | null) {
+    const result = await pool.query(
+      `SELECT id, name, requires_expiry, organization_id IS NULL AS preset
+       FROM item_types
+       WHERE organization_id IS NULL OR organization_id IS NOT DISTINCT FROM $1
+       ORDER BY preset DESC, name`,
+      [orgId],
+    );
+    return camelizeRows(result.rows);
+  },
+
+  /** Look an item type up by name (case-insensitive) among presets and the org's own types. */
+  async findItemType(orgId: string | null, name: string) {
+    const result = await pool.query<{ name: string; requires_expiry: boolean }>(
+      `SELECT name, requires_expiry FROM item_types
+       WHERE lower(name) = lower($2) AND (organization_id IS NULL OR organization_id IS NOT DISTINCT FROM $1)
+       ORDER BY organization_id NULLS LAST LIMIT 1`,
+      [orgId, name],
+    );
+    const row = result.rows[0];
+    return row ? { name: row.name, requiresExpiry: row.requires_expiry } : null;
+  },
+
+  async createItemType(id: string, orgId: string, name: string, requiresExpiry: boolean) {
+    await pool.query(
+      `INSERT INTO item_types (id, organization_id, name, requires_expiry) VALUES ($1, $2, $3, $4)`,
+      [id, orgId, name, requiresExpiry],
+    );
+    return { id, name, requiresExpiry, preset: false };
+  },
+
+  /** Only an organization's own, unused types can be removed. */
+  async deleteItemType(id: string, orgId: string | null): Promise<'deleted' | 'not_found' | 'in_use'> {
+    const found = await pool.query<{ name: string }>(
+      `SELECT name FROM item_types WHERE id = $1 AND organization_id = $2`,
+      [id, orgId],
+    );
+    const type = found.rows[0];
+    if (!type) return 'not_found';
+    const used = await pool.query(
+      `SELECT 1 FROM products WHERE organization_id = $1 AND lower(item_type) = lower($2) LIMIT 1`,
+      [orgId, type.name],
+    );
+    if ((used.rowCount ?? 0) > 0) return 'in_use';
+    await pool.query(`DELETE FROM item_types WHERE id = $1`, [id]);
+    return 'deleted';
   },
 
   /** List categories. */
-  async listCategories() {
-    const result = await pool.query(`SELECT id, name, description, active, created_at FROM categories ORDER BY name`);
+  async listCategories(orgId: string | null) {
+    const result = await pool.query(
+      `SELECT id, name, description, active, created_at,
+              (organization_id IS NOT NULL AND organization_id IS NOT DISTINCT FROM $1) AS mine
+       FROM categories ORDER BY name`,
+      [orgId],
+    );
     const rows = camelizeRows(result.rows);
     return { data: rows, items: rows, meta: { total: rows.length, page: 1, limit: rows.length } };
   },
 
   /** Create a category. */
-  async createCategory(id: string, name: string, description: string | null, active: boolean) {
-    await pool.query(`INSERT INTO categories (id, name, description, active) VALUES ($1, $2, $3, $4)`,
-      [id, name, description, active]);
+  async createCategory(id: string, orgId: string | null, name: string, description: string | null, active: boolean) {
+    await pool.query(`INSERT INTO categories (id, organization_id, name, description, active) VALUES ($1, $2, $3, $4, $5)`,
+      [id, orgId, name, description, active]);
     return { id, name, description, active };
+  },
+
+  /** Only the organization that created a category can change or remove it. */
+  async updateCategory(id: string, orgId: string | null, input: { name?: string; description?: string | null; active?: boolean }) {
+    const result = await pool.query(
+      `UPDATE categories SET name = COALESCE($3, name),
+              description = CASE WHEN $4::boolean THEN $5 ELSE description END,
+              active = COALESCE($6, active)
+       WHERE id = $1 AND organization_id = $2 RETURNING id, name, description, active`,
+      [id, orgId, input.name ?? null, input.description !== undefined, input.description ?? null, input.active ?? null],
+    );
+    return result.rows[0] ? camelizeKeys(result.rows[0]) : null;
+  },
+
+  async deleteCategory(id: string, orgId: string | null) {
+    await pool.query(`UPDATE products SET category_id = NULL WHERE category_id = $1 AND organization_id = $2`, [id, orgId]);
+    const result = await pool.query(`DELETE FROM categories WHERE id = $1 AND organization_id = $2`, [id, orgId]);
+    return (result.rowCount ?? 0) > 0;
+  },
+
+  async updatePriceTier(id: string, orgId: string | null, input: { minQuantity?: number; unitPrice?: string; active?: boolean }) {
+    const result = await pool.query(
+      `UPDATE price_tiers SET min_quantity = COALESCE($3, min_quantity), unit_price = COALESCE($4, unit_price),
+              active = COALESCE($5, active)
+       WHERE id = $1 AND organization_id = $2 RETURNING *`,
+      [id, orgId, input.minQuantity ?? null, input.unitPrice ? rupees(input.unitPrice) : null, input.active ?? null],
+    );
+    return result.rows[0] ? camelizeKeys(result.rows[0]) : null;
+  },
+
+  async deletePriceTier(id: string, orgId: string | null) {
+    const result = await pool.query(`DELETE FROM price_tiers WHERE id = $1 AND organization_id = $2`, [id, orgId]);
+    return (result.rowCount ?? 0) > 0;
+  },
+
+  /** A batch can be removed only while none of it has been moved or sold. */
+  async deleteBatch(id: string, orgId: string | null): Promise<'deleted' | 'not_found' | 'in_use'> {
+    const batch = await pool.query<{ initial_quantity: number; current_quantity: number }>(
+      `SELECT initial_quantity, current_quantity FROM batches WHERE id = $1 AND organization_id = $2`, [id, orgId]);
+    const row = batch.rows[0];
+    if (!row) return 'not_found';
+    const moved = await pool.query(`SELECT 1 FROM stock_movements WHERE batch_id = $1 AND reference NOT LIKE 'BATCH %' LIMIT 1`, [id]);
+    if (row.initial_quantity !== row.current_quantity || (moved.rowCount ?? 0) > 0) return 'in_use';
+    // Take the received stock back out, then remove the batch and its creation movement.
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `UPDATE stock_balances sb SET on_hand = on_hand - $2, available = available - $2, updated_at = NOW()
+         FROM batches b WHERE b.id = $1 AND sb.product_id = b.product_id AND sb.available >= $2`,
+        [id, row.initial_quantity],
+      );
+      await client.query(`DELETE FROM stock_movements WHERE batch_id = $1`, [id]);
+      await client.query(`DELETE FROM batches WHERE id = $1`, [id]);
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+    return 'deleted';
   },
 
   /** List batches. */
@@ -165,22 +283,52 @@ export const catalogModel = {
     return camelizeRows(result.rows);
   },
 
-  /** Create a batch. */
+  /**
+   * Create a batch and receive its quantity into stock in one transaction: the batch, an IN
+   * movement and the product balance always agree.
+   */
   async createBatch(id: string, orgId: string | null, input: Record<string, unknown>) {
-    const result = await pool.query(
-      `INSERT INTO batches (id, organization_id, product_id, batch_number, manufacturing_date, expiry_date, initial_quantity, current_quantity)
-       SELECT $1, $2, p.id, $4, $5, $6, $7, $7
-       FROM products p
-       WHERE p.id = $3 AND p.organization_id IS NOT DISTINCT FROM $2
-       RETURNING id`,
-      [id, orgId, input.productId, input.batchNumber, input.manufacturingDate ?? null,
-        input.expiryDate ?? null, input.initialQuantity],
-    );
-    if (result.rowCount === 0) {
-      throw Object.assign(new Error('Product not found in this organization'), {
-        statusCode: 404,
-        isOperational: true,
-      });
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(
+        `INSERT INTO batches (id, organization_id, product_id, batch_number, manufacturing_date, expiry_date, initial_quantity, current_quantity)
+         SELECT $1, $2, p.id, $4, $5, $6, $7, $7
+         FROM products p
+         WHERE p.id = $3 AND p.organization_id IS NOT DISTINCT FROM $2
+         RETURNING id`,
+        [id, orgId, input.productId, input.batchNumber, input.manufacturingDate ?? null,
+          input.expiryDate ?? null, input.initialQuantity],
+      );
+      if (result.rowCount === 0) {
+        throw Object.assign(new Error('Product not found in this organization'), {
+          statusCode: 404,
+          isOperational: true,
+        });
+      }
+      const quantity = Number(input.initialQuantity);
+      if (quantity > 0) {
+        await client.query(
+          `INSERT INTO stock_movements (id, organization_id, product_id, batch_id, type, quantity, reference, reason)
+           VALUES (gen_random_uuid(), $1, $2, $3, 'IN', $4, $5, $6)`,
+          [orgId, input.productId, id, quantity, `BATCH ${String(input.batchNumber)}`, 'Batch received'],
+        );
+        await client.query(
+          `INSERT INTO stock_balances (product_id, on_hand, reserved, available, updated_at)
+           VALUES ($1, $2, 0, $2, NOW())
+           ON CONFLICT (product_id)
+           DO UPDATE SET on_hand = stock_balances.on_hand + $2,
+                         available = stock_balances.available + $2,
+                         updated_at = NOW()`,
+          [input.productId, quantity],
+        );
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
     }
     return { id, productId: input.productId, batchNumber: input.batchNumber,
       initialQuantity: input.initialQuantity, currentQuantity: input.initialQuantity };
@@ -203,7 +351,7 @@ export const catalogModel = {
        FROM products p
        WHERE p.id = $3 AND p.organization_id IS NOT DISTINCT FROM $2
        RETURNING id`,
-      [id, orgId, input.productId, input.minQuantity, input.unitPrice],
+      [id, orgId, input.productId, input.minQuantity, rupees(input.unitPrice)],
     );
     if (result.rowCount === 0) {
       throw Object.assign(new Error('Product not found in this organization'), {
@@ -215,55 +363,7 @@ export const catalogModel = {
       unitPrice: input.unitPrice, active: true };
   },
 
-  /** Get the price for a product at a given quantity, applying the best matching price tier.
-   * Falls back to the base product price if no tier matches. */
-  async priceForQuantity(orgId: string | null, productId: string, quantity: number) {
-    const product = await pool.query<{ id: string; organization_id: string; price: string }>(
-      `SELECT id, organization_id, price FROM products WHERE id = $1 AND active = true`,
-      [productId],
-    );
-    if (product.rows.length === 0) {
-      throw Object.assign(new Error('Product not found'), { statusCode: 404, isOperational: true });
-    }
-    const p = product.rows[0];
-    if (!p) throw Object.assign(new Error('Product not found'), { statusCode: 404, isOperational: true });
-    if (orgId !== null && p.organization_id !== orgId) {
-      throw Object.assign(new Error('Product not found in this organization'), {
-        statusCode: 404, isOperational: true,
-      });
-    }
 
-    const tier = await pool.query<{ unit_price: string }>(
-      `SELECT unit_price FROM price_tiers
-       WHERE product_id = $1 AND organization_id = $2 AND active = true AND min_quantity <= ${quantity}
-       ORDER BY min_quantity DESC LIMIT 1`,
-      [productId, p.organization_id],
-    );
-
-    const unitPrice = tier.rows.length > 0 ? tier.rows[0]!.unit_price : p.price;
-    return { productId: p.id, unitPrice, quantity, total: (Number(unitPrice) * quantity).toFixed(2) };
-  },
-
-  /** Trace a batch. */
-  async traceBatch(batchId: string, orgId: string | null, _userKind: string) {
-    const batch = await pool.query(`SELECT * FROM batches WHERE id = $1`, [batchId]);
-    if (batch.rows.length === 0) throw Object.assign(new Error('Batch not found'), { statusCode: 404, isOperational: true });
-    const b = batch.rows[0];
-    if (b.organization_id !== orgId) {
-      throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
-    }
-
-    const product = await pool.query(`SELECT * FROM products WHERE id = $1`, [b.product_id]);
-    const movements = await pool.query(
-      `SELECT * FROM stock_movements WHERE batch_id = $1 ORDER BY created_at DESC`,
-      [batchId],
-    );
-    return {
-      batch: camelizeKeys(b),
-      product: product.rows.length ? camelizeKeys(product.rows[0]) : null,
-      movements: camelizeRows(movements.rows),
-    };
-  },
 
   /** List images for a product. URLs are served by the API (see file controller). */
   async listProductImages(productId: string, orgId: string | null) {

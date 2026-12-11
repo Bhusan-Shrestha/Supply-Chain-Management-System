@@ -1,0 +1,278 @@
+#!/usr/bin/env node
+/**
+ * End-to-end check of the running stack, through HTTP only. Run it after `node scripts/seed-demo.mjs`.
+ *
+ *   node scripts/smoke-test.mjs
+ *
+ * It exercises every API area and the screens' URLs, and also tries things that must be refused
+ * (another company's data, bad input, reused tokens). Exit code 1 means at least one check failed.
+ */
+
+const BASE = process.env.SEED_BASE_URL ?? 'http://localhost:3000';
+const API = `${BASE}/api/v1`;
+const PASSWORD = process.env.SEED_PASSWORD ?? 'Demo-Pass-123!';
+const EMAILS = {
+  manufacturer: 'manufacturer@scms.test',
+  wholesaler: 'wholesaler@scms.test',
+  retailer: 'retailer@scms.test',
+};
+
+class Client {
+  constructor(label) { this.label = label; this.cookies = new Map(); this.csrf = null; this.token = null; }
+  cookieHeader() { return [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; '); }
+  async raw(method, path, body, { token = this.token, cookie = true, base = API, binary = false } = {}) {
+    const headers = { Accept: 'application/json' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (cookie && this.cookies.size) headers.Cookie = this.cookieHeader();
+    if (method !== 'GET' && this.csrf) headers['x-csrf-token'] = this.csrf;
+    const res = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' });
+    for (const c of res.headers.getSetCookie()) {
+      const [pair] = c.split(';'); const i = pair.indexOf('=');
+      this.cookies.set(pair.slice(0, i), pair.slice(i + 1));
+      if (pair.slice(0, i) === 'csrf_token') this.csrf = pair.slice(i + 1);
+    }
+    if (binary) return { status: res.status, buffer: Buffer.from(await res.arrayBuffer()), headers: res.headers };
+    const text = await res.text();
+    let json = null; try { json = text ? JSON.parse(text) : null; } catch { /* html */ }
+    return { status: res.status, json, text, headers: res.headers };
+  }
+  get(p, o) { return this.raw('GET', p, undefined, o); }
+  post(p, b = {}, o) { return this.raw('POST', p, b, o); }
+  put(p, b = {}, o) { return this.raw('PUT', p, b, o); }
+  del(p, o) { return this.raw('DELETE', p, undefined, o); }
+  async login(email = EMAILS[this.label]) {
+    const r = await this.post('/auth/login', { email, password: PASSWORD }, { token: null });
+    if (r.status !== 200) throw new Error(`login ${email} -> ${r.status} ${r.text}`);
+    this.token = r.json.accessToken; this.user = r.json.user; return r;
+  }
+}
+
+let passed = 0; const failures = [];
+function check(name, condition, detail = '') {
+  if (condition) { passed += 1; console.log(`  ok   ${name}`); }
+  else { failures.push(name); console.log(`  FAIL ${name} ${detail}`); }
+}
+const section = (t) => console.log(`\n${t}`);
+const status = (r, expected, name) => check(name, r.status === expected, `(got ${r.status} ${String(r.text).slice(0, 160)})`);
+
+async function main() {
+  const m = new Client('manufacturer'), w = new Client('wholesaler'), r = new Client('retailer');
+  for (const c of [m, w, r]) await c.login();
+
+  section('Auth');
+  const unknown = await new Client('x').post('/auth/login', { email: 'nobody@example.com', password: 'whatever-pass' }, { token: null });
+  const wrong = await new Client('x').post('/auth/login', { email: EMAILS.retailer, password: 'wrong-password-1' }, { token: null });
+  check('unknown email and wrong password answer the same', unknown.status === 401 && wrong.status === 401 && unknown.json.code === wrong.json.code);
+  status(await m.put('/me', {}), 200, 'PUT /me (profile)');
+  const orgs = await m.get('/organizations');
+  check('an organization admin sees only their own organization', orgs.json?.data?.length === 1, JSON.stringify(orgs.json?.meta));
+
+  const rf = new Client('refresh'); rf.cookies = new Map(m.cookies);
+  const [r1, r2] = await Promise.all([rf.post('/auth/refresh', {}, { token: null }), rf.post('/auth/refresh', {}, { token: null })]);
+  check('two simultaneous refreshes both succeed (no logout everywhere)', r1.status === 200 && r2.status === 200, `${r1.status}/${r2.status}`);
+  status(await m.get('/orders?limit=1'), 200, 'session still valid after the refresh race');
+  const refreshCookie = m.cookies.get('scms_refresh');
+  const asBearer = await new Client('x').get('/orders?limit=1', { token: refreshCookie, cookie: false });
+  check('a refresh token is refused as an access token', asBearer.status === 401, String(asBearer.status));
+  const garbage = await new Client('x').post('/auth/refresh', { refreshToken: 'not-a-jwt' }, { token: null, cookie: false });
+  check('garbage refresh token gives 401, not 500', garbage.status === 401, String(garbage.status));
+
+  section('Organizations (no platform approval step)');
+  const mOrg = m.user.organization.id, wOrg = w.user.organization.id;
+  for (const path of [`/organizations/${wOrg}/suspend`, `/organizations/${mOrg}/decision`, `/organizations/${mOrg}/reactivate`]) {
+    check(`removed route ${path.replace(/[0-9a-f-]{36}/, ':id')} answers 404`, (await m.post(path, {})).status === 404);
+  }
+  status(await m.put(`/organizations/${wOrg}`, { name: 'hijack' }), 403, "an organization cannot edit another organization");
+  const typeChange = await m.put(`/organizations/${mOrg}`, { type: 'retailer' });
+  check('the organization type cannot be changed', (await m.get(`/organizations/${mOrg}`)).json?.type === 'manufacturer', String(typeChange.status));
+  const stamp = Date.now();
+  const reg = await new Client('x').post('/auth/register/organization', {
+    organization: { name: `Smoke Org ${stamp}`, type: 'retailer', panVat: `SMOKE-${stamp}`, mobile: '9800000000' },
+    admin: { name: 'Smoke Admin', email: `smoke${stamp}@example.com`, mobile: '9800000000', password: 'Smoke-Pass-12345' },
+  }, { token: null });
+  check('organization registration works', reg.status === 201, `${reg.status} ${reg.text}`);
+  check('a new organization is verified at once', ((await m.get('/organizations/directory')).json ?? []).some((o) => o.name === `Smoke Org ${stamp}`));
+
+  section('Products, item types and dates');
+  const types = await m.get('/item-types');
+  check('item types come from the database', types.json?.items?.some((t) => t.name === 'Food' && t.requiresExpiry) && types.json.items.some((t) => t.name === 'Material' && !t.requiresExpiry));
+  const sku = `SMOKE-${Date.now().toString(36).toUpperCase()}`;
+  const base = { sku, name: 'Smoke product', unit: 'piece', price: '10.00', vatApplicable: true, moq: 1, active: true };
+  const noMake = await m.post('/products', { ...base, itemType: 'Material' });
+  check('manufacture date is required', noMake.status === 400, String(noMake.status));
+  const foodNoExp = await m.post('/products', { ...base, itemType: 'Food', manufacturingDate: '2026-11-01' });
+  check('food without expiry is refused', foodNoExp.status === 400 && /expiry/i.test(foodNoExp.text), foodNoExp.text.slice(0, 120));
+  const badType = await m.post('/products', { ...base, itemType: 'Nonsense', manufacturingDate: '2026-11-01' });
+  check('unknown item type is refused', badType.status === 400, String(badType.status));
+  const okMaterial = await m.post('/products', { ...base, itemType: 'Material', manufacturingDate: '2026-11-01' });
+  status(okMaterial, 201, 'material without expiry date is created');
+  const dup = await m.post('/products', { ...base, itemType: 'Material', manufacturingDate: '2026-11-01' });
+  check('duplicate SKU gives 409 with a field message', dup.status === 409 && dup.json?.errors?.[0]?.path === 'sku', dup.text.slice(0, 150));
+  const typeName = `Smoke type ${Date.now().toString(36)}`;
+  const newType = await m.post('/item-types', { name: typeName, requiresExpiry: true });
+  status(newType, 201, 'custom item type is created');
+  const custom = await m.post('/products', { ...base, sku: `${sku}-C`, itemType: typeName, manufacturingDate: '2026-11-01' });
+  check('custom type that requires expiry enforces it', custom.status === 400, String(custom.status));
+  status(await m.put(`/products/${okMaterial.json.id}`, { name: 'Smoke product renamed' }), 200, 'product edit');
+  status(await w.put(`/products/${okMaterial.json.id}`, { name: 'hijack' }), 403, "another company cannot edit the product");
+  status(await m.del(`/item-types/${newType.json.id}`), 204, 'unused custom item type is deleted');
+  status(await m.del(`/products/${okMaterial.json.id}`), 204, 'product delete');
+  check('search works', ((await m.get('/products?limit=5&search=flour')).json?.data ?? []).length > 0);
+  check('limit=abc gives 400, not 500', (await m.get('/products?limit=abc')).status === 400);
+
+  section('Stock, batches and categories');
+  const catalog = (await m.get('/products?limit=100')).json.data;
+  const wheat = catalog.find((p) => p.sku === 'WHEAT-50KG');
+  const mCat0 = new Map(catalog.map((p) => [p.sku, p]));
+  const before = (await m.get('/stock/balances')).json.find((b) => b.productId === wheat.id);
+  const batch = await m.post('/batches', { productId: wheat.id, batchNumber: `SMOKE-${Date.now()}`, initialQuantity: 7, manufacturingDate: '2026-11-01', expiryDate: '2027-11-01' });
+  status(batch, 201, 'batch created');
+  const after = (await m.get('/stock/balances')).json.find((b) => b.productId === wheat.id);
+  check('creating a batch adds its stock once', Number(after.onHand) === Number(before.onHand) + 7, `${before.onHand} -> ${after.onHand}`);
+  status(await m.del(`/batches/${batch.json.id}`), 204, 'untouched batch can be deleted');
+  const back = (await m.get('/stock/balances')).json.find((b) => b.productId === wheat.id);
+  check('deleting it takes the stock back', Number(back.onHand) === Number(before.onHand), `${back.onHand}`);
+  const cat = await m.post('/categories', { name: `Smoke ${Date.now()}`, active: true });
+  status(cat, 201, 'category created');
+  status(await w.put(`/categories/${cat.json.id}`, { name: 'x' }), 404, "another company cannot edit someone else's category");
+  status(await m.put(`/categories/${cat.json.id}`, { name: 'Smoke renamed' }), 200, 'category edit');
+  status(await m.del(`/categories/${cat.json.id}`), 204, 'category delete');
+  const tier = await m.post('/price-tiers', { productId: wheat.id, minQuantity: 500, unitPrice: '3000.00', active: true });
+  status(tier, 201, 'price tier created');
+  status(await m.put(`/price-tiers/${tier.json.id}`, { unitPrice: '2990.00' }), 200, 'price tier edit');
+  status(await m.del(`/price-tiers/${tier.json.id}`), 204, 'price tier delete');
+
+  section('Reservations and BOMs');
+  const resv = await m.post('/stock/reservations', { productId: wheat.id, quantity: 2, unitPrice: '3200' });
+  status(resv, 201, 'a manual stock reservation is created');
+  const resvId = resv.json?.ids?.[0] ?? resv.json?.id;
+  status(await w.post(`/stock/reservations/${resvId}/release`, {}), 404, "another company cannot release it");
+  status(await m.post(`/stock/reservations/${resvId}/release`, {}), 200, 'the owner releases it');
+  const tmpBom = await m.post('/boms', { finishedProductId: mCat0.get('FLOUR-1KG').id, version: `smoke-${Date.now()}`, lines: [{ componentProductId: wheat.id, quantity: 1 }] });
+  status(tmpBom, 201, 'a BOM is created');
+  status(await w.del(`/boms/${tmpBom.json.id}`), 204, "another company's delete changes nothing");
+  check('the BOM still exists after that', ((await m.get('/boms')).json.data ?? []).some((b) => b.id === tmpBom.json.id));
+  status(await m.del(`/boms/${tmpBom.json.id}`), 204, 'the owner deletes the BOM');
+
+  section('Orders');
+  const mCat = new Map(catalog.map((p) => [p.sku, p]));
+  const flour = mCat.get('FLOUR-1KG');
+  const key = `smoke-${Date.now()}`;
+  const order = await w.post('/orders', { sellerOrganizationId: mOrg, buyerOrganizationId: wOrg, lines: [{ productId: flour.id, quantity: 1 }], idempotencyKey: key });
+  status(order, 201, 'order created');
+  const again = await w.post('/orders', { sellerOrganizationId: mOrg, buyerOrganizationId: wOrg, lines: [{ productId: flour.id, quantity: 1 }], idempotencyKey: key });
+  check('same idempotency key returns the same order', again.status === 200 && again.json.id === order.json.id, `${again.status}`);
+  const stolen = await r.post('/orders', { sellerOrganizationId: wOrg, buyerOrganizationId: r.user.organization.id, lines: [{ productId: flour.id, quantity: 1 }], idempotencyKey: key });
+  check("another user's idempotency key never returns someone else's order", !(stolen.json?.id === order.json.id) && stolen.status !== 200, `${stolen.status}`);
+  const ghost = await w.post('/orders', { sellerOrganizationId: mOrg, buyerOrganizationId: wOrg, lines: [{ productId: '00000000-0000-4000-8000-000000000000', quantity: 1 }], idempotencyKey: `${key}-g` });
+  check('an order with an unknown product is refused (no empty order)', ghost.status === 400, `${ghost.status} ${ghost.text.slice(0, 100)}`);
+  const dupLines = await w.post('/orders', { sellerOrganizationId: mOrg, buyerOrganizationId: wOrg, lines: [{ productId: flour.id, quantity: 1 }, { productId: flour.id, quantity: 2 }], idempotencyKey: `${key}-d` });
+  check('duplicate product lines are refused', dupLines.status === 400, String(dupLines.status));
+  const odd = await w.post('/orders', { sellerOrganizationId: mOrg, buyerOrganizationId: wOrg, lines: [{ productId: flour.id, quantity: 3 }], idempotencyKey: `${key}-m` });
+  const detail = (await w.get(`/orders/${odd.json.id}`)).json;
+  const expected = (Number(flour.price) * 3).toFixed(2);
+  check('line subtotal is exact', detail.lines[0].lineSubtotal === expected, `${detail.lines[0].lineSubtotal} vs ${expected}`);
+  check('VAT is 13% rounded to the paisa', detail.vatAmount === (Math.round(Number(expected) * 100 * 0.13) / 100).toFixed(2), detail.vatAmount);
+  status(await w.get(`/orders/${order.json.id}`), 200, 'buyer reads own order');
+  const tracked = (await w.get(`/orders/${order.json.id}/tracking`)).json;
+  check('tracking shows the order history and shipments', Array.isArray(tracked?.statusHistory) && tracked.statusHistory.length >= 1 && Array.isArray(tracked.shipments));
+  status(await r.get(`/orders/${order.json.id}`), 404, 'a third company cannot read it');
+  status(await r.get(`/orders/${order.json.id}/claims`), 404, "a third company cannot list its claims");
+  status(await r.post(`/orders/${order.json.id}/claims`, { reason: 'trying my luck' }), 404, 'a third company cannot file a claim on it');
+  const sellerInbox = (await m.get('/notifications?limit=50')).json;
+  check('the seller is notified of a new order', sellerInbox.data.some((n) => n.title === `New order ${order.json.orderNumber}` && n.link === `/orders/${order.json.id}`), `${sellerInbox.data.length} notifications`);
+  check('the notification list reports an unread count', typeof sellerInbox.meta.unread === 'number' && sellerInbox.meta.unread > 0);
+  status(await m.post(`/orders/${order.json.id}/approve`, {}), 200, 'seller accepts the new order');
+  const buyerInbox = (await w.get('/notifications?limit=50')).json;
+  check('the buyer is notified that the seller accepted', buyerInbox.data.some((n) => n.title === `Order ${order.json.orderNumber} accepted`));
+  status(await w.post(`/orders/${order.json.id}/cancel`, { reason: 'smoke' }), 200, 'buyer cancels');
+  const afterCancel = (await m.get('/notifications?limit=50')).json;
+  check('the seller is told about the cancellation', afterCancel.data.some((n) => n.title === `Order ${order.json.orderNumber} cancelled`));
+  status(await m.post('/notifications/read-all', {}), 200, 'mark all notifications read');
+  check('unread count drops to zero', (await m.get('/notifications?limit=1')).json.meta.unread === 0);
+  // Reopening a cancelled order must take the stock again (and only the buyer may do it).
+  const reserved = async () => Number((await m.get('/stock/balances')).json.find((b) => b.productId === flour.id).reserved);
+  const reservedBefore = await reserved();
+  status(await m.post(`/orders/${order.json.id}/reopen`, {}), 404, 'the seller cannot reopen the buyer\'s cancelled order');
+  status(await w.post(`/orders/${order.json.id}/reopen`, {}), 200, 'the buyer reopens the cancelled order');
+  check('reopening reserves the stock again', (await reserved()) === reservedBefore + 1, `${reservedBefore} -> ${await reserved()}`);
+  status(await w.post(`/orders/${order.json.id}/cancel`, {}), 200, 'cancelled again');
+  check('and cancelling releases it again', (await reserved()) === reservedBefore);
+  status(await w.post(`/orders/${odd.json.id}/cancel`, {}), 200, 'second smoke order cancelled (stock released)');
+  check('order numbers come from a sequence', /^ORD-\d{6}$/.test(order.json.orderNumber), order.json.orderNumber);
+  check('orders list paginates', (await m.get('/orders?limit=2&offset=0')).json?.data?.length <= 2);
+
+  section('Stock really moves on receive');
+  const wProducts = (await w.get('/products?limit=100')).json.data;
+  check("the wholesaler now owns copies of the manufacturer's products", wProducts.some((p) => p.sku === 'FLOUR-1KG' && p.organizationId === wOrg));
+  const wBal = (await w.get('/stock/balances')).json;
+  check('wholesaler stock is positive for received goods', wBal.some((b) => b.sku === 'FLOUR-1KG' && Number(b.onHand) > 0));
+
+  section('After-sales, approvals and shipments (tenant boundaries)');
+  const claims = (await r.get('/claims')).json ?? [];
+  if (claims[0]) {
+    status(await m.get(`/claims/${claims[0].id}`), 404, "manufacturer cannot read the retailer's claim");
+    status(await m.post(`/claims/${claims[0].id}/decide`, { decision: 'approve' }), 404, 'a stranger cannot decide the claim');
+  } else check('seeded claim exists', false);
+  const rets = (await r.get('/returns')).json ?? [];
+  if (rets[0]) status(await m.post(`/returns/${rets[0].id}/decide`, { decision: 'approve' }), 404, 'a stranger cannot decide a return');
+  for (const gone of ['/approval-requests', '/users', '/inventory', '/orders/seller', '/orders/buyer', '/metrics', '/trade-rules/check', '/price-quote', '/auth/me', '/me']) {
+    check(`removed endpoint ${gone} answers 404`, (await m.get(gone)).status === 404);
+  }
+  for (const junk of ['/orders/not-an-id', '/products/123', '/shipments/x']) {
+    check(`a non-ID in ${junk} is a 404, not a server error`, (await m.get(junk)).status === 404);
+  }
+  const rules = await m.post('/trade-rules', {});
+  check('trade rules cannot be added or changed', rules.status === 404, String(rules.status));
+  // Shipments of orders the retailer BOUGHT (the wholesaler is the seller).
+  const shipments = (await r.get('/shipments')).json?.data ?? [];
+  const live = shipments.find((s) => s.status === 'dispatched');
+  if (live) {
+    status(await w.post(`/shipments/${live.id}/deliver`, {}), 404, 'the seller cannot mark its own shipment delivered');
+    status(await r.post(`/shipments/${live.id}/deliver`, {}), 200, 'the buyer confirms delivery');
+  } else console.log('  skip no dispatched shipment left (already confirmed by an earlier run)');
+  const anyShipment = ((await m.get('/shipments')).json?.data ?? [])[0];
+  if (anyShipment) {
+    const dupShip = await m.post('/shipments', { orderId: anyShipment.orderId });
+    check('a second shipment for the same order is refused', [404, 409].includes(dupShip.status), String(dupShip.status));
+  }
+
+  section('Cart');
+  const cart = await r.post('/cart', { lines: [{ productId: wProducts.find((p) => p.sku === 'FLOUR-1KG').id, quantity: 2 }] });
+  status(cart, 201, 'cart created');
+  const added = await r.post('/cart/lines', { cartId: cart.json.id, productId: wProducts.find((p) => p.sku === 'RICE-25KG').id, quantity: 1 });
+  check('add cart line works', added.status === 200 && added.json.lines.length === 2, `${added.status}`);
+  status(await r.del(`/cart/lines/${added.json.lines[0].productId}`), 204, 'remove cart line');
+  status(await m.post('/cart/lines', { cartId: cart.json.id, productId: flour.id, quantity: 1 }), 404, "nobody else can change someone's cart");
+
+  section('Reports and exports (exceljs + pdfmake)');
+  for (const [type, reportType, magic] of [['excel', 'orders', 'PK'], ['pdf', 'orders', '%PDF'], ['excel', 'inventory', 'PK'], ['pdf', 'inventory', '%PDF']]) {
+    const job = await m.post('/exports', { type, reportType });
+    check(`${type} ${reportType} report completes`, job.status === 201 && job.json.status === 'completed', `${job.status} ${job.text.slice(0, 120)}`);
+    const file = await m.raw('GET', `/exports/${job.json.id}/download`, undefined, { binary: true });
+    check(`${type} ${reportType} file downloads and is real`, file.status === 200 && file.buffer.length > 500 && file.buffer.subarray(0, magic.length).toString() === magic, `${file.status} ${file.buffer.length}b ${file.buffer.subarray(0, 8).toString()}`);
+    if (type === 'pdf' && reportType === 'orders') {
+      status(await w.get(`/exports/${job.json.id}`), 404, "another company cannot see the export");
+      const stolenFile = await w.raw('GET', `/exports/${job.json.id}/download`, undefined, { binary: true });
+      check('another company cannot download it', stolenFile.status === 404, String(stolenFile.status));
+      status(await m.del(`/exports/${job.json.id}`), 204, 'export delete');
+    }
+  }
+  const list = await m.get('/exports?search=excel');
+  check('exports list with search', list.status === 200 && list.json.items.every((e) => e.type === 'excel'));
+
+  section('Other API areas respond');
+  const gets = ['/dashboards/organization', '/stock/balances', '/stock/movements', '/stock/near-expiry', '/stock/reservations', '/shipments', '/returns', '/claims', '/audit-events', '/notifications', '/boms', '/production', '/batches', '/price-tiers', '/categories', '/trade-rules', '/reviews', '/addresses', '/organizations/directory', '/reference/marketplace'];
+  for (const path of gets) { const res = await m.get(path); check(`GET ${path}`, res.status === 200, `${res.status} ${res.text.slice(0, 100)}`); }
+  status(await new Client('x').get('/orders', { token: null }), 401, 'anonymous call is refused');
+  
+  section('Screens (frontend URLs)');
+  const pages = ['/login', '/register', '/register/organization', '/forgot-password', '/dashboard', '/products', '/orders', '/shipments', '/returns', '/claims', '/reports', '/audit', '/organizations', '/categories', '/batches', '/boms', '/production', '/price-tiers', '/addresses', '/reviews', '/tracking', '/marketplace', '/notifications', '/cart'];
+  for (const p of pages) { const res = await new Client('x').raw('GET', p, undefined, { base: BASE, token: null }); check(`page ${p}`, res.status === 200 || (res.status >= 300 && res.status < 400), String(res.status)); }
+
+  console.log(`\n${passed} passed, ${failures.length} failed`);
+  if (failures.length) { console.log(failures.map((f) => ` - ${f}`).join('\n')); process.exitCode = 1; }
+}
+
+main().catch((e) => { console.error(e); process.exitCode = 1; });

@@ -4,6 +4,8 @@ const originalNodeEnv = process.env.NODE_ENV;
 const originalJwtSecret = process.env.JWT_SECRET;
 const originalSeedDemoUsers = process.env.SEED_DEMO_USERS;
 const originalDemoUserPassword = process.env.DEMO_USER_PASSWORD;
+const originalPg = process.env.PGPASSWORD;
+const originalMinio = process.env.MINIO_ROOT_PASSWORD;
 
 afterEach(() => {
   if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
@@ -14,6 +16,8 @@ afterEach(() => {
   else process.env.SEED_DEMO_USERS = originalSeedDemoUsers;
   if (originalDemoUserPassword === undefined) delete process.env.DEMO_USER_PASSWORD;
   else process.env.DEMO_USER_PASSWORD = originalDemoUserPassword;
+  if (originalPg === undefined) delete process.env.PGPASSWORD; else process.env.PGPASSWORD = originalPg;
+  if (originalMinio === undefined) delete process.env.MINIO_ROOT_PASSWORD; else process.env.MINIO_ROOT_PASSWORD = originalMinio;
   vi.resetModules();
 });
 
@@ -39,10 +43,22 @@ describe('production JWT configuration', () => {
   it('accepts a configured secret of at least 32 characters', async () => {
     process.env.NODE_ENV = 'production';
     process.env.JWT_SECRET = 'a-test-secret-that-is-long-enough-123456';
+    process.env.PGPASSWORD = 'a-unique-database-password';
+    process.env.MINIO_ROOT_PASSWORD = 'a-unique-storage-password';
     vi.resetModules();
 
     const { config } = await import('./index.js');
     expect(config.JWT_SECRET).toBe(process.env.JWT_SECRET);
+  });
+
+  it('refuses the public default database password in production', async () => {
+    process.env.NODE_ENV = 'production';
+    process.env.JWT_SECRET = 'a-test-secret-that-is-long-enough-123456';
+    process.env.PGPASSWORD = 'postgres';
+    process.env.MINIO_ROOT_PASSWORD = 'a-unique-storage-password';
+    vi.resetModules();
+
+    await expect(import('./index.js')).rejects.toThrow('Default database or storage passwords');
   });
 
   it('requires an explicit password before enabling demo-user seeding', async () => {

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { addressSchema } from './address';
-import { ORG_TYPES, ROLE_KINDS, permissionSchema } from './permissions';
+import { ORG_TYPES, ROLE_KINDS, isPermission } from './permissions';
 import {
   emailSchema,
   isoDateTimeSchema,
@@ -26,7 +26,7 @@ export const sessionUserSchema = z.object({
   kind: z.enum(ROLE_KINDS),
   organization: z.object({ id: z.uuid(), name: z.string(), type: z.enum(ORG_TYPES) }).nullable(),
   /** For showing and hiding screens only. Every service checks permissions again on its own. */
-  permissions: z.array(permissionSchema),
+  permissions: z.array(z.string()).transform((keys) => keys.filter(isPermission)),
 });
 export type SessionUser = z.infer<typeof sessionUserSchema>;
 
@@ -54,21 +54,6 @@ export const accountFields = z.strictObject({
   password: passwordSchema,
 });
 
-export const checkPasswordNotPersonal = (
-  value: { name: string; email: string; password: string },
-  ctx: z.RefinementCtx,
-): void => {
-  if (passwordContainsPersonalData(value.password, { email: value.email, name: value.name })) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['password'],
-      message: 'Do not use your name or email in your password',
-    });
-  }
-};
-
-export const customerRegistrationSchema = accountFields.superRefine(checkPasswordNotPersonal);
-
 export const organizationDetailsFields = z.strictObject({
   name: orgNameSchema,
   type: z.enum(ORG_TYPES),
@@ -77,13 +62,8 @@ export const organizationDetailsFields = z.strictObject({
   address: addressSchema,
 });
 
-export const organizationRegistrationSchema = z.strictObject({
-  organization: organizationDetailsFields,
-  admin: customerRegistrationSchema,
-});
-
 export const registrationResponseSchema = z.object({
-  /** Customers are approved at once, organizations wait for the platform admin. */
+  /** The account exists; it can sign in once its email is verified. */
   status: z.enum(['pending', 'approved']),
   emailVerificationRequired: z.boolean(),
   /** True when the account was created but the verification email could not be sent. */

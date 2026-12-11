@@ -1,7 +1,7 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import { pool } from '../db/postgres.js';
-import { camelizeKeys, camelizeRows } from '../utils/camel.js';
+import { camelizeRows } from '../utils/camel.js';
 
 export const bomModel = {
   /** List BOMs for an organization. */
@@ -18,10 +18,17 @@ export const bomModel = {
     return { data: rows, items: rows, meta: { total: rows.length, page: 1, limit: rows.length } };
   },
 
-  /** Get one BOM by id. */
-  async getById(id: string) {
-    const result = await pool.query(`SELECT * FROM boms WHERE id = $1`, [id]);
-    return result.rows.length ? camelizeKeys(result.rows[0]) : null;
+
+  /** Every product named in a BOM must belong to the organization. */
+  async assertProductsOwned(orgId: string | null, productIds: string[]) {
+    const unique = [...new Set(productIds)];
+    const result = await pool.query(
+      `SELECT COUNT(*)::int AS n FROM products WHERE id = ANY($1::uuid[]) AND organization_id IS NOT DISTINCT FROM $2`,
+      [unique, orgId],
+    );
+    if (result.rows[0].n !== unique.length) {
+      throw Object.assign(new Error('Every product in a BOM must belong to your organization'), { statusCode: 400, isOperational: true, code: 'invalid_product' });
+    }
   },
 
   /** Create a BOM. */
@@ -34,26 +41,6 @@ export const bomModel = {
     return { id, ...input };
   },
 
-  /** Update a BOM. */
-  async update(id: string, orgId: string | null, input: Record<string, unknown>) {
-    const fields: string[] = [];
-    const params: unknown[] = [];
-    let i = 2;
-    const mapping: Record<string, string> = {
-      finishedProductId: 'finished_product_id',
-      version: 'version',
-      lines: 'lines',
-      active: 'active',
-    };
-    for (const [key, value] of Object.entries(input)) {
-      const col = mapping[key] ?? key;
-      fields.push(`${col} = $${i++}`);
-      params.push(col === 'lines' ? JSON.stringify(value) : value);
-    }
-    if (fields.length === 0) return;
-    params.push(id, orgId);
-    await pool.query(`UPDATE boms SET ${fields.join(', ')} WHERE id = $${i - 1} AND organization_id = $${i}`, params);
-  },
 
   /** Delete a BOM. */
   async remove(id: string, orgId: string | null) {

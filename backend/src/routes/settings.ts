@@ -42,13 +42,6 @@ router.post('/me/password', authenticate, requireAuth, asyncHandler(async (req: 
   res.json({ message: 'Password changed successfully. Please sign in again on all devices.' });
 }));
 
-/** Get the signed-in user's profile (includes phone). */
-router.get('/me', authenticate, requireAuth, asyncHandler(async (req: any, res: any) => {
-  const user = await authModel.findById(req.user.id);
-  if (!user) throw Object.assign(new Error('User not found'), { statusCode: 404, isOperational: true });
-  res.json(toSessionProfile(user));
-}));
-
 /** Update the signed-in user's profile (name, email, phone). */
 router.put('/me', authenticate, requireAuth, asyncHandler(async (req: any, res: any) => {
   const { name, email, phone } = z.object({

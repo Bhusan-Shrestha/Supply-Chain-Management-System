@@ -9,6 +9,7 @@ import { ORDER_STATUSES, createOrderSchema, type Order } from '@scms/schemas';
 import Link from 'next/link';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -112,6 +113,14 @@ const createOrderDefaults = (): FormInput => ({
   idempotencyKey: globalThis.crypto.randomUUID(),
 });
 
+/** Sellers act on Pending, Approved and Processing orders; buyers act once an order is Shipped. */
+function needsMyAction(order: OrderItem, mine: string | undefined): boolean {
+  if (!mine) return false;
+  if (order.sellerOrganizationId === mine) return ['Pending', 'Approved', 'Processing'].includes(order.status);
+  if (order.buyerOrganizationId === mine) return order.status === 'Shipped';
+  return false;
+}
+
 function OrdersContent() {
   const user = useUser();
   const [orders, setOrders] = useState<OrderItem[]>([]);
@@ -120,6 +129,8 @@ function OrdersContent() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('');
+  // 'todo' = orders waiting for this organization to act, 'selling' / 'buying' = by role.
+  const [view, setView] = useState<'all' | 'todo' | 'selling' | 'buying'>('all');
   const [page, setPage] = useState(1);
   const [totalOrders, setTotalOrders] = useState(0);
   const LIMIT = 50;
@@ -217,6 +228,10 @@ function OrdersContent() {
 
   const filtered = useMemo(() => {
     let result = orders;
+    const mine = user.organization?.id;
+    if (view === 'selling') result = result.filter((o) => o.sellerOrganizationId === mine);
+    if (view === 'buying') result = result.filter((o) => o.buyerOrganizationId === mine);
+    if (view === 'todo') result = result.filter((o) => needsMyAction(o, mine));
     if (search.trim()) {
       const q = search.toLowerCase();
       result = result.filter(
@@ -230,7 +245,9 @@ function OrdersContent() {
       );
     }
     return result;
-  }, [orders, search]);
+  }, [orders, search, view, user.organization?.id]);
+
+  const todoCount = orders.filter((o) => needsMyAction(o, user.organization?.id)).length;
 
   const openCreate = () => {
     reset(createOrderDefaults());
@@ -278,6 +295,26 @@ function OrdersContent() {
 
       {failure && <Alert tone="danger" className="mb-6">{failure.userMessage}</Alert>}
 
+      <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Order view">
+        {([
+          ['all', 'All orders'],
+          ['todo', `Needs my action${todoCount ? ` (${todoCount})` : ''}`],
+          ['selling', 'I am selling'],
+          ['buying', 'I am buying'],
+        ] as const).map(([value, label]) => (
+          <Button
+            key={value}
+            size="sm"
+            role="tab"
+            aria-selected={view === value}
+            variant={view === value ? 'primary' : 'secondary'}
+            onClick={() => setView(value)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div className="relative w-full max-w-sm">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
@@ -312,7 +349,7 @@ function OrdersContent() {
       </div>
 
       {loading ? (
-        <div className="py-12 text-center text-sm text-ink-soft">Loading orders...</div>
+        <ListSkeleton label="Loading orders..." />
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={ClipboardList}
@@ -413,8 +450,8 @@ function OrdersContent() {
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 backdrop-blur-[1px] sm:items-center">
-          <div className="w-full max-w-2xl rounded-sm border border-rail-strong bg-surface shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
+          <div className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
                 <SheetTitle>Create order</SheetTitle>

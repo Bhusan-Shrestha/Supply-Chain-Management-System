@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { claimModel } from '../models/claim.model.js';
 import { z } from 'zod';
+import { orderModel } from '../models/order.model.js';
 
 export const claimController = {
   async list(req: Request, res: Response) {
@@ -16,11 +17,6 @@ export const claimController = {
     res.json(claims);
   },
 
-  async getById(req: Request, res: Response) {
-    const claim = await claimModel.getById(req.params.id as string);
-    if (!claim) throw Object.assign(new Error('Claim not found'), { statusCode: 404, isOperational: true });
-    res.json(claim);
-  },
 
   async create(req: Request, res: Response) {
     const { orderId, reason, amount } = z.object({
@@ -28,6 +24,7 @@ export const claimController = {
       reason: z.string().min(1).max(500),
       amount: z.string().regex(/^\d+(\.\d{1,2})?$/).optional(),
     }).parse(req.body);
+    await orderModel.assertOrderParty(orderId, req.user?.organizationId ?? null, req.user.id);
     const id = randomUUID();
     const orgId = req.user?.organizationId ?? null;
     const claimantId = req.user?.id ?? null;
@@ -41,7 +38,7 @@ export const claimController = {
       reason: z.string().optional(),
     }).parse(req.body);
     const user = req.user;
-    const result = await claimModel.decide(req.params.id as string, decision, user.id, reason ?? null);
+    const result = await claimModel.decide(req.params.id as string, decision, user.id, reason ?? null, user.organizationId ?? null);
     res.json(result);
   },
 };

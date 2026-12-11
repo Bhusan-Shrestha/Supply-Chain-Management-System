@@ -6,10 +6,10 @@ const secret = config.JWT_SECRET!; // Guaranteed set: production guard rejects m
 
 export const jwt = {
   signToken(payload: Record<string, unknown>, options: SignOptions = {}): string {
-    return jwtLib.sign(payload, secret, { algorithm: 'HS256', expiresIn: '15m', ...options });
+    return jwtLib.sign(payload, secret, { algorithm: 'HS256', expiresIn: '15m', issuer: config.JWT_ISSUER, audience: config.JWT_AUDIENCE, ...options });
   },
   verifyToken(token: string): unknown {
-    return jwtLib.verify(token, secret, { complete: true });
+    return jwtLib.verify(token, secret, { algorithms: ['HS256'], issuer: config.JWT_ISSUER, audience: config.JWT_AUDIENCE, complete: true });
   },
 };
 

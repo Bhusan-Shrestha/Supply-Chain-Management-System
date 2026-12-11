@@ -4,14 +4,13 @@ import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { catalogModel } from '../models/catalog.model.js';
 import { z } from 'zod';
+import { parsePagination } from '../utils/pagination.js';
 
 const crypto = { randomUUID };
 
-/**
- * Item type is free text so an organization can add its own category.
- * "material", "food" and "other" are suggested presets in the UI, not a closed list.
- */
+/** Item types live in the `item_types` table (shared presets plus each organization's own). */
 const itemTypeSchema = z.string().trim().min(1).max(40);
+const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the format YYYY-MM-DD');
 
 const productFields = {
   categoryId: z.string().uuid().optional(),
@@ -23,9 +22,9 @@ const productFields = {
   vatApplicable: z.boolean().default(true),
   moq: z.number().int().min(1).default(1),
   active: z.boolean().default(true),
-  itemType: itemTypeSchema.default('material'),
-  manufacturingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
-  expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  itemType: itemTypeSchema.default('Material'),
+  manufacturingDate: dateSchema,
+  expiryDate: dateSchema.nullable().optional(),
 };
 
 const createProductInput = z.strictObject(productFields);
@@ -40,37 +39,70 @@ const updateProductInput = z.strictObject({
   moq: z.number().int().min(1).optional(),
   active: z.boolean().optional(),
   itemType: itemTypeSchema.optional(),
-  manufacturingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
-  expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  manufacturingDate: dateSchema.optional(),
+  expiryDate: dateSchema.nullable().optional(),
 });
 
-function assertProductDates(input: {
-  itemType?: string;
-  manufacturingDate?: string | null;
-  expiryDate?: string | null;
-}) {
-  if (input.itemType?.toLowerCase() === 'food' && !input.expiryDate) {
-    throw Object.assign(new Error('Expiry date is required for food items'), {
-      statusCode: 400,
-      isOperational: true,
-      code: 'expiry_date_required',
-      issues: [{ path: 'expiryDate', message: 'Expiry date is required for food items' }],
+/**
+ * Manufacture date is always required. Expiry date is required only when the item type says so
+ * (food, medicine ...). Dates are checked against the type stored in the database.
+ */
+async function assertProductDates(
+  orgId: string | null,
+  input: { itemType: string; manufacturingDate?: string | null; expiryDate?: string | null },
+) {
+  const fail = (path: string, message: string, code: string) =>
+    Object.assign(new Error(message), {
+      statusCode: 400, isOperational: true, code, issues: [{ path, message }],
     });
+  const type = await catalogModel.findItemType(orgId, input.itemType);
+  if (!type) throw fail('itemType', `Unknown item type "${input.itemType}". Add it first.`, 'unknown_item_type');
+  if (!input.manufacturingDate) throw fail('manufacturingDate', 'Manufacture date is required', 'manufacturing_date_required');
+  if (type.requiresExpiry && !input.expiryDate) {
+    throw fail('expiryDate', `Expiry date is required for ${type.name} items`, 'expiry_date_required');
   }
-  if (input.manufacturingDate && input.expiryDate && input.expiryDate < input.manufacturingDate) {
-    throw Object.assign(new Error('Expiry date cannot be before the manufacture date'), {
-      statusCode: 400,
-      isOperational: true,
-      code: 'invalid_expiry_date',
-      issues: [{ path: 'expiryDate', message: 'Expiry date cannot be before the manufacture date' }],
-    });
+  if (input.expiryDate && input.expiryDate < input.manufacturingDate) {
+    throw fail('expiryDate', 'Expiry date cannot be before the manufacture date', 'invalid_expiry_date');
   }
+  return type;
 }
 
 export const productController = {
+  async listItemTypes(req: Request, res: Response) {
+    const items = await catalogModel.listItemTypes(req.user?.organizationId ?? null);
+    res.json({ items });
+  },
+
+  async createItemType(req: Request, res: Response) {
+    const orgId = req.user?.organizationId ?? null;
+    if (!orgId) throw Object.assign(new Error('Organization scope is required'), { statusCode: 403, isOperational: true });
+    const { name, requiresExpiry } = z.object({
+      name: z.string().trim().min(2, 'Enter at least 2 characters').max(40),
+      requiresExpiry: z.boolean().default(false),
+    }).parse(req.body);
+    try {
+      res.status(201).json(await catalogModel.createItemType(crypto.randomUUID(), orgId, name, requiresExpiry));
+    } catch (err) {
+      if ((err as { code?: string }).code === '23505') {
+        throw Object.assign(new Error(`The item type "${name}" already exists`), {
+          statusCode: 409, isOperational: true, code: 'item_type_exists',
+          issues: [{ path: 'name', message: 'This item type already exists' }],
+        });
+      }
+      throw err;
+    }
+  },
+
+  async removeItemType(req: Request, res: Response) {
+    const orgId = req.user?.organizationId ?? null;
+    const result = await catalogModel.deleteItemType(req.params.id as string, orgId);
+    if (result === 'not_found') throw Object.assign(new Error('Item type not found, or it is a shared preset'), { statusCode: 404, isOperational: true });
+    if (result === 'in_use') throw Object.assign(new Error('Products still use this item type'), { statusCode: 409, isOperational: true, code: 'item_type_in_use' });
+    res.status(204).end();
+  },
+
   async list(req: Request, res: Response) {
-    const limit = Math.min(Number(req.query.limit ?? 50), 100);
-    const offset = Number(req.query.offset ?? 0);
+    const { limit, offset } = parsePagination(req.query);
     const search = req.query.search ?? '';
     const userKind = req.user?.kind ?? 'retailer';
     const orgId = req.user?.organizationId ?? null;
@@ -86,10 +118,21 @@ export const productController = {
 
   async create(req: Request, res: Response) {
     const input = createProductInput.parse(req.body);
-    assertProductDates(input);
-    const id = crypto.randomUUID();
     const orgId = req.user?.organizationId ?? null;
-    const created = await catalogModel.createProduct(id, orgId, input);
+    const type = await assertProductDates(orgId, input);
+    const id = crypto.randomUUID();
+    let created;
+    try {
+      created = await catalogModel.createProduct(id, orgId, { ...input, itemType: type.name });
+    } catch (err) {
+      if ((err as { code?: string }).code === '23505') {
+        throw Object.assign(new Error(`SKU "${input.sku}" already exists in your catalog`), {
+          statusCode: 409, isOperational: true, code: 'sku_taken',
+          issues: [{ path: 'sku', message: 'This SKU is already used' }],
+        });
+      }
+      throw err;
+    }
     res.status(201).json(created);
   },
 
@@ -105,7 +148,7 @@ export const productController = {
     }
     // Validate against the merged result so clearing the expiry date of a food
     // item or changing the item type to food is caught even on partial updates.
-    assertProductDates({
+    const type = await assertProductDates(orgId, {
       itemType: input.itemType ?? existing.itemType,
       manufacturingDate:
         input.manufacturingDate !== undefined
@@ -114,18 +157,42 @@ export const productController = {
       expiryDate:
         input.expiryDate !== undefined ? input.expiryDate : existing.expiryDate,
     });
-    const updated = await catalogModel.updateProduct(req.params.id as string, orgId, input);
+    let updated;
+    try {
+      updated = await catalogModel.updateProduct(req.params.id as string, orgId, {
+        ...input,
+        ...(input.itemType ? { itemType: type.name } : {}),
+      });
+    } catch (err) {
+      if ((err as { code?: string }).code === '23505') {
+        throw Object.assign(new Error('This SKU is already used'), {
+          statusCode: 409, isOperational: true, code: 'sku_taken',
+          issues: [{ path: 'sku', message: 'This SKU is already used' }],
+        });
+      }
+      throw err;
+    }
     res.json(updated);
   },
 
   async remove(req: Request, res: Response) {
     const orgId = req.user?.organizationId ?? null;
-    await catalogModel.deleteProduct(req.params.id as string, orgId);
+    try {
+      const removed = await catalogModel.deleteProduct(req.params.id as string, orgId);
+      if (!removed) throw Object.assign(new Error('Product not found'), { statusCode: 404, isOperational: true });
+    } catch (err) {
+      if ((err as { code?: string }).code === '23503') {
+        throw Object.assign(new Error('This product is used by orders or stock history. Mark it inactive instead.'), {
+          statusCode: 409, isOperational: true, code: 'product_in_use',
+        });
+      }
+      throw err;
+    }
     res.status(204).end();
   },
 
-  async listCategories(_req: Request, res: Response) {
-    const categories = await catalogModel.listCategories();
+  async listCategories(req: Request, res: Response) {
+    const categories = await catalogModel.listCategories(req.user?.organizationId ?? null);
     res.json(categories);
   },
 
@@ -136,8 +203,49 @@ export const productController = {
       active: z.boolean().default(true),
     }).parse(req.body);
     const id = crypto.randomUUID();
-    const created = await catalogModel.createCategory(id, name, description ?? null, active);
+    const created = await catalogModel.createCategory(id, req.user?.organizationId ?? null, name, description ?? null, active);
     res.status(201).json(created);
+  },
+
+  async updateCategory(req: Request, res: Response) {
+    const input = z.object({
+      name: z.string().trim().min(1).max(80).optional(),
+      description: z.string().max(500).nullable().optional(),
+      active: z.boolean().optional(),
+    }).parse(req.body);
+    const updated = await catalogModel.updateCategory(req.params.id as string, req.user?.organizationId ?? null, input);
+    if (!updated) throw Object.assign(new Error('Category not found, or it belongs to another organization'), { statusCode: 404, isOperational: true });
+    res.json(updated);
+  },
+
+  async removeCategory(req: Request, res: Response) {
+    const removed = await catalogModel.deleteCategory(req.params.id as string, req.user?.organizationId ?? null);
+    if (!removed) throw Object.assign(new Error('Category not found, or it belongs to another organization'), { statusCode: 404, isOperational: true });
+    res.status(204).end();
+  },
+
+  async updatePriceTier(req: Request, res: Response) {
+    const input = z.object({
+      minQuantity: z.number().int().min(1).optional(),
+      unitPrice: z.string().regex(/^\d+(\.\d{1,2})?$/).optional(),
+      active: z.boolean().optional(),
+    }).parse(req.body);
+    const updated = await catalogModel.updatePriceTier(req.params.id as string, req.user?.organizationId ?? null, input);
+    if (!updated) throw Object.assign(new Error('Price tier not found'), { statusCode: 404, isOperational: true });
+    res.json(updated);
+  },
+
+  async removePriceTier(req: Request, res: Response) {
+    const removed = await catalogModel.deletePriceTier(req.params.id as string, req.user?.organizationId ?? null);
+    if (!removed) throw Object.assign(new Error('Price tier not found'), { statusCode: 404, isOperational: true });
+    res.status(204).end();
+  },
+
+  async removeBatch(req: Request, res: Response) {
+    const result = await catalogModel.deleteBatch(req.params.id as string, req.user?.organizationId ?? null);
+    if (result === 'not_found') throw Object.assign(new Error('Batch not found'), { statusCode: 404, isOperational: true });
+    if (result === 'in_use') throw Object.assign(new Error('Part of this batch was already moved or sold, so it cannot be deleted'), { statusCode: 409, isOperational: true, code: 'batch_in_use' });
+    res.status(204).end();
   },
 
   async listBatches(req: Request, res: Response) {
@@ -180,75 +288,7 @@ export const productController = {
     res.status(201).json(created);
   },
 
-  async priceQuote(req: Request, res: Response) {
-    const { productId, quantity } = z.object({
-      productId: z.string().uuid(),
-      quantity: z.number().int().positive(),
-    }).parse(req.body);
-    const orgId = req.user?.organizationId ?? null;
 
-    const product = await catalogModel.getProduct(productId);
-    if (!product) throw Object.assign(new Error('Product not found'), { statusCode: 404, isOperational: true });
-    if (product.organizationId !== orgId) {
-      throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
-    }
-
-    const unitPrice = product.price;
-    const qty = Number(quantity);
-    const vatRate = '0.13';
-    const vatApplicable = product.vatApplicable;
-
-    // Check MOQ
-    if (qty < Number(product.moq)) {
-      throw Object.assign(new Error(`Minimum order quantity is ${product.moq}`), {
-        statusCode: 400, isOperational: true, code: 'below_moq',
-      });
-    }
-
-    // Find best price tier
-    const user = req.user;
-    const tiers = await catalogModel.listPriceTiers(user?.kind ?? 'org_admin', user?.organizationId ?? null);
-    const orgTiers = tiers.filter(
-      (t: any) => t.productId === productId && t.organizationId === product.organizationId && t.active,
-    );
-    const applicableTier = orgTiers
-      .filter((t: any) => Number(t.minQuantity) <= qty)
-      .sort((a: any, b: any) => Number(b.minQuantity) - Number(a.minQuantity))[0] as { id: string; unitPrice: string } | undefined;
-
-    let tierApplied: string | null = null;
-    let effectiveUnitPrice = unitPrice;
-    if (applicableTier) {
-      effectiveUnitPrice = applicableTier.unitPrice;
-      tierApplied = applicableTier.id;
-    }
-
-    const tierSubtotal = (Number(effectiveUnitPrice) * qty).toFixed(2);
-    const tierVatAmount = vatApplicable ? (Number(tierSubtotal) * Number(vatRate)).toFixed(2) : '0.00';
-    const tierTotal = (Number(tierSubtotal) + Number(tierVatAmount)).toFixed(2);
-
-    res.json({
-      productId,
-      sku: product.sku,
-      name: product.name,
-      unit: product.unit,
-      quantity: qty,
-      unitPrice: effectiveUnitPrice,
-      lineSubtotal: tierSubtotal,
-      vatApplicable,
-      vatRate,
-      vatAmount: tierVatAmount,
-      lineTotal: tierTotal,
-      moq: Number(product.moq),
-      tierApplied,
-    });
-  },
-
-  async traceBatch(req: Request, res: Response) {
-    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const orgId = req.user?.organizationId ?? null;
-    const result = await catalogModel.traceBatch(id, orgId, req.user?.kind ?? 'org_admin');
-    res.json(result);
-  },
 
   /** List product images. */
   async listProductImages(req: Request, res: Response) {

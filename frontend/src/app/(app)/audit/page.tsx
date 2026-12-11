@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { FileClock, Search } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Sheet } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
@@ -101,7 +102,7 @@ function AuditContent() {
       </div>
 
       {loading ? (
-        <div className="py-12 text-center text-sm text-ink-soft">Loading audit log...</div>
+        <ListSkeleton label="Loading audit log..." />
       ) : filtered.length === 0 ? (
         <EmptyState icon={FileClock} title={search ? 'No matching events' : 'No audit events yet'}>
           {search

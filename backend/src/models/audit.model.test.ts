@@ -110,16 +110,3 @@ describe('auditModel.list', () => {
   });
 });
 
-describe('auditModel.getStats', () => {
-  it('returns stats with tenant isolation', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [] });
-    mockQuery.mockResolvedValueOnce({ rows: [] });
-    mockQuery.mockResolvedValueOnce({ rows: [] });
-
-    await auditModel.getStats('org-1', 'org_admin');
-
-    expect(mockQuery).toHaveBeenCalledTimes(3);
-    const sql = mockQuery.mock.calls[0][0];
-    expect(sql).toContain('AND organization_id = $1');
-  });
-});

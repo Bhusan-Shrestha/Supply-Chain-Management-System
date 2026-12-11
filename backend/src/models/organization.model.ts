@@ -55,31 +55,13 @@ export const organizationModel = {
     return result.rows.length > 0;
   },
 
-  /** Create a pending organization. */
+  /** Create an organization. It is verified from the start: sign-up needs a verified email and there is no platform approval step. */
   async create(id: string, name: string, type: string, panVat: string, mobile: string | null, address: Record<string, unknown>) {
     await pool.query(
       `INSERT INTO organizations (id, name, type, pan_vat, mobile, address, verified)
-       VALUES ($1, $2, $3, $4, $5, $6, false)`,
+       VALUES ($1, $2, $3, $4, $5, $6, true)`,
       [id, name, type, panVat, mobile, address ?? {}],
     );
-  },
-
-  /** Verify or reject an organization. */
-  async decide(id: string, verified: boolean, reason: string | undefined) {
-    await pool.query(`UPDATE organizations SET verified = $1 WHERE id = $2`, [verified, id]);
-    return { id, verified, reason };
-  },
-
-  /** Suspend an organization. */
-  async suspend(id: string, reason: string | undefined) {
-    await pool.query(`UPDATE organizations SET verified = false WHERE id = $1`, [id]);
-    return { id, verified: false, reason };
-  },
-
-  /** Reactivate a suspended organization. */
-  async reactivate(id: string) {
-    await pool.query(`UPDATE organizations SET verified = true WHERE id = $1`, [id]);
-    return { id, verified: true };
   },
 
   /** Update organization details. Only provided fields are changed. */
@@ -87,7 +69,6 @@ export const organizationModel = {
     id: string,
     fields: {
       name?: string;
-      type?: string;
       panVat?: string;
       mobile?: string | null;
       address?: Record<string, unknown> | null;
@@ -97,7 +78,6 @@ export const organizationModel = {
     const params: unknown[] = [];
     let i = 1;
     if (fields.name !== undefined) { sets.push(`name = $${i++}`); params.push(fields.name); }
-    if (fields.type !== undefined) { sets.push(`type = $${i++}`); params.push(fields.type); }
     if (fields.panVat !== undefined) { sets.push(`pan_vat = $${i++}`); params.push(fields.panVat); }
     if (fields.mobile !== undefined) { sets.push(`mobile = $${i++}`); params.push(fields.mobile); }
     if (fields.address !== undefined) {

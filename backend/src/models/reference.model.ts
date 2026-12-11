@@ -1,14 +1,9 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import { pool } from '../db/postgres.js';
-import { camelizeKeys, camelizeRows } from '../utils/camel.js';
+import { camelizeRows } from '../utils/camel.js';
 
 export const referenceModel = {
-  /** List provinces. */
-  async listProvinces() {
-    const result = await pool.query(`SELECT id, name, code FROM reference_provinces ORDER BY name`);
-    return camelizeRows(result.rows);
-  },
 
   /** List districts, optionally filtered by province. */
   async listDistricts(province: string | undefined) {
@@ -24,18 +19,6 @@ export const referenceModel = {
     return camelizeRows(result.rows);
   },
 
-  /** List local levels, optionally filtered by district. */
-  async listLocalLevels(districtId: string | undefined) {
-    let queryStr = `SELECT id, district_id AS districtId, name, code, 'municipality' AS type, 40 AS wardCount FROM reference_local_levels`;
-    const params: unknown[] = [];
-    if (districtId) {
-      queryStr += ` WHERE district_id = $1`;
-      params.push(districtId);
-    }
-    queryStr += ` ORDER BY name`;
-    const result = await pool.query(queryStr, params);
-    return camelizeRows(result.rows);
-  },
 
   /** Public marketplace products. */
   async listMarketplace() {
@@ -77,11 +60,6 @@ export const referenceModel = {
     };
   },
 
-  /** Get one address. */
-  async getAddress(id: string, orgId: string | null) {
-    const result = await pool.query(`SELECT * FROM addresses WHERE id = $1 AND organization_id = $2`, [id, orgId]);
-    return result.rows.length ? camelizeKeys(result.rows[0]) : null;
-  },
 
   /** Update an address. */
   async updateAddress(id: string, orgId: string | null, input: Record<string, unknown>) {

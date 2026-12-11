@@ -28,12 +28,20 @@ function apply(theme: Theme): void {
   document.documentElement.classList.toggle('dark', dark);
 }
 
+/** Re-applies the theme whenever the stored choice or the operating system's preference changes. */
 function subscribe(listener: () => void): () => void {
+  const system = window.matchMedia('(prefers-color-scheme: dark)');
+  const onChange = () => {
+    apply(stored());
+    listener();
+  };
   listeners.add(listener);
-  window.addEventListener('storage', listener);
+  window.addEventListener('storage', onChange);
+  system.addEventListener('change', onChange);
   return () => {
     listeners.delete(listener);
-    window.removeEventListener('storage', listener);
+    window.removeEventListener('storage', onChange);
+    system.removeEventListener('change', onChange);
   };
 }
 
@@ -54,15 +62,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // Re-apply the theme class whenever the stored theme changes (SSR/hydration safe).
   useEffect(() => {
     apply(theme);
-  }, [theme]);
-
-  // Follow the operating system while the theme is "system".
-  useEffect(() => {
-    if (theme !== 'system') return;
-    const query = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = () => apply('system');
-    query.addEventListener('change', onChange);
-    return () => query.removeEventListener('change', onChange);
   }, [theme]);
 
   const value = useMemo(() => ({ theme, setTheme }), [theme, setTheme]);

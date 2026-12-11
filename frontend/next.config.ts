@@ -10,8 +10,6 @@ const config: NextConfig = {
   outputFileTracingRoot: fileURLToPath(new URL('..', import.meta.url)),
   // @scms/schemas is shared TypeScript source, so Next has to compile it.
   transpilePackages: ['@scms/schemas'],
-  // Skip type-checking during Docker build (test files have pre-existing jest-dom type errors)
-  typescript: { ignoreBuildErrors: true },
   rewrites() {
     // The browser only ever talks to its own origin. That avoids CORS, and the refresh cookie
     // stays first-party.

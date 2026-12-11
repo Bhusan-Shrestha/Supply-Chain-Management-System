@@ -1,22 +1,27 @@
 import type { Request, Response, NextFunction } from 'express';
 import { Router } from 'express';
+import { requireUuidParams } from '../middleware/params.js';
 import { authenticate, requireAuth } from '../middleware/auth.js';
 import { referenceController } from '../controllers/reference.controller.js';
 
 const router: Router = Router();
+requireUuidParams(router, 'id');
+
+/** Provinces, districts and local levels never change: let the browser keep them for an hour. */
+function cacheOneHour(_req: Request, res: Response, next: NextFunction) {
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  next();
+}
 
 function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => Promise<unknown>) {
   return (req: Request, res: Response, next: NextFunction) => Promise.resolve(fn(req, res, next)).catch(next);
 }
 
-router.get('/reference/provinces', authenticate, asyncHandler(referenceController.listProvinces.bind(referenceController)));
-router.get('/reference/districts', authenticate, asyncHandler(referenceController.listDistricts.bind(referenceController)));
-router.get('/reference/local-levels', authenticate, asyncHandler(referenceController.listLocalLevels.bind(referenceController)));
+router.get('/reference/districts', authenticate, cacheOneHour, asyncHandler(referenceController.listDistricts.bind(referenceController)));
 router.get('/reference/marketplace', authenticate, asyncHandler(referenceController.listMarketplace.bind(referenceController)));
 
 router.get('/addresses', authenticate, requireAuth, asyncHandler(referenceController.listAddresses.bind(referenceController)));
 router.post('/addresses', authenticate, requireAuth, asyncHandler(referenceController.createAddress.bind(referenceController)));
-router.get('/addresses/:id', authenticate, requireAuth, asyncHandler(referenceController.getAddress.bind(referenceController)));
 router.put('/addresses/:id', authenticate, requireAuth, asyncHandler(referenceController.updateAddress.bind(referenceController)));
 router.delete('/addresses/:id', authenticate, requireAuth, asyncHandler(referenceController.deleteAddress.bind(referenceController)));
 

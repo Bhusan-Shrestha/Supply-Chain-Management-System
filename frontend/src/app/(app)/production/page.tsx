@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { Factory, Plus, Search, Trash2, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -296,7 +297,7 @@ function ProductionContent() {
           </SheetHeader>
           <SheetBody className="space-y-4">
             {loading ? (
-              <div className="py-12 text-center text-sm text-ink-soft">Loading...</div>
+              <ListSkeleton label="Loading..." />
             ) : filteredBoms.length === 0 ? (
               <EmptyState icon={Factory} title="No BOMs yet">
                 Create a bill of material to define what components go into a finished product.
@@ -334,7 +335,7 @@ function ProductionContent() {
           </SheetHeader>
           <SheetBody className="space-y-4">
             {loading ? (
-              <div className="py-12 text-center text-sm text-ink-soft">Loading...</div>
+              <ListSkeleton label="Loading..." />
             ) : filteredProduction.length === 0 ? (
               <EmptyState icon={Factory} title="No production runs yet">
                 Run a production to consume components and produce finished goods.
@@ -368,8 +369,8 @@ function ProductionContent() {
       </div>
 
       {bomModal && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 backdrop-blur-[1px] sm:items-center">
-          <div className="w-full max-w-lg rounded-sm border border-rail-strong bg-surface shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
+          <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
                 <SheetTitle>New bill of material</SheetTitle>
@@ -501,8 +502,8 @@ function ProductionContent() {
       )}
 
       {prodModal && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 backdrop-blur-[1px] sm:items-center">
-          <div className="w-full max-w-lg rounded-sm border border-rail-strong bg-surface shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
+          <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
                 <SheetTitle>Run production</SheetTitle>

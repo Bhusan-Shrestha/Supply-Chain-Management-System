@@ -29,33 +29,4 @@ export function listQuery<const F extends readonly [string, ...string[]]>(sortFi
   });
 }
 
-/** Query schema for cursor based lists (orders, movements, audit, messages, notifications). */
-export const cursorQuery = z.strictObject({
-  cursor: z.string().max(512).optional(),
-  limit,
-});
-
-export interface PageMeta {
-  page: number;
-  limit: number;
-  total: number;
-  totalPages: number;
-}
-export interface CursorMeta {
-  limit: number;
-  nextCursor: string | null;
-}
-export interface Paged<T> {
-  data: T[];
-  meta: PageMeta;
-}
-export interface CursorPaged<T> {
-  data: T[];
-  meta: CursorMeta;
-}
-
-export function pageMeta(page: number, limitValue: number, total: number): PageMeta {
-  return { page, limit: limitValue, total, totalPages: Math.max(1, Math.ceil(total / limitValue)) };
-}
-
 export { escapeLike };

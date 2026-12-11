@@ -1,332 +1,295 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
-import { BarChart, Download, FileText, Search, X } from 'lucide-react';
+import { Download, FileSpreadsheet, FileText, Search, Trash2, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Select } from '@/components/ui/select';
+import { Sheet, SheetBody, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
-import { api } from '@/lib/api';
+import { api, downloadFile } from '@/lib/api';
 import { formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
 
-const dashboardsResponseSchema = z.array(
-  z.object({
-    id: z.string(),
-    organizationId: z.string(),
-    period: z.string(),
-    startDate: z.string(),
-    endDate: z.string(),
+const summarySchema = z.object({
+  counts: z.object({
+    productCount: z.number(),
     totalOrders: z.number(),
-    totalRevenue: z.string(),
-    totalProfit: z.string(),
-    totalCustomers: z.number(),
-    totalProducts: z.number(),
-    createdAt: z.string(),
+    activeOrders: z.number(),
+    completedOrders: z.number(),
   }),
-);
-
-type Dashboard = z.infer<typeof dashboardsResponseSchema>[number];
+  stock: z.object({ totalAvailable: z.number(), stockValue: z.string(), lowStock: z.number(), outOfStock: z.number() }),
+  revenue: z.object({ totalOrderValue: z.string(), currentMonth: z.string() }),
+});
 
 const exportsResponseSchema = z.object({
   items: z.array(
     z.object({
       id: z.string(),
-      organizationId: z.string().nullable(),
       type: z.string(),
       reportType: z.string(),
       status: z.string(),
-      downloadUrl: z.string().nullable().optional(),
+      fileName: z.string().nullable().optional(),
+      error: z.string().nullable().optional(),
       createdAt: z.string(),
     }),
   ),
-  meta: z.object({
-    total: z.number(),
-    hasMore: z.boolean(),
-    nextCursor: z.string().nullable().optional(),
-  }),
 });
-
-type Export = z.infer<typeof exportsResponseSchema>['items'][number];
+type ExportJob = z.infer<typeof exportsResponseSchema>['items'][number];
 
 const createExportSchema = z.object({
-  type: z.enum(['pdf', 'excel']),
-  reportType: z.enum(['orders', 'inventory']),
+  type: z.enum(['pdf', 'excel'], { message: 'Choose a format' }),
+  reportType: z.enum(['orders', 'inventory'], { message: 'Choose a report' }),
 });
+type ExportForm = z.input<typeof createExportSchema>;
 
-type BadgeTone = 'neutral' | 'ok' | 'warn' | 'danger' | 'info' | 'signal';
-const STATUS_BADGE: Record<string, BadgeTone> = {
-  pending: 'neutral',
-  processing: 'info',
-  completed: 'ok',
-  failed: 'danger',
-};
+const STATUS_TONE = { pending: 'neutral', processing: 'info', completed: 'ok', failed: 'danger' } as const;
+const REPORT_LABEL: Record<string, string> = { orders: 'Orders', inventory: 'Inventory' };
+const FORMAT_LABEL: Record<string, string> = { pdf: 'PDF', excel: 'Excel' };
+
+function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
+  return (
+    <Sheet className="p-4">
+      <p className="text-xs font-medium uppercase tracking-wider text-ink-soft">{label}</p>
+      <p className="mt-1 font-display text-2xl font-semibold text-ink">{value}</p>
+      {hint && <p className="text-xs text-ink-faint">{hint}</p>}
+    </Sheet>
+  );
+}
 
 function ReportsContent() {
-  const [dashboards, setDashboards] = useState<Dashboard[]>([]);
-  const [exports, setExports] = useState<Export[]>([]);
+  const [summary, setSummary] = useState<z.infer<typeof summarySchema> | null>(null);
+  const [exportsList, setExportsList] = useState<ExportJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
-  const [failure, setFailure] = useState<ApiError | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const canView = useCan('dashboard.view');
   const canExport = useCan('report.export');
 
-  const loadDashboards = useCallback(async () => {
-    try {
-      const res = await api.get('/dashboards?limit=50', dashboardsResponseSchema);
-      setDashboards(res);
-    } catch {
-      setDashboards([]);
-    }
-  }, []);
+  const form = useForm<ExportForm>({
+    resolver: zodResolver(createExportSchema),
+    defaultValues: { type: undefined, reportType: undefined },
+    mode: 'onTouched',
+  });
+  const { register, handleSubmit, reset, formState } = form;
 
-  const loadExports = useCallback(async () => {
-    if (!canExport) {
-      setExports([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
+  const load = useCallback(async () => {
     setFailure(null);
     try {
-      const res = await api.get(
-        `/exports?limit=50${search ? `&search=${encodeURIComponent(search)}` : ''}`,
-        exportsResponseSchema,
-      );
-      setExports(res.items);
+      if (canView) setSummary(await api.get('/dashboards/organization', summarySchema));
+      if (canExport) setExportsList((await api.get('/exports?limit=100', exportsResponseSchema)).items);
     } catch (err) {
-      if (err instanceof ApiError) setFailure(err);
-      else throw err;
+      setFailure(err instanceof ApiError ? err.userMessage : 'Unable to load reports');
     } finally {
       setLoading(false);
     }
-  }, [search, canExport]);
+  }, [canView, canExport]);
 
   useEffect(() => {
-    void loadDashboards();
-    void loadExports();
-  }, [loadDashboards, loadExports]);
+    void load();
+  }, [load]);
 
   const filtered = useMemo(() => {
-    if (!search.trim()) return exports;
-    const q = search.toLowerCase();
-    return exports.filter(
-      (e) => e.reportType.toLowerCase().includes(q) || e.status.toLowerCase().includes(q),
+    const q = search.trim().toLowerCase();
+    if (!q) return exportsList;
+    return exportsList.filter((e) =>
+      [e.reportType, e.type, e.status, e.fileName ?? ''].some((v) => v.toLowerCase().includes(q)),
     );
-  }, [exports, search]);
+  }, [exportsList, search]);
 
-  const onExport = (values: z.infer<typeof createExportSchema>) => {
+  const onExport = handleSubmit(async (values) => {
     setFormError(null);
-    void api
-      .post('/exports', values)
-      .then(() => {
-        setModalOpen(false);
-        return loadExports();
-      })
-      .catch((err) => {
-        if (err instanceof ApiError) setFormError(err.userMessage);
-        else setFormError('Unable to create export');
-      });
+    try {
+      const created = await api.post('/exports', values, z.object({ id: z.string(), status: z.string() }));
+      setModalOpen(false);
+      reset();
+      await load();
+      if (created.status === 'completed') await download(created.id, `${values.reportType}-report`);
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.userMessage : 'Unable to create the export');
+    }
+  });
+
+  const download = async (id: string, name: string) => {
+    setBusyId(id);
+    try {
+      await downloadFile(`/exports/${id}/download`, name);
+    } catch (err) {
+      setFailure(err instanceof ApiError ? err.userMessage : 'Unable to download the file');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const remove = async (job: ExportJob) => {
+    if (!window.confirm('Delete this report file?')) return;
+    setBusyId(job.id);
+    try {
+      await api.delete(`/exports/${job.id}`);
+      await load();
+    } catch (err) {
+      setFailure(err instanceof ApiError ? err.userMessage : 'Unable to delete the export');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   return (
     <div>
       <PageHeader
         title="Reports"
-        description="View dashboard snapshots and order, inventory, and customer exports."
+        description="Live numbers for your organization, and downloadable PDF or Excel reports."
         actions={
-          <div className="flex flex-wrap gap-2">
-            {canExport && (
-              <Button onClick={() => setModalOpen(true)}>
-                <Download className="mr-1.5 size-4" /> Export report
-              </Button>
-            )}
-          </div>
+          canExport ? (
+            <Button
+              onClick={() => {
+                setFormError(null);
+                reset();
+                setModalOpen(true);
+              }}
+            >
+              <Download className="mr-1.5 size-4" /> Export report
+            </Button>
+          ) : undefined
         }
       />
 
-      {failure && <Alert tone="danger" className="mb-6">{failure.userMessage}</Alert>}
+      {failure && <Alert tone="danger" className="mb-6">{failure}</Alert>}
 
-      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {dashboards.map((d) => (
-          <Sheet key={d.id} className="p-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-ink-soft">
-              {d.period} · {formatDateTime(d.createdAt)}
-            </p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              <div>
-                <p className="text-xs text-ink-soft">Orders</p>
-                <p className="font-semibold text-ink">{d.totalOrders}</p>
-              </div>
-              <div>
-                <p className="text-xs text-ink-soft">Revenue</p>
-                <p className="font-semibold text-ink">{formatNpr(d.totalRevenue)}</p>
-              </div>
-              <div>
-                <p className="text-xs text-ink-soft">Customers</p>
-                <p className="font-semibold text-ink">{d.totalCustomers}</p>
-              </div>
-              <div>
-                <p className="text-xs text-ink-soft">Products</p>
-                <p className="font-semibold text-ink">{d.totalProducts}</p>
-              </div>
-            </div>
-          </Sheet>
-        ))}
-        {dashboards.length === 0 && canView && (
-          <Sheet className="p-4 text-center text-sm text-ink-soft">
-            No dashboard snapshots yet.
-          </Sheet>
-        )}
-      </div>
+      {summary && (
+        <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat label="Orders" value={summary.counts.totalOrders} hint={`${summary.counts.activeOrders} active`} />
+          <Stat label="Order value" value={formatNpr(summary.revenue.totalOrderValue)} hint={`This month ${formatNpr(summary.revenue.currentMonth)}`} />
+          <Stat label="Products" value={summary.counts.productCount} hint={`${summary.stock.totalAvailable} units available`} />
+          <Stat label="Stock value" value={formatNpr(summary.stock.stockValue)} hint={`${summary.stock.lowStock} low, ${summary.stock.outOfStock} out`} />
+        </div>
+      )}
 
       {canExport && (
-      <>
-      <div className="mb-6 flex items-center justify-between gap-4">
-        <div className="relative w-full max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by report type or status..."
-            className="h-10 w-full rounded-sm border border-rail-strong bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-faint hover:border-ink-faint focus:border-signal focus:outline-none"
-          />
-        </div>
-        <p className="text-xs text-ink-soft">
-          Showing <span className="font-semibold text-ink">{filtered.length}</span> export jobs
-        </p>
-      </div>
-
-      {loading ? (
-        <div className="py-12 text-center text-sm text-ink-soft">Loading exports...</div>
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          icon={FileText}
-          title={search ? 'No matching exports' : 'No exports yet'}
-          action={
-            canExport && !search ? (
-              <Button onClick={() => setModalOpen(true)}>Create your first export</Button>
-            ) : undefined
-          }
-        >
-          {search ? 'Try adjusting your search.' : 'Export jobs you create will appear here.'}
-        </EmptyState>
-      ) : (
-        <Sheet className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-rail bg-sunken/40 text-xs font-semibold uppercase tracking-wider text-ink-soft">
-                <tr>
-                  <th className="px-5 py-3.5">Type</th>
-                  <th className="px-5 py-3.5">Report</th>
-                  <th className="px-5 py-3.5">Status</th>
-                  <th className="px-5 py-3.5">Created</th>
-                  <th className="px-5 py-3.5 text-right">Download</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-rail">
-                {filtered.map((e) => (
-                  <tr key={e.id} className="transition-colors hover:bg-sunken/20">
-                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs text-ink-soft uppercase">
-                      {e.type}
-                    </td>
-                    <td className="px-5 py-3.5 text-ink-soft">{e.reportType}</td>
-                    <td className="whitespace-nowrap px-5 py-3.5">
-                      <Badge tone={STATUS_BADGE[e.status] ?? 'neutral'}>{e.status}</Badge>
-                    </td>
-                    <td className="whitespace-nowrap px-5 py-3.5 text-xs text-ink-soft">
-                      {formatDateTime(e.createdAt)}
-                    </td>
-                    <td className="whitespace-nowrap px-5 py-3.5 text-right">
-                      {e.downloadUrl ? (
-                        <a
-                          href={e.downloadUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-sm text-signal underline underline-offset-4"
-                        >
-                          Download
-                        </a>
-                      ) : (
-                        <span className="text-xs text-ink-soft">—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="relative w-full max-w-sm">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search by report, format or status..."
+                aria-label="Search reports"
+                className="h-10 w-full rounded-sm border border-rail-strong bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-faint hover:border-ink-faint focus:border-signal focus:outline-none"
+              />
+            </div>
+            <p className="text-xs text-ink-soft">
+              <span className="font-semibold text-ink">{filtered.length}</span> report files
+            </p>
           </div>
-        </Sheet>
-      )}
-      </>
+
+          {loading ? (
+            <ListSkeleton label="Loading reports…" />
+          ) : filtered.length === 0 ? (
+            <EmptyState
+              icon={FileText}
+              title={search ? 'No matching reports' : 'No reports yet'}
+              action={!search ? <Button onClick={() => setModalOpen(true)}>Create your first report</Button> : undefined}
+            >
+              {search ? 'Try a different search.' : 'Reports you export will be kept here for download.'}
+            </EmptyState>
+          ) : (
+            <Sheet className="overflow-hidden">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-rail bg-sunken/40 text-xs font-semibold uppercase tracking-wider text-ink-soft">
+                  <tr>
+                    <th className="px-5 py-3.5">Report</th>
+                    <th className="px-5 py-3.5">Format</th>
+                    <th className="px-5 py-3.5">Status</th>
+                    <th className="px-5 py-3.5">Created</th>
+                    <th className="px-5 py-3.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-rail">
+                  {filtered.map((job) => (
+                    <tr key={job.id} className="hover:bg-sunken/20">
+                      <td className="px-5 py-3.5 font-medium text-ink">{REPORT_LABEL[job.reportType] ?? job.reportType}</td>
+                      <td className="whitespace-nowrap px-5 py-3.5 text-ink-soft">
+                        <span className="inline-flex items-center gap-1.5">
+                          {job.type === 'excel' ? <FileSpreadsheet className="size-4" aria-hidden /> : <FileText className="size-4" aria-hidden />}
+                          {FORMAT_LABEL[job.type] ?? job.type}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap px-5 py-3.5">
+                        <Badge tone={STATUS_TONE[job.status as keyof typeof STATUS_TONE] ?? 'neutral'}>{job.status}</Badge>
+                      </td>
+                      <td className="whitespace-nowrap px-5 py-3.5 text-xs text-ink-soft">{formatDateTime(job.createdAt)}</td>
+                      <td className="px-5 py-3.5 text-right">
+                        <div className="flex justify-end gap-2">
+                          {job.status === 'completed' && (
+                            <Button size="sm" variant="secondary" loading={busyId === job.id} onClick={() => void download(job.id, job.fileName ?? 'report')}>
+                              <Download className="mr-1 size-3.5" /> Download
+                            </Button>
+                          )}
+                          <Button size="sm" variant="danger" disabled={busyId === job.id} onClick={() => void remove(job)}>
+                            <Trash2 className="mr-1 size-3.5" /> Delete
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Sheet>
+          )}
+        </>
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
-          <div className="w-full max-w-lg rounded-sm border border-rail-strong bg-surface shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
+          <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:rounded-md">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
                 <SheetTitle>Export report</SheetTitle>
-                <p className="mt-1 text-xs text-ink-soft">
-                  Generate a downloadable report of your data.
-                </p>
+                <p className="mt-1 text-xs text-ink-soft">The file is created now and kept here for download.</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="rounded-sm p-1.5 text-ink-soft hover:bg-sunken hover:text-ink"
-                aria-label="Close"
-              >
+              <button type="button" onClick={() => setModalOpen(false)} className="rounded-sm p-1.5 text-ink-soft hover:bg-sunken hover:text-ink" aria-label="Close">
                 <X className="size-4" />
               </button>
             </SheetHeader>
-
             <SheetBody>
               {formError && <Alert tone="danger" className="mb-4">{formError}</Alert>}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const fd = new FormData(e.currentTarget);
-                  onExport({
-                    type: fd.get('type') as any,
-                    reportType: fd.get('reportType') as any,
-                  });
-                }}
-                noValidate
-                className="space-y-4"
-              >
-                <Field label="Format">
+              <form onSubmit={onExport} noValidate className="space-y-4">
+                <Field label="Report" error={formState.errors.reportType?.message}>
                   {(c) => (
-                    <select {...c} name="type" required className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink">
+                    <Select {...c} {...register('reportType')} defaultValue="">
+                      <option value="" disabled>Choose a report…</option>
+                      <option value="orders">Orders (sold and bought)</option>
+                      <option value="inventory">Inventory (stock per product)</option>
+                    </Select>
+                  )}
+                </Field>
+                <Field label="Format" error={formState.errors.type?.message}>
+                  {(c) => (
+                    <Select {...c} {...register('type')} defaultValue="">
+                      <option value="" disabled>Choose a format…</option>
                       <option value="pdf">PDF</option>
-                      <option value="excel">Excel</option>
-                    </select>
+                      <option value="excel">Excel (.xlsx)</option>
+                    </Select>
                   )}
                 </Field>
-                <Field label="Report type">
-                  {(c) => (
-                    <select {...c} name="reportType" required className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink">
-                      <option value="orders">Orders</option>
-                      <option value="inventory">Inventory</option>
-                    </select>
-                  )}
-                </Field>
-                <SheetFooter className="border-t border-rail pt-4 flex justify-end gap-3">
-                  <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
-                    Cancel
-                  </Button>
-                  <Button type="submit">Create export</Button>
-                </SheetFooter>
+                <div className="flex justify-end gap-3 border-t border-rail pt-4">
+                  <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>
+                  <Button type="submit" loading={formState.isSubmitting}>Create and download</Button>
+                </div>
               </form>
             </SheetBody>
           </div>

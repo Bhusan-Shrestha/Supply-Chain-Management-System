@@ -1,6 +1,6 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
-import { Pool, type PoolClient } from 'pg';
+import { Pool } from 'pg';
 import { logger } from '../utils/logger.js';
 
 const connectionString =
@@ -21,18 +21,5 @@ pool.on('error', (err) => {
 export async function query(text: string, params?: unknown[]): Promise<any[]> {
   const result = await pool.query(text, params);
   return result.rows;
-}
-
-export async function queryOne(text: string, params?: unknown[]): Promise<any | null> {
-  const result = await pool.query(text, params);
-  return result.rows[0] ?? null;
-}
-
-export async function getClient(): Promise<PoolClient> {
-  return pool.connect();
-}
-
-export async function closePostgres(): Promise<void> {
-  await pool.end();
 }
 

@@ -1,435 +1,346 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { z } from 'zod';
-import { ArrowLeft, Image, Plus, Trash2, X } from 'lucide-react';
+import { Check, ExternalLink, PackageSearch, Search, Truck } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
-import { useToast } from '@/components/ui/use-toast';
-import { api } from '@/lib/api';
-import { formatDateTime, formatNpr } from '@/lib/format';
-import { ApiError } from '@/lib/problem';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Select } from '@/components/ui/select';
+import { Sheet } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
+import { api } from '@/lib/api';
+import { formatDateTime, formatNpr, timeAgo } from '@/lib/format';
+import { ApiError } from '@/lib/problem';
+import { useUser } from '@/providers/auth';
 
-const searchResponseSchema = z.object({
-  query: z.string(),
-  orders: z.array(
+const STEPS = ['Pending', 'Approved', 'Processing', 'Shipped', 'Received', 'Completed'] as const;
+const STEP_HELP: Record<string, string> = {
+  Pending: 'Waiting for the supplier to accept',
+  Approved: 'Accepted by the supplier',
+  Processing: 'Being packed',
+  Shipped: 'On its way',
+  Received: 'Buyer confirmed receipt',
+  Completed: 'Done',
+};
+
+const listSchema = z.object({
+  data: z.array(
     z.object({
-      type: z.literal('order'),
       id: z.string(),
-      number: z.string(),
+      orderNumber: z.string(),
       status: z.string(),
-      orgId: z.string().nullable(),
-      sellerOrgId: z.string(),
-      buyerOrgId: z.string().nullable(),
+      total: z.string(),
       createdAt: z.string(),
-    }),
-  ),
-  batches: z.array(
-    z.object({
-      type: z.literal('batch'),
-      id: z.string(),
-      batchNumber: z.string(),
-      productId: z.string(),
-      orgId: z.string(),
-      currentQuantity: z.number(),
-      expiryDate: z.string().nullable(),
+      sellerOrganizationId: z.string(),
+      sellerOrganizationName: z.string().nullable().optional(),
+      buyerOrganizationId: z.string().nullable(),
+      buyerOrganizationName: z.string().nullable().optional(),
+      lines: z.array(z.object({ name: z.string(), sku: z.string() })),
     }),
   ),
 });
+type OrderRow = z.infer<typeof listSchema>['data'][number];
 
-const orderTrackingSchema = z.object({
+const detailSchema = z.object({
+  id: z.string(),
   orderNumber: z.string(),
-  buyerId: z.string(),
-  sellerId: z.string(),
-  sellerType: z.string(),
-  buyerType: z.string(),
-  orderDate: z.string(),
-  total: z.string(),
-  paymentMethod: z.string(),
   status: z.string(),
-  statusTrail: z.array(
+  total: z.string(),
+  createdAt: z.string(),
+  sellerOrganizationName: z.string().nullable().optional(),
+  buyerOrganizationName: z.string().nullable().optional(),
+  lines: z.array(
     z.object({
       id: z.string(),
-      orderId: z.string(),
-      fromStatus: z.string().nullable(),
-      toStatus: z.string(),
-      actor: z.string(),
-      actorId: z.string(),
-      actorName: z.string(),
-      reason: z.string().nullable(),
-      createdAt: z.string(),
-    }),
-  ),
-  shipment: z.object({
-    id: z.string(),
-    orderId: z.string(),
-    status: z.string(),
-    trackingNumber: z.string().nullable(),
-    carrier: z.string().nullable(),
-    assignedAt: z.string().nullable(),
-    dispatchedAt: z.string().nullable(),
-    deliveredAt: z.string().nullable(),
-    createdAt: z.string(),
-  }).nullable(),
-  items: z.array(
-    z.object({
-      id: z.string(),
-      orderId: z.string(),
-      productId: z.string(),
-      sku: z.string(),
       name: z.string(),
+      sku: z.string(),
       unit: z.string(),
       quantity: z.number(),
-      unitPrice: z.string(),
-      lineSubtotal: z.string(),
-      vatApplicable: z.boolean(),
-      vatAmount: z.string(),
-      lineTotal: z.string(),
-      shippedQuantity: z.number().default(0),
-      receivedQuantity: z.number().default(0),
-      discrepancyQuantity: z.number().default(0),
-      discrepancyReason: z.string().nullable(),
+      shippedQuantity: z.number().nullable().optional(),
+      receivedQuantity: z.number().nullable().optional(),
     }),
   ),
+  statusHistory: z
+    .array(
+      z.object({
+        id: z.string(),
+        toStatus: z.string(),
+        actorName: z.string().nullable().optional(),
+        reason: z.string().nullable().optional(),
+        createdAt: z.string(),
+      }),
+    )
+    .default([]),
+  shipments: z
+    .array(
+      z.object({
+        id: z.string(),
+        status: z.string(),
+        trackingNumber: z.string().nullable().optional(),
+        carrier: z.string().nullable().optional(),
+        dispatchedAt: z.string().nullable().optional(),
+        deliveredAt: z.string().nullable().optional(),
+      }),
+    )
+    .default([]),
 });
+type Detail = z.infer<typeof detailSchema>;
 
-function TrackingPage() {
-  const [query, setQuery] = useState('');
-  const [searching, setSearching] = useState(false);
-  const [results, setResults] = useState<{ type: string; id: string; number?: string; status?: string; orgId?: string | null; sellerOrgId?: string; buyerOrgId?: string | null; createdAt?: string }[]>([]);
-  const [tracking, setTracking] = useState<any>(null);
-  const [trackingLoading, setTrackingLoading] = useState(false);
-  const [failure, setFailure] = useState<ApiError | null>(null);
-  const { toast } = useToast();
+const tone = (status: string) =>
+  status === 'Rejected' || status === 'Cancelled' ? 'danger' : status === 'Received' || status === 'Completed' ? 'ok' : status === 'Pending' ? 'neutral' : 'info';
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!query.trim()) return;
-    setSearching(true);
-    setFailure(null);
-    try {
-      const res = await api.get(`/tracking/search?q=${encodeURIComponent(query)}`, searchResponseSchema);
-      setResults([...res.orders, ...res.batches]);
-    } catch (err) {
-      if (err instanceof ApiError) setFailure(err);
-      else setFailure(new ApiError({ status: 500, code: 'unknown', title: 'Unknown error' }));
-    } finally {
-      setSearching(false);
-    }
-  };
+function Progress({ status }: { status: string }) {
+  const failed = status === 'Rejected' || status === 'Cancelled';
+  const index = STEPS.indexOf(status as (typeof STEPS)[number]);
+  if (failed) return <Alert tone="danger">This order was {status.toLowerCase()}. Any reserved stock was released.</Alert>;
+  return (
+    <ol className="grid grid-cols-3 gap-y-4 sm:grid-cols-6" aria-label="Order progress">
+      {STEPS.map((step, i) => {
+        const done = i < index || status === 'Completed';
+        const current = i === index && status !== 'Completed';
+        return (
+          <li key={step} className="flex flex-col items-center gap-1.5 text-center" aria-current={current ? 'step' : undefined}>
+            <span
+              className={`grid size-8 place-items-center rounded-full border-2 text-xs font-semibold ${
+                done ? 'border-signal bg-signal text-signal-ink' : current ? 'border-signal bg-signal-soft text-signal' : 'border-rail-strong text-ink-faint'
+              }`}
+            >
+              {done ? <Check className="size-4" aria-hidden /> : i + 1}
+            </span>
+            <span className={`text-xs font-medium ${done || current ? 'text-ink' : 'text-ink-faint'}`}>{step}</span>
+            {current && <span className="text-[11px] text-ink-soft">{STEP_HELP[step]}</span>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
-  const viewOrderTracking = async (orderId: string, orderNumber: string) => {
-    setTrackingLoading(true);
-    setFailure(null);
-    try {
-      const res = await api.get(`/orders/${orderId}/tracking`, orderTrackingSchema);
-      setTracking(res);
-      toast({ title: `Order ${orderNumber}`, description: 'Tracking details loaded.' });
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setFailure(err);
-        toast({ title: 'Tracking failed', description: err.userMessage, variant: 'destructive' });
-      } else {
-        toast({ title: 'Tracking failed', description: 'Unknown error', variant: 'destructive' });
+function TrackingContent() {
+  const me = useUser();
+  const params = useSearchParams();
+  const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [show, setShow] = useState<'all' | 'buying' | 'selling' | 'active'>('active');
+  const [selectedId, setSelectedId] = useState<string | null>(params.get('order'));
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        setOrders((await api.get('/orders?limit=100', listSchema)).data);
+      } catch (err) {
+        setFailure(err instanceof ApiError ? err.userMessage : 'Unable to load your orders');
+      } finally {
+        setLoading(false);
       }
-    } finally {
-      setTrackingLoading(false);
-    }
-  };
+    })();
+  }, []);
 
-  const STATUS_LABELS: Record<string, { label: string; tone: 'neutral' | 'info' | 'ok' | 'danger' | 'signal' }> = {
-    Pending: { label: 'Pending', tone: 'neutral' },
-    Approved: { label: 'Approved', tone: 'info' },
-    Processing: { label: 'Processing', tone: 'info' },
-    Shipped: { label: 'Shipped', tone: 'info' },
-    Received: { label: 'Received', tone: 'ok' },
-    Completed: { label: 'Completed', tone: 'ok' },
-    Rejected: { label: 'Rejected', tone: 'danger' },
-    Cancelled: { label: 'Cancelled', tone: 'danger' },
-  };
+  const mine = me.organization?.id;
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (show === 'buying' && o.buyerOrganizationId !== mine) return false;
+      if (show === 'selling' && o.sellerOrganizationId !== mine) return false;
+      if (show === 'active' && !['Pending', 'Approved', 'Processing', 'Shipped'].includes(o.status)) return false;
+      if (!q) return true;
+      return (
+        o.orderNumber.toLowerCase().includes(q) ||
+        (o.sellerOrganizationName ?? '').toLowerCase().includes(q) ||
+        (o.buyerOrganizationName ?? '').toLowerCase().includes(q) ||
+        o.lines.some((l) => l.name.toLowerCase().includes(q) || l.sku.toLowerCase().includes(q))
+      );
+    });
+  }, [orders, search, show, mine]);
+
+  const open = useCallback(async (id: string) => {
+    setSelectedId(id);
+    setDetailLoading(true);
+    setFailure(null);
+    try {
+      const [order, tracking] = await Promise.all([
+        api.get(`/orders/${id}`, detailSchema),
+        api.get(`/orders/${id}/tracking`, detailSchema.pick({ shipments: true })),
+      ]);
+      setDetail({ ...order, shipments: tracking.shipments });
+    } catch (err) {
+      setDetail(null);
+      setFailure(err instanceof ApiError ? err.userMessage : 'Unable to load tracking');
+    } finally {
+      setDetailLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (selectedId) void open(selectedId);
+    // Only load once for the id that came from the address bar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div>
-      <PageHeader
-        title="Order Tracking"
-        description="Track orders and product batches by order number or batch number."
-      />
+      <PageHeader title="Order tracking" description="Pick an order to see where it is, who has it and what happened so far." />
+      {failure && <Alert tone="danger" className="mb-4">{failure}</Alert>}
 
-      {failure && <Alert tone="danger" className="mb-6">{failure.userMessage}</Alert>}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+        <div>
+          <div className="mb-3 space-y-3">
+            <Select value={show} onValueChange={(v) => setShow(v as typeof show)} aria-label="Which orders to see">
+              <option value="active">Orders still on the way</option>
+              <option value="all">All my orders</option>
+              <option value="buying">Orders I am buying</option>
+              <option value="selling">Orders I am selling</option>
+            </Select>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search order number, company or product…"
+                aria-label="Search orders"
+                className="h-10 w-full rounded-sm border border-rail-strong bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-faint hover:border-ink-faint focus:border-signal focus:outline-none"
+              />
+            </div>
+            <p className="text-xs text-ink-soft">{shown.length} order{shown.length === 1 ? '' : 's'}</p>
+          </div>
 
-      <div className="mb-8">
-        <Card>
-          <CardHeader>
-            <CardTitle>Search Order or Batch</CardTitle>
-            <CardTitle className="text-xs text-ink-soft">Enter an order number, batch number, or scanned QR code</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSearch} noValidate className="flex flex-col sm:flex-row gap-3">
-              <div className="flex-1">
-                <Label>Order number, batch number, or QR code</Label>
-                <Input
-                  placeholder="e.g. ORD-ABC123 or BATCH-XYZ"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
+          {loading ? (
+            <div className="py-8 text-center text-sm text-ink-soft">Loading orders…</div>
+          ) : shown.length === 0 ? (
+            <EmptyState icon={PackageSearch} title="No orders here">
+              Change the filter above, or clear the search.
+            </EmptyState>
+          ) : (
+            <ul className="space-y-2 lg:max-h-[70dvh] lg:overflow-y-auto lg:pr-1">
+              {shown.map((o) => {
+                const selling = o.sellerOrganizationId === mine;
+                return (
+                  <li key={o.id}>
+                    <button
+                      type="button"
+                      onClick={() => void open(o.id)}
+                      aria-pressed={selectedId === o.id}
+                      className={`w-full rounded-md border p-3 text-left transition-colors ${
+                        selectedId === o.id ? 'border-signal bg-signal-soft' : 'border-rail bg-surface hover:bg-sunken'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-sm font-semibold text-ink">{o.orderNumber}</span>
+                        <Badge tone={tone(o.status)}>{o.status}</Badge>
+                      </div>
+                      <p className="mt-1 truncate text-sm text-ink-soft">
+                        {selling ? `To ${o.buyerOrganizationName ?? 'buyer'}` : `From ${o.sellerOrganizationName ?? 'supplier'}`}
+                      </p>
+                      <p className="mt-0.5 flex justify-between text-xs text-ink-faint">
+                        <span>{formatNpr(o.total)}</span>
+                        <span>{timeAgo(o.createdAt)}</span>
+                      </p>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        <div>
+          {detailLoading ? (
+            <ListSkeleton label="Loading tracking…" />
+          ) : !detail ? (
+            <Sheet>
+              <EmptyState icon={Truck} title="Choose an order">
+                Select an order on the left to see its progress, shipment and history.
+              </EmptyState>
+            </Sheet>
+          ) : (
+            <Sheet className="space-y-6 p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-2xl">{detail.orderNumber}</h2>
+                  <p className="text-sm text-ink-soft">
+                    {detail.sellerOrganizationName} → {detail.buyerOrganizationName} · {formatNpr(detail.total)}
+                  </p>
+                </div>
+                <Button size="sm" variant="secondary" asChild>
+                  <Link href={`/orders/${detail.id}`}>
+                    <ExternalLink className="mr-1 size-3.5" /> Open full order
+                  </Link>
+                </Button>
               </div>
-              <Button type="submit" loading={searching}>
-                {searching ? 'Searching...' : 'Search'}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
 
-      {results.length > 0 && (
-        <div className="mb-8">
-          <Card>
-            <CardHeader>
-              <CardTitle>Search Results ({results.length})</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="overflow-x-auto">
+              <Progress status={detail.status} />
+
+              {detail.shipments.length > 0 && (
+                <div>
+                  <h3 className="mb-2 text-sm font-semibold text-ink">Shipment</h3>
+                  {detail.shipments.map((s) => (
+                    <div key={s.id} className="grid gap-3 rounded-md border border-rail p-3 text-sm sm:grid-cols-4">
+                      <div><p className="text-xs text-ink-soft">Status</p><Badge tone={tone(s.status === 'delivered' ? 'Received' : 'Shipped')}>{s.status}</Badge></div>
+                      <div><p className="text-xs text-ink-soft">Carrier</p><p>{s.carrier ?? '—'}</p></div>
+                      <div><p className="text-xs text-ink-soft">Tracking number</p><p className="font-mono">{s.trackingNumber ?? '—'}</p></div>
+                      <div><p className="text-xs text-ink-soft">{s.deliveredAt ? 'Delivered' : 'Dispatched'}</p><p>{s.deliveredAt || s.dispatchedAt ? formatDateTime((s.deliveredAt ?? s.dispatchedAt) as string) : '—'}</p></div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div>
+                <h3 className="mb-2 text-sm font-semibold text-ink">Items</h3>
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-rail bg-sunken/40 text-xs font-semibold uppercase tracking-wider text-ink-soft">
-                    <tr>
-                      <th className="px-4 py-3">Type</th>
-                      <th className="px-4 py-3">Number</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3">Organization</th>
-                      <th className="px-4 py-3">Created</th>
-                      <th className="px-4 py-3">Action</th>
-                    </tr>
+                  <thead className="border-b border-rail text-xs uppercase tracking-wider text-ink-soft">
+                    <tr><th className="py-2">Product</th><th className="py-2 text-right">Ordered</th><th className="py-2 text-right">Shipped</th><th className="py-2 text-right">Received</th></tr>
                   </thead>
                   <tbody className="divide-y divide-rail">
-                    {results.map((item) => (
-                      <tr key={item.id} className="hover:bg-sunken/20 cursor-pointer" onClick={() => {
-                        if (item.type === 'order') {
-                          void viewOrderTracking(item.id, item.number!);
-                        }
-                      }}>
-                        <td className="px-4 py-3">
-                          {item.type === 'order' ? (
-                            <Badge tone="info">Order</Badge>
-                          ) : (
-                            <Badge tone="neutral">Batch</Badge>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 font-mono text-sm">
-                          {(item as any).number ?? (item as any).batchNumber ?? '-'}
-                        </td>
-                        <td className="px-4 py-3">
-                          {item.status ? (
-                            <Badge
-                              tone={STATUS_LABELS[item.status]?.tone ?? 'neutral'}
-                            >
-                              {STATUS_LABELS[item.status]?.label ?? item.status}
-                            </Badge>
-                          ) : (
-                            <span className="text-ink-soft">-</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-ink-soft">
-                          {item.orgId ? item.orgId.slice(0, 8) + '...' : '-'}
-                        </td>
-                        <td className="px-4 py-3 text-xs text-ink-soft">
-                          {item.createdAt ? formatDateTime(item.createdAt) : '-'}
-                        </td>
-                        <td className="px-4 py-3">
-                          <Button variant="secondary" size="sm" onClick={(e) => {
-                            e.stopPropagation();
-                            if (item.type === 'order') void viewOrderTracking(item.id, item.number!);
-                          }}>
-                            Track
-                          </Button>
-                        </td>
+                    {detail.lines.map((l) => (
+                      <tr key={l.id}>
+                        <td className="py-2"><div className="font-medium text-ink">{l.name}</div><div className="font-mono text-xs text-ink-soft">{l.sku}</div></td>
+                        <td className="py-2 text-right">{l.quantity} {l.unit}</td>
+                        <td className="py-2 text-right">{l.shippedQuantity ?? 0}</td>
+                        <td className="py-2 text-right">{l.receivedQuantity ?? 0}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
 
-      {tracking && (
-        <div className="mb-8">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle>Order Tracking: {tracking.orderNumber}</CardTitle>
-              <Button variant="secondary" onClick={() => setTracking(null)}>
-                <X className="mr-1.5 size-4" /> Close
-              </Button>
-            </CardHeader>
-            <CardContent>
-              <div className="grid gap-6 lg:grid-cols-4">
-                {/* Order Info */}
-                <div className="lg:col-span-2">
-                  <div className="space-y-4">
-                    <div className="bg-sunken rounded-sm p-4">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs text-ink-soft">Order Number</span>
-                        <span className="font-mono text-sm">{tracking.orderNumber}</span>
-                      </div>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs text-ink-soft">Buyer</span>
-                        <span className="text-sm">{tracking.buyerType}</span>
-                      </div>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs text-ink-soft">Seller</span>
-                        <span className="text-sm">{tracking.sellerType}</span>
-                      </div>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs text-ink-soft">Order Date</span>
-                        <span className="text-sm">{formatDateTime(tracking.orderDate)}</span>
-                      </div>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs text-ink-soft">Total</span>
-                        <span className="font-medium text-sm">{formatNpr(tracking.total)}</span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs text-ink-soft">Payment</span>
-                        <span className="text-sm">{tracking.paymentMethod}</span>
-                      </div>
-                    </div>
-
-                    <p className="text-xs text-ink-soft font-medium mb-2">Current Status</p>
-                    <Badge
-                      tone={STATUS_LABELS[tracking.status]?.tone ?? 'neutral'}
-                      className="text-sm"
-                    >
-                      {STATUS_LABELS[tracking.status]?.label ?? tracking.status}
-                    </Badge>
-                  </div>
-                </div>
-
-                {/* Shipment Info */}
-                {tracking.shipment && (
-                  <div className="lg:col-span-2">
-                    <Card>
-                      <CardHeader>
-                        <CardTitle>Shipment</CardTitle>
-                      </CardHeader>
-                      <CardContent className="space-y-4">
-                        <div className="grid gap-4 sm:grid-cols-2">
-                          <div>
-                            <p className="text-xs text-ink-soft">Status</p>
-                            <Badge>{tracking.shipment.status}</Badge>
-                          </div>
-                          <div>
-                            <p className="text-xs text-ink-soft">Tracking Number</p>
-                            <p className="text-sm font-mono">{tracking.shipment.trackingNumber ?? 'N/A'}</p>
-                          </div>
-                          <div>
-                            <p className="text-xs text-ink-soft">Carrier</p>
-                            <p className="text-sm">{tracking.shipment.carrier ?? 'N/A'}</p>
-                          </div>
-                          <div>
-                            <p className="text-xs text-ink-soft">Dispatched</p>
-                            <p className="text-sm">{tracking.shipment.dispatchedAt ? formatDateTime(tracking.shipment.dispatchedAt) : 'N/A'}</p>
-                          </div>
-                          <div>
-                            <p className="text-xs text-ink-soft">Delivered</p>
-                            <p className="text-sm">{tracking.shipment.deliveredAt ? formatDateTime(tracking.shipment.deliveredAt) : 'N/A'}</p>
-                          </div>
-                          <div>
-                            <p className="text-xs text-ink-soft">Expected</p>
-                            <p className="text-sm">{tracking.shipment.expectedDate ? formatDateTime(tracking.shipment.expectedDate) : 'N/A'}</p>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </div>
-                )}
-
-                {/* Status Trail */}
-                <div className="lg:col-span-2">
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Status Trail</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="space-y-4">
-                        {tracking.statusTrail.map((entry: any) => (
-                          <div key={entry.id} className="relative flex items-start gap-3 pl-4">
-                            <div className="absolute left-0 top-1 w-2 h-2 rounded-full border-2 border-rail flex items-center justify-center">
-                              <div className="w-1 h-1 rounded-full bg-ink" />
-                            </div>
-                            <div className="relative">
-                              <span className="text-xs text-ink-soft block">
-                                {entry.fromStatus ? entry.fromStatus : 'Order Created'} → {entry.toStatus}
-                              </span>
-                              <span className="text-xs text-ink font-mono">{entry.createdAt}</span>
-                              <p className="text-xs text-ink-soft">{entry.reason ?? ''}</p>
-                              <p className="text-xs text-ink-soft">{entry.actorName}</p>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </CardContent>
-                  </Card>
-                </div>
-
-                {/* Items */}
-                <div className="lg:col-span-2">
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Order Items</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left text-xs">
-                          <thead className="border-b border-rail text-ink-soft">
-                            <tr>
-                              <th className="px-2 py-2">Product</th>
-                              <th className="px-2 py-2 text-right">Qty</th>
-                              <th className="px-2 py-2 text-right">Shipped</th>
-                              <th className="px-2 py-2 text-right">Received</th>
-                              <th className="px-2 py-2 text-right">Price</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-rail">
-                            {tracking.items.map((item: any) => (
-                              <tr key={item.id} className="hover:bg-sunken/20">
-                                <td className="px-2 py-2">
-                                  <div className="text-sm">{item.name}</div>
-                                  <div className="text-xs text-ink-soft">{item.sku}</div>
-                                </td>
-                                <td className="px-2 py-2 text-right text-sm">{item.quantity}</td>
-                                <td className="px-2 py-2 text-right text-sm">{item.shippedQuantity}</td>
-                                <td className="px-2 py-2 text-right text-sm">
-                                  {item.receivedQuantity}
-                                  {item.discrepancyQuantity > 0 ? ` (-${item.discrepancyQuantity})` : ''}
-                                </td>
-                                <td className="px-2 py-2 text-right text-sm">{item.lineTotal}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </div>
+              <div>
+                <h3 className="mb-3 text-sm font-semibold text-ink">History</h3>
+                <ol className="space-y-3 border-l-2 border-rail pl-4">
+                  {[...detail.statusHistory].reverse().map((h) => (
+                    <li key={h.id} className="relative">
+                      <span className="absolute -left-[1.4rem] top-1.5 size-2.5 rounded-full bg-signal" aria-hidden />
+                      <p className="text-sm font-medium text-ink">{h.toStatus}</p>
+                      <p className="text-xs text-ink-soft">
+                        {h.actorName ?? 'System'} · {formatDateTime(h.createdAt)}
+                        {h.reason ? ` · ${h.reason}` : ''}
+                      </p>
+                    </li>
+                  ))}
+                </ol>
               </div>
-            </CardContent>
-          </Card>
+            </Sheet>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }
 
-export default function TrackingPageWrapper() {
+export default function TrackingPage() {
   return (
     <RequirePermission anyOf={['order.view']}>
-      <TrackingPage />
+      <TrackingContent />
     </RequirePermission>
   );
 }

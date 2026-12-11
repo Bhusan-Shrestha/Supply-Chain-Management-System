@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Request, Response, NextFunction } from 'express';
 import {
-  authenticate, requireAuth, requirePermission, requireRole, notFound, errorHandler,
+  authenticate, requireAuth, requirePermission, notFound, errorHandler,
 } from './auth.js';
 import { jwt } from '../utils/jwt.js';
 
@@ -147,44 +147,6 @@ describe('requirePermission', () => {
     const next = makeNext();
 
     requirePermission('order.view')(req, res as any, next);
-
-    expect(next).toHaveBeenCalledTimes(1);
-    const err = next.mock.calls[0][0];
-    expect(err.statusCode).toBe(401);
-  });
-});
-
-describe('requireRole', () => {
-  it('calls next when user kind matches a required role', () => {
-    const req = makeReq({ user: { kind: 'retailer' } });
-    const res = makeRes();
-    const next = makeNext();
-
-    requireRole('retailer', 'wholesaler')(req, res as any, next);
-
-    expect(next).toHaveBeenCalledTimes(1);
-    expect(next.mock.calls[0][0]).toBeUndefined();
-  });
-
-  it('calls next with 403 when user kind matches no required role', () => {
-    const req = makeReq({ user: { kind: 'customer' } });
-    const res = makeRes();
-    const next = makeNext();
-
-    requireRole('retailer', 'wholesaler')(req, res as any, next);
-
-    expect(next).toHaveBeenCalledTimes(1);
-    const err = next.mock.calls[0][0];
-    expect(err.statusCode).toBe(403);
-    expect(err.message).toBe('Insufficient role');
-  });
-
-  it('calls next with 401 when no user', () => {
-    const req = makeReq({});
-    const res = makeRes();
-    const next = makeNext();
-
-    requireRole('retailer')(req, res as any, next);
 
     expect(next).toHaveBeenCalledTimes(1);
     const err = next.mock.calls[0][0];

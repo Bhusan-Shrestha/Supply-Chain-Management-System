@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { MapPin, Plus, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -216,7 +217,7 @@ function AddressesContent() {
       {failure && <Alert tone="danger">{failure}</Alert>}
 
       {loading ? (
-        <div className="py-12 text-center text-sm text-ink-soft">Loading addresses...</div>
+        <ListSkeleton label="Loading addresses..." />
       ) : addresses.length === 0 ? (
         <EmptyState icon={MapPin} title="No addresses saved">
           Add your delivery addresses to speed up checkout.
@@ -267,8 +268,8 @@ function AddressesContent() {
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
-          <div className="w-full max-w-md rounded-sm border border-rail-strong bg-surface shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
                 <SheetTitle>{editId ? 'Edit Address' : 'Add Address'}</SheetTitle>
