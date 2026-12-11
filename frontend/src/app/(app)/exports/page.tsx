@@ -175,7 +175,6 @@ function ExportsContent() {
                     <span className="font-medium text-ink">{TYPE_LABEL[exp.type] ?? exp.type}</span>
                     <span className="text-xs text-ink-soft">· {REPORT_LABEL[exp.reportType] ?? exp.reportType}</span>
                   </div>
-                  <p className="text-sm text-ink-soft font-mono">{exp.id.slice(0, 8)}</p>
                   <p className="text-sm text-ink-soft">{formatDateTime(exp.createdAt)}</p>
                 </div>
                 <div className="flex items-end gap-2">

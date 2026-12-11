@@ -1,19 +1,20 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
+import Link from 'next/link';
 import { z } from 'zod';
-import { Factory, ClipboardList, Package, Truck, X, ArrowLeft } from 'lucide-react';
+import { Package } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Sheet, SheetBody, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
-import Link from 'next/link';
+import { useProductOptions } from '@/features/reference/use-options';
 
 const productionSchema = z.object({
   id: z.string(),
@@ -23,6 +24,13 @@ const productionSchema = z.object({
   outputBatchId: z.string().nullable(),
   wastage: z.number(),
   createdAt: z.string(),
+  // Joined by the API so the page never has to print a raw UUID.
+  bomVersion: z.string().nullable().optional(),
+  finishedProductId: z.string().nullable().optional(),
+  finishedProductName: z.string().nullable().optional(),
+  finishedProductSku: z.string().nullable().optional(),
+  finishedProductUnit: z.string().nullable().optional(),
+  outputBatchNumber: z.string().nullable().optional(),
 });
 
 type Production = z.infer<typeof productionSchema>;
@@ -52,103 +60,145 @@ export default function ProductionDetailPage() {
   const [bom, setBom] = useState<Bom | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const canView = useCan('production.view');
+  const { name: productName } = useProductOptions();
 
-  useEffect(() => {
-    async function load() {
-      setLoading(true);
-      try {
-        const [prodRes, bomRes] = await Promise.all([
-          api.get(`/production/${productionId}`, productionSchema).catch(() => null),
-          api.get(`/boms`, z.object({ data: z.array(bomSchema) })).catch(() => ({ data: [] as Bom[] })),
-        ]);
+  const load = useCallback(async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const prod = await api.get(`/production/${productionId}`, productionSchema);
+      setProduction(prod);
 
-        if (prodRes) setProduction(prodRes);
-
-        // Find the BOM used by this production run
-        if (prodRes && bomRes.data.length > 0) {
-          const relatedBom = bomRes.data.find((b) => b.id === prodRes.bomId);
-          setBom(relatedBom ?? null);
-        }
-      } catch (err) {
-        if (err instanceof ApiError) setErrorMsg(err.userMessage);
-        else setErrorMsg('Failed to load production run');
-      } finally {
-        setLoading(false);
-      }
+      const boms = await api
+        .get('/boms?limit=100', z.object({ data: z.array(bomSchema) }))
+        .catch(() => ({ data: [] as Bom[] }));
+      setBom(boms.data.find((item) => item.id === prod.bomId) ?? null);
+    } catch (err) {
+      if (err instanceof ApiError) setErrorMsg(err.userMessage);
+      else setErrorMsg('Failed to load production run');
+    } finally {
+      setLoading(false);
     }
-    void load();
   }, [productionId]);
 
-  if (loading) return <div className="py-12 text-center text-sm text-ink-soft">Loading production run...</div>;
-  if (errorMsg || !production) return <Alert tone="danger">{errorMsg || 'Failed to load production run'}</Alert>;
+  useEffect(() => {
+    void load();
+  }, [load, reloadKey]);
+
+  if (loading) {
+    return <div className="py-12 text-center text-sm text-ink-soft">Loading production run...</div>;
+  }
+
+  if (errorMsg || !production) {
+    return (
+      <div className="space-y-4">
+        <Alert tone="danger">{errorMsg ?? 'Failed to load production run'}</Alert>
+        <Button variant="secondary" onClick={() => setReloadKey((key) => key + 1)}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
+  const productLabel =
+    production.finishedProductName ?? productName(production.finishedProductId ?? '');
+  const unit = production.finishedProductUnit ?? 'units';
 
   return (
     <div>
       <PageHeader
-        title={`Production Run ${production.id.slice(0, 8)}`}
-        description={`Output: ${production.outputQuantity} units · Wastage: ${production.wastage}`}
+        title={productLabel}
+        description={`Production run · ${production.bomVersion ?? 'BOM'} · ${formatDateTime(production.createdAt)}`}
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Link href="/production">
-              <Button variant="secondary">← Back to Production</Button>
-            </Link>
-          </div>
+          <Link href="/production">
+            <Button variant="secondary">← Back to Production</Button>
+          </Link>
         }
       />
 
       {canView ? (
         <div className="grid gap-6 lg:grid-cols-3">
-          <div className="col-span-2">
-            <div className="rounded-sm border border-rail p-6 bg-surface">
-              <dl className="grid gap-4 md:grid-cols-3">
-                <dt className="text-ink-soft text-sm">Production ID</dt>
-                <dd className="text-ink font-mono">{production.id}</dd>
-                <dt className="text-ink-soft text-sm">BOM ID</dt>
-                <dd className="text-ink font-mono">{production.bomId}</dd>
-                <dt className="text-ink-soft text-sm">Output Quantity</dt>
-                <dd className="text-ink font-medium">{production.outputQuantity.toLocaleString()} units</dd>
-                <dt className="text-ink-soft text-sm">Wastage</dt>
-                <dd className="text-ink font-medium">{production.wastage.toLocaleString()} units</dd>
-                <dt className="text-ink-soft text-sm">Output Batch ID</dt>
-                <dd className="text-ink font-mono">{production.outputBatchId}</dd>
-                <dt className="text-ink-soft text-sm">Organization ID</dt>
-                <dd className="text-ink font-mono">{production.organizationId}</dd>
-                <dt className="text-ink-soft text-sm">Created</dt>
-                <dd className="text-ink">{formatDateTime(production.createdAt)}</dd>
-              </dl>
-            </div>
+          <div className="lg:col-span-2">
+            <Sheet>
+              <SheetHeader>
+                <SheetTitle>Output</SheetTitle>
+              </SheetHeader>
+              <SheetBody>
+                <dl className="grid gap-5 sm:grid-cols-3">
+                  <div>
+                    <dt className="text-xs uppercase tracking-wider text-ink-soft">Product</dt>
+                    <dd className="mt-1 font-medium text-ink">{productLabel}</dd>
+                    <dd className="font-mono text-xs text-ink-soft">
+                      {production.finishedProductSku ?? '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wider text-ink-soft">Quantity</dt>
+                    <dd className="mt-1 font-medium text-ink">
+                      {production.outputQuantity.toLocaleString()} {unit}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wider text-ink-soft">Wastage</dt>
+                    <dd className="mt-1 font-medium text-ink">
+                      {production.wastage.toLocaleString()} {unit}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wider text-ink-soft">Output batch</dt>
+                    <dd className="mt-1 font-mono text-sm text-ink">
+                      {production.outputBatchNumber ?? 'Batch recorded'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wider text-ink-soft">BOM version</dt>
+                    <dd className="mt-1 font-mono text-sm text-ink">
+                      {production.bomVersion ?? '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wider text-ink-soft">Run at</dt>
+                    <dd className="mt-1 text-sm text-ink">{formatDateTime(production.createdAt)}</dd>
+                  </div>
+                </dl>
+              </SheetBody>
+            </Sheet>
           </div>
 
-          <div className="col-span-1">
-            <div className="rounded-sm border border-rail p-6 bg-surface">
-              <h3 className="text-sm font-semibold text-ink mb-4">Bill of Materials</h3>
-              {bom ? (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2 mb-2">
-                    <Package className="size-4 text-ink-soft" />
-                    <span className="text-sm font-medium text-ink">BOM Version: {bom.version}</span>
-                  </div>
-                  {bom.lines.length > 0 ? (
-                    <ul className="space-y-2">
-                      {bom.lines.map((line, idx) => (
-                        <li key={idx} className="flex justify-between items-center p-2 rounded-sm border border-rail bg-surface/50">
-                          <span className="text-xs font-mono text-ink-soft">{line.componentProductId}</span>
-                          <span className="text-xs font-medium text-ink">{line.quantity}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                      <p className="text-xs text-ink-soft">No BOM lines defined.</p>
-                    )}
-                </div>
-              ) : (
-                <EmptyState icon={Package} title="BOM not found">
-                  The BOM referenced by this production run could not be loaded.
-                </EmptyState>
-              )}
-            </div>
+          <div>
+            <Sheet>
+              <SheetHeader>
+                <SheetTitle>Components consumed</SheetTitle>
+              </SheetHeader>
+              <SheetBody>
+                {bom && bom.lines.length > 0 ? (
+                  <ul className="space-y-2">
+                    {bom.lines.map((line, index) => (
+                      <li
+                        key={`${line.componentProductId}-${index}`}
+                        className="flex items-center justify-between gap-3 rounded-sm border border-rail bg-surface p-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-ink">
+                            {productName(line.componentProductId)}
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-sm font-semibold text-ink-soft">
+                          × {line.quantity.toLocaleString()}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <EmptyState icon={Package} title="BOM not found">
+                    The components used by this run could not be loaded.
+                  </EmptyState>
+                )}
+              </SheetBody>
+            </Sheet>
           </div>
         </div>
       ) : (

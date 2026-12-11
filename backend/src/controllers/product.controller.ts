@@ -7,7 +7,11 @@ import { z } from 'zod';
 
 const crypto = { randomUUID };
 
-const PRODUCT_ITEM_TYPES = ['food', 'steel', 'other'] as const;
+/**
+ * Item type is free text so an organization can add its own category.
+ * "material", "food" and "other" are suggested presets in the UI, not a closed list.
+ */
+const itemTypeSchema = z.string().trim().min(1).max(40);
 
 const productFields = {
   categoryId: z.string().uuid().optional(),
@@ -19,7 +23,7 @@ const productFields = {
   vatApplicable: z.boolean().default(true),
   moq: z.number().int().min(1).default(1),
   active: z.boolean().default(true),
-  itemType: z.enum(PRODUCT_ITEM_TYPES).default('other'),
+  itemType: itemTypeSchema.default('material'),
   manufacturingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
 };
@@ -35,7 +39,7 @@ const updateProductInput = z.strictObject({
   vatApplicable: z.boolean().optional(),
   moq: z.number().int().min(1).optional(),
   active: z.boolean().optional(),
-  itemType: z.enum(PRODUCT_ITEM_TYPES).optional(),
+  itemType: itemTypeSchema.optional(),
   manufacturingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
 });
@@ -45,7 +49,7 @@ function assertProductDates(input: {
   manufacturingDate?: string | null;
   expiryDate?: string | null;
 }) {
-  if (input.itemType === 'food' && !input.expiryDate) {
+  if (input.itemType?.toLowerCase() === 'food' && !input.expiryDate) {
     throw Object.assign(new Error('Expiry date is required for food items'), {
       statusCode: 400,
       isOperational: true,

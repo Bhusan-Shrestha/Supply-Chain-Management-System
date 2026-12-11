@@ -28,13 +28,29 @@ export const authModel = {
       `SELECT u.id, u.name, u.email, u.phone, u.kind, u.organization_id, u.active,
                u.verified, u.locked, u.locked_until, u.failed_attempts,
                u.verification_token_hash, u.reset_token_hash, u.reset_token_expires_at,
-               u.permissions, o.name AS organization_name, o.type AS organization_type
+               u.permissions, u.created_at, u.updated_at,
+               o.name AS organization_name, o.type AS organization_type
           FROM users u
            LEFT JOIN organizations o ON u.organization_id = o.id
          WHERE u.id = $1`,
       [userId],
     );
     return result.rows.length ? (camelizeKeys(result.rows[0]) as DbUser) : null;
+  },
+
+  /**
+   * Read only the password hash of one user.
+   *
+   * This is deliberately separate from `findById`: the profile queries never load the
+   * hash, so a careless `res.json(user)` can never ship it to a browser. Only the
+   * change-password route needs it.
+   */
+  async getPasswordHash(userId: string): Promise<string | null> {
+    const result = await pool.query<{ password_hash: string }>(
+      'SELECT password_hash FROM users WHERE id = $1',
+      [userId],
+    );
+    return result.rows[0]?.password_hash ?? null;
   },
 
   /** Record a failed login attempt and lock after 5 failures. */
@@ -140,11 +156,11 @@ export const authModel = {
   },
 
   /** Create an organization user. */
-  async createOrgUser(id: string, orgId: string, name: string, email: string, passwordHash: string, permissions: string[], kind: 'manufacturer' | 'wholesaler' | 'retailer', verified = false): Promise<void> {
+  async createOrgUser(id: string, orgId: string, name: string, email: string, passwordHash: string, permissions: string[], kind: 'manufacturer' | 'wholesaler' | 'retailer', verified = false, phone: string | null = null): Promise<void> {
     await pool.query(
-      `INSERT INTO users (id, name, email, password_hash, kind, organization_id, permissions, verified, active, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, NOW(), NOW())`,
-      [id, name, email.toLowerCase(), passwordHash, kind, orgId, JSON.stringify(permissions), verified],
+      `INSERT INTO users (id, name, email, phone, password_hash, kind, organization_id, permissions, verified, active, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, NOW(), NOW())`,
+      [id, name, email.toLowerCase(), phone, passwordHash, kind, orgId, JSON.stringify(permissions), verified],
     );
   },
 

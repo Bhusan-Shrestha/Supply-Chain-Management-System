@@ -22,13 +22,11 @@ router.use('/auth/register', registerRateLimiter);
 // --- General API rate limiting for read-only session endpoints ---
 router.use('/auth/logout', apiRateLimiter);
 router.use('/auth/me', apiRateLimiter);
-router.use('/me', apiRateLimiter);
 
 router.post('/auth/login', authController.login);
 router.post('/auth/refresh', authController.refresh);
 router.post('/auth/logout', authController.logout);
 router.get('/auth/me', authenticate, requireAuth, authController.me);
-router.get('/me', authenticate, requireAuth, authController.me);
 
 // Public registration
 router.post('/auth/register/organization', authController.registerOrganization);

@@ -114,7 +114,7 @@ export const orderModel = {
     const result = await pool.query(queryStr, params);
     return {
       data: camelizeRows(result.rows),
-      meta: { total, limit, offset },
+      meta: { total, limit, offset, page: Math.floor(offset / Math.max(limit, 1)) + 1 },
     };
   },
 
@@ -686,7 +686,8 @@ export const orderModel = {
        FROM products p
        JOIN LATERAL (SELECT quantity FROM unnest($2::uuid[], $3::int[]) WITH ORDINALITY AS t(productId, quantity, ord) WHERE t.productId = p.id) l ON true
        WHERE p.id = ANY($1) AND p.organization_id = $4 AND p.active = true`,
-      [productIds, quantities, quantities, sellerOrgId],
+      // $1 feeds ANY(), $2/$3 feed unnest(uuid[], int[]), $4 scopes the seller catalog.
+      [productIds, productIds, quantities, sellerOrgId],
     );
 
     const pricedLines = result.rows.map((row) => {

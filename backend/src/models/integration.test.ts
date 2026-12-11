@@ -1,27 +1,37 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, vi, vitest } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { Pool } from 'pg';
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { config } from '../config/index.js';
 import { orderModel } from './order.model.js';
 
 // Integration tests against a real PostgreSQL database.
-// Requires PostgreSQL to be running on localhost:5432 (e.g., via:
-//   docker run --name scms-test-postgres -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=scms_test -p 5432:5432 -d postgres:17)
-// The migration SQL (backend/migrations/001_init.sql) is applied before tests run.
+//
+// They run only when PGDATABASE names a test database (a name ending in _test).
+// This guard exists because the tests DELETE every order, product and organization
+// between cases: pointing them at a development database would wipe real local data.
+//
+// Run them locally against the Docker Postgres:
+//   PGDATABASE=scms_test pnpm exec vitest run backend/src/models/integration.test.ts
+//
+// GitHub Actions sets PGDATABASE=scms_test and starts a postgres:17 service.
+// Every migration in backend/migrations is applied in filename order, the same way
+// backend/src/db/bootstrap.ts applies them at startup.
 
-const DB_USER = process.env.PGUSER ?? 'postgres';
-const DB_PASSWORD = process.env.PGPASSWORD ?? 'postgres';
-const DB_NAME = process.env.PGDATABASE ?? 'scms_test';
-const DB_HOST = process.env.PGHOST ?? 'localhost';
-const DB_PORT = parseInt(process.env.PGPORT ?? '5432', 10);
+const DB_USER = config.PGUSER;
+const DB_PASSWORD = config.PGPASSWORD;
+const DB_NAME = config.PGDATABASE;
+const DB_HOST = config.PGHOST;
+const DB_PORT = config.PGPORT;
+const IS_TEST_DATABASE = /(^|_)test($|_)/.test(DB_NAME);
 
 let pool: Pool | null = null;
 let dbAvailable = false;
 
-const MIGRATION_PATH = path.resolve(__dirname, '../../migrations/001_init.sql');
+const MIGRATIONS_DIR = path.resolve(__dirname, '../../migrations');
 
-async function runMigration(): Promise<void> {
+async function ensureDatabase(): Promise<void> {
   const adminPool = new Pool({
     host: DB_HOST,
     port: DB_PORT,
@@ -31,14 +41,20 @@ async function runMigration(): Promise<void> {
   });
 
   try {
-    await adminPool.query(`CREATE DATABASE ${DB_NAME}`);
-  } catch {
+    const existing = await adminPool.query('SELECT 1 FROM pg_database WHERE datname = $1', [DB_NAME]);
+    if (existing.rowCount === 0) {
+      if (!/^[a-z_][a-z0-9_]*$/i.test(DB_NAME)) {
+        throw new Error(`Unsafe database name for integration tests: ${DB_NAME}`);
+      }
+      await adminPool.query(`CREATE DATABASE "${DB_NAME}"`);
+    }
+  } finally {
     await adminPool.end();
-    return;
   }
-  await adminPool.end();
+}
 
-  const sql = fs.readFileSync(MIGRATION_PATH, 'utf8');
+async function runMigrations(): Promise<void> {
+  await ensureDatabase();
 
   pool = new Pool({
     host: DB_HOST,
@@ -48,22 +64,58 @@ async function runMigration(): Promise<void> {
     database: DB_NAME,
   });
 
-  const statements = sql.split(';').filter((s) => s.trim().length > 0);
-  for (const stmt of statements) {
-    await pool.query(stmt);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      filename TEXT PRIMARY KEY,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  const filenames = fs
+    .readdirSync(MIGRATIONS_DIR)
+    .filter((filename) => /^\d+_.+\.sql$/.test(filename))
+    .sort();
+
+  for (const filename of filenames) {
+    const applied = await pool.query('SELECT 1 FROM schema_migrations WHERE filename = $1', [filename]);
+    if (applied.rowCount) continue;
+
+    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, filename), 'utf8');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      // pg runs a multi-statement string as one implicit transaction body, which keeps
+      // dollar-quoted DO blocks (016_remove_warehouses.sql) intact.
+      await client.query(sql);
+      await client.query('INSERT INTO schema_migrations (filename) VALUES ($1)', [filename]);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 }
 
 beforeAll(async () => {
+  if (!IS_TEST_DATABASE) {
+    console.warn(
+      `Skipping integration tests: PGDATABASE is "${DB_NAME}", which is not a test database. ` +
+        'Use a name ending in _test (for example PGDATABASE=scms_test).',
+    );
+    return;
+  }
+
   try {
-    await runMigration();
+    await runMigrations();
     dbAvailable = true;
   } catch (err) {
     console.warn('Skipping integration tests: PostgreSQL not available', (err as Error).message);
     dbAvailable = false;
     pool = null;
   }
-}, 60_000);
+}, 120_000);
 
 afterAll(async () => {
   if (pool) {
@@ -101,21 +153,21 @@ describe('Integration — Organization Lifecycle', () => {
     if (!pool) return;
 
     await pool.query(
-      `INSERT INTO organizations (id, name, type, pan_vat, status)
-       VALUES ($1, $2, $3, $4, 'pending')`,
+      `INSERT INTO organizations (id, name, type, pan_vat, verified)
+       VALUES ($1, $2, $3, $4, false)`,
       [orgId, 'Test Org', 'retailer', 'PAN123'],
     );
 
     await pool.query(
-      `INSERT INTO users (id, name, email, password_hash, kind, organization_id, approved, verified, active, permissions)
-       VALUES ($1, $2, $3, $4, $5, $6, true, true, true, $7)`,
+      `INSERT INTO users (id, name, email, password_hash, kind, organization_id, verified, active, permissions)
+       VALUES ($1, $2, $3, $4, $5, $6, true, true, $7)`,
       [adminUserId, 'Admin User', 'admin@test.org', 'hash', 'org_admin', orgId, '[]'],
     );
 
-    await pool.query(`UPDATE organizations SET status = 'approved' WHERE id = $1`, [orgId]);
+    await pool.query(`UPDATE organizations SET verified = true WHERE id = $1`, [orgId]);
 
-    const orgResult = await pool.query(`SELECT status FROM organizations WHERE id = $1`, [orgId]);
-    expect(orgResult.rows[0].status).toBe('approved');
+    const orgResult = await pool.query(`SELECT verified FROM organizations WHERE id = $1`, [orgId]);
+    expect(orgResult.rows[0].verified).toBe(true);
   });
 });
 
@@ -123,14 +175,14 @@ describe('Integration — Order State Machine', () => {
   beforeEach(async () => {
     if (!pool) return;
     await pool.query(
-      `INSERT INTO organizations (id, name, type, pan_vat, status)
-       VALUES ($1, $2, $3, $4, 'approved')`,
+      `INSERT INTO organizations (id, name, type, pan_vat, verified)
+       VALUES ($1, $2, $3, $4, true)`,
       [orgId, 'Test Org', 'retailer', 'PAN123'],
     );
 
     await pool.query(
-      `INSERT INTO users (id, name, email, password_hash, kind, organization_id, approved, verified, active, permissions)
-       VALUES ($1, $2, $3, $4, $5, $6, true, true, true, $7)`,
+      `INSERT INTO users (id, name, email, password_hash, kind, organization_id, verified, active, permissions)
+       VALUES ($1, $2, $3, $4, $5, $6, true, true, $7)`,
       [adminUserId, 'Admin User', 'admin@test.org', 'hash', 'org_admin', orgId, '[]'],
     );
 
@@ -154,7 +206,7 @@ describe('Integration — Order State Machine', () => {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [
         orderId, orderNumber, orgId, orgId, 'retailer',
-        orgId, 'retailer', 'Approved',
+        orgId, 'retailer', 'Pending',
         '10.00', '1.30', '11.30', randomUUID(),
       ],
     );
@@ -241,8 +293,8 @@ describe('Integration — Stock and FEFO', () => {
   beforeEach(async () => {
     if (!pool) return;
     await pool.query(
-      `INSERT INTO organizations (id, name, type, pan_vat, status)
-       VALUES ($1, $2, $3, $4, 'approved')`,
+      `INSERT INTO organizations (id, name, type, pan_vat, verified)
+       VALUES ($1, $2, $3, $4, true)`,
       [orgId, 'Test Org', 'retailer', 'PAN123'],
     );
 
@@ -257,7 +309,6 @@ describe('Integration — Stock and FEFO', () => {
     if (!pool) return;
 
     const batchId = randomUUID();
-    const warehouseId = randomUUID();
 
     await pool.query(
       `INSERT INTO batches (id, organization_id, product_id, batch_number, expiry_date, initial_quantity, current_quantity)
@@ -266,21 +317,15 @@ describe('Integration — Stock and FEFO', () => {
     );
 
     await pool.query(
-      `INSERT INTO warehouses (id, organization_id, name, code, location, capacity, active)
-       VALUES ($1, $2, $3, $4, $5, $6, true)`,
-      [warehouseId, orgId, 'Main Warehouse', 'WH-001', 'Kathmandu', 10000],
+      `INSERT INTO stock_balances (product_id, on_hand, reserved, available, updated_at)
+       VALUES ($1, $2, $3, $4, NOW())`,
+      [productId, 100, 0, 100],
     );
 
     await pool.query(
-      `INSERT INTO stock_balances (product_id, warehouse_id, on_hand, reserved, available, updated_at)
-       VALUES ($1, $2, $3, $4, $5, NOW())`,
-      [productId, warehouseId, 100, 0, 100],
-    );
-
-    await pool.query(
-      `INSERT INTO stock_movements (id, organization_id, product_id, warehouse_id, batch_id, type, quantity, reference, reason)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [randomUUID(), orgId, productId, warehouseId, batchId, 'IN', 50, 'PO-100', 'Purchase receipt'],
+      `INSERT INTO stock_movements (id, organization_id, product_id, batch_id, type, quantity, reference, reason)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [randomUUID(), orgId, productId, batchId, 'IN', 50, 'PO-100', 'Purchase receipt'],
     );
 
     await pool.query(
@@ -291,7 +336,7 @@ describe('Integration — Stock and FEFO', () => {
     const batch = await pool.query(`SELECT current_quantity FROM batches WHERE id = $1`, [batchId]);
     expect(batch.rows[0].current_quantity).toBe(150);
 
-    const balance = await pool.query(`SELECT * FROM stock_balances WHERE product_id = $1 AND warehouse_id = $2`, [productId, warehouseId]);
+    const balance = await pool.query(`SELECT * FROM stock_balances WHERE product_id = $1`, [productId]);
     expect(balance.rows[0].on_hand).toBe(100);
     expect(balance.rows[0].available).toBe(100);
   });
@@ -329,7 +374,7 @@ describe('Integration — Trade Rules', () => {
 
     const notAllowed = await pool.query(
       `SELECT allowed FROM trade_rules WHERE seller_organization_type = $1 AND buyer_organization_type = $2`,
-      ['manufacturer', 'customer'],
+      ['manufacturer', 'retailer'],
     );
     expect(notAllowed.rows[0].allowed).toBe(false);
   });
@@ -339,13 +384,13 @@ describe('Integration — Concurrency Tests', () => {
   beforeEach(async () => {
     if (!pool) return;
     await pool.query(
-      `INSERT INTO organizations (id, name, type, pan_vat, status)
-       VALUES ($1, $2, $3, $4, 'approved')`,
+      `INSERT INTO organizations (id, name, type, pan_vat, verified)
+       VALUES ($1, $2, $3, $4, true)`,
       [orgId, 'Test Org', 'retailer', 'PAN123'],
     );
     await pool.query(
-      `INSERT INTO users (id, name, email, password_hash, kind, organization_id, approved, verified, active, permissions)
-       VALUES ($1, $2, $3, $4, $5, $6, true, true, true, $7)`,
+      `INSERT INTO users (id, name, email, password_hash, kind, organization_id, verified, active, permissions)
+       VALUES ($1, $2, $3, $4, $5, $6, true, true, $7)`,
       [adminUserId, 'Admin User', 'admin@test.org', 'hash', 'org_admin', orgId, '[]'],
     );
     await pool.query(
@@ -358,16 +403,10 @@ describe('Integration — Concurrency Tests', () => {
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [randomUUID(), orgId, productId, 'BATCH-CONC', '2027-12-31', 10, 10],
     );
-    const concWHId = randomUUID();
     await pool.query(
-      `INSERT INTO warehouses (id, organization_id, name, code, location, capacity, active)
-       VALUES ($1, $2, $3, $4, $5, $6, true)`,
-      [concWHId, orgId, 'Main Warehouse', 'WH-CONC', 'Kathmandu', 10000],
-    );
-    await pool.query(
-      `INSERT INTO stock_balances (product_id, warehouse_id, on_hand, reserved, available, updated_at)
-       VALUES ($1, $2, $3, $4, $5, NOW())`,
-      [productId, concWHId, 10, 0, 10],
+      `INSERT INTO stock_balances (product_id, on_hand, reserved, available, updated_at)
+       VALUES ($1, $2, $3, $4, NOW())`,
+      [productId, 10, 0, 10],
     );
   });
 
@@ -420,44 +459,62 @@ describe('Integration — Concurrency Tests', () => {
     const quantityPerRequest = 2;
     const availableStock = 10;
 
-    const orderIds: string[] = [];
-    for (let i = 0; i < numConcurrent; i++) {
-      const oid = randomUUID();
-      await pool.query(
-        `INSERT INTO orders (id, order_number, organization_id, seller_organization_id,
-          seller_organization_type, buyer_organization_id, buyer_organization_type,
-          status, subtotal, vat_amount, total, idempotency_key)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-        [
-          oid, `ORD-CONC-${i}`, orgId, orgId, 'retailer',
-          orgId, 'retailer', 'Pending',
-          '20.00', '2.60', '22.60', randomUUID(),
-        ],
-      );
-      await pool.query(
-        `INSERT INTO order_lines (id, order_id, product_id, sku, name, unit, quantity, unit_price, line_subtotal, vat_applicable, vat_amount, line_total)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-        [randomUUID(), oid, productId, 'SKU-CONC', 'Concurrency Product', 'piece', quantityPerRequest, '10.00', '20.00', true, '2.60', '22.60'],
-      );
-      orderIds.push(oid);
-    }
-
-    const promises = orderIds.map(async (oid) => {
-      try {
-        await orderModel.transitionStatus(oid, 'Processing', 'Approved', 'seller', adminUserId, 'Admin User', 'Concurrent processing', orgId);
-        return { success: true, orderId: oid };
-      } catch (err) {
-        return { success: false, orderId: oid, error: (err as Error).message };
-      }
+    // createOrderWithStock is the real path used by POST /orders: it inserts the order,
+    // its lines and its stock reservation in one transaction. Firing six of them at once
+    // against ten units of stock must leave at most five winners.
+    const attempts = Array.from({ length: numConcurrent }, (_, index) => {
+      return orderModel
+        .createOrderWithStock(
+          {
+            id: randomUUID(),
+            orderNumber: `ORD-CONC-${index}`,
+            orgId,
+            createdBy: adminUserId,
+            sellerOrgId: orgId,
+            sellerOrgType: 'retailer',
+            buyerOrgId: orgId,
+            buyerOrgType: 'retailer',
+            subtotal: '20.00',
+            vatAmount: '2.60',
+            total: '22.60',
+            idempotencyKey: randomUUID(),
+          },
+          [
+            {
+              productId,
+              sku: 'SKU-CONC',
+              name: 'Concurrency Product',
+              unit: 'piece',
+              quantity: quantityPerRequest,
+              unitPrice: '10.00',
+              lineSubtotal: '20.00',
+              vatApplicable: true,
+              vatAmount: '2.60',
+              lineTotal: '22.60',
+            },
+          ],
+          { actorId: adminUserId, actorName: 'Admin User' },
+        )
+        .then(() => ({ success: true, error: '' }))
+        .catch((err: Error) => ({ success: false, error: err.message }));
     });
 
-    const results = await Promise.all(promises);
-    const successful = results.filter((r) => r.success);
-
+    const results = await Promise.all(attempts);
+    const successful = results.filter((result) => result.success);
     const totalReserved = successful.length * quantityPerRequest;
-    expect(totalReserved).toBeLessThanOrEqual(availableStock);
 
     expect(successful.length).toBeGreaterThan(0);
+    expect(totalReserved).toBeLessThanOrEqual(availableStock);
+
+    const balance = await pool.query(
+      `SELECT on_hand, reserved, available FROM stock_balances WHERE product_id = $1`,
+      [productId],
+    );
+    expect(balance.rows[0].reserved).toBe(totalReserved);
+    expect(balance.rows[0].available).toBe(availableStock - totalReserved);
+
+    const orders = await pool.query(`SELECT count(*) FROM orders WHERE order_number LIKE 'ORD-CONC-%'`);
+    expect(parseInt(orders.rows[0].count)).toBe(successful.length);
   });
 
   it('prevents duplicate order creation under concurrent requests', async () => {

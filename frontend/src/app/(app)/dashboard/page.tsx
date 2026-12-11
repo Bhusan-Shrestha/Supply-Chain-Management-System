@@ -46,7 +46,6 @@ const dashboardOrgSchema = z.object({
   }),
   counts: z.object({
     productCount: z.number(),
-    warehouseCount: z.number(),
     batchCount: z.number(),
     ordersThisMonth: z.number(),
     activeOrders: z.number(),
@@ -271,7 +270,7 @@ export default function DashboardPage() {
             <KpiCard
               title="Products"
               value={dashboard.counts.productCount}
-              delta={`${dashboard.counts.batchCount} batches · ${dashboard.counts.warehouseCount} warehouses`}
+              delta={`${dashboard.counts.batchCount} batches tracked`}
               icon={<Package className="size-4" aria-hidden />}
               tone="signal"
             />
@@ -326,7 +325,7 @@ export default function DashboardPage() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <CardTitle>Stock health</CardTitle>
-                <CardDescription>Units across your warehouses</CardDescription>
+                <CardDescription>Units in your organization&apos;s stock pool</CardDescription>
               </div>
               <CardLink href="/inventory">Inventory</CardLink>
             </div>
