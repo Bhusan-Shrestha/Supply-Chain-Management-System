@@ -19,7 +19,7 @@ const mockFindById = vi.hoisted(() => vi.fn());
 const mockEmailTaken = vi.hoisted(() => vi.fn());
 const mockPanVatTaken = vi.hoisted(() => vi.fn());
 const mockSetVerificationToken = vi.hoisted(() => vi.fn());
-const mockCreateOrgAdmin = vi.hoisted(() => vi.fn());
+const mockCreateOrgUser = vi.hoisted(() => vi.fn());
 const mockOrgCreate = vi.hoisted(() => vi.fn());
 const mockSignAccessToken = vi.hoisted(() => vi.fn(() => 'access-token-123'));
 const mockSignRefreshToken = vi.hoisted(() => vi.fn(() => 'refresh-token-456'));
@@ -37,7 +37,7 @@ vi.mock('../models/auth.model.js', () => ({
     findSession: mockFindSession,
     findById: mockFindById,
     emailTaken: mockEmailTaken,
-    createOrgAdmin: mockCreateOrgAdmin,
+    createOrgUser: mockCreateOrgUser,
     setVerificationToken: mockSetVerificationToken,
   },
 }));
@@ -144,7 +144,7 @@ describe('authController.login', () => {
 
   it('records failed attempt and rejects on wrong password', async () => {
     mockFindByEmail.mockResolvedValue({
-      id: USER_ID, active: true, locked: false, approved: true, verified: true,
+      id: USER_ID, active: true, locked: false, verified: true,
       passwordHash: await hashPassword('correct'),
     });
     const res = makeRes();
@@ -156,9 +156,9 @@ describe('authController.login', () => {
 
   it('issues tokens on successful login', async () => {
     mockFindByEmail.mockResolvedValue({
-      id: USER_ID, active: true, locked: false, approved: true, verified: true,
+      id: USER_ID, active: true, locked: false, verified: true,
       passwordHash: await hashPassword('correct'),
-      email: 'a@b.com', kind: 'org_admin', organizationId: ORG_ID,
+      email: 'a@b.com', kind: 'manufacturer', organizationId: ORG_ID,
     });
     mockGetPermissions.mockResolvedValue(['product.view']);
     mockCreateSession.mockResolvedValue(SESSION_ID);
@@ -196,18 +196,18 @@ describe('authController.logout', () => {
 describe('authController.me', () => {
   it('returns the current user session', async () => {
     const req = makeReq({
-      user: { id: USER_ID, email: 'a@b.com', kind: 'org_admin', organizationId: ORG_ID, permissions: ['product.view'] },
+      user: { id: USER_ID, email: 'a@b.com', kind: 'manufacturer', organizationId: ORG_ID, permissions: ['product.view'] },
     });
     const res = makeRes();
     await authController.me(req, res);
     expect(res.json).toHaveBeenCalledWith({
-      id: USER_ID, email: 'a@b.com', kind: 'org_admin', organizationId: ORG_ID, permissions: ['product.view'],
+      id: USER_ID, email: 'a@b.com', kind: 'manufacturer', organizationId: ORG_ID, permissions: ['product.view'],
     });
   });
 });
 
 describe('authController.registerOrganization', () => {
-  it('creates an organization and org admin user', async () => {
+  it('creates an organization and org user', async () => {
     mockPanVatTaken.mockResolvedValue(false);
     mockEmailTaken.mockResolvedValue(false);
     mockOrgCreate.mockResolvedValue(undefined);

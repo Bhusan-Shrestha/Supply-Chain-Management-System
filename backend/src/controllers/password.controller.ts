@@ -40,16 +40,16 @@ export const passwordController = {
     try {
       payload = verifyEmailVerificationToken(token);
     } catch {
-      throw Object.assign(new Error('Invalid or expired verification token'), { statusCode: 400, isOperational: true });
+      throw Object.assign(new Error('Invalid or expired verification token'), { statusCode: 400, isOperational: true, code: 'invalid_verification_token' });
     }
     if (payload.payload.type !== 'email_verification') {
-      throw Object.assign(new Error('Invalid token type'), { statusCode: 400, isOperational: true });
+      throw Object.assign(new Error('Invalid token type'), { statusCode: 400, isOperational: true, code: 'invalid_token_type' });
     }
     const user = await authModel.findById(payload.payload.sub);
-    if (!user) throw Object.assign(new Error('User not found'), { statusCode: 404, isOperational: true });
+    if (!user) throw Object.assign(new Error('User not found'), { statusCode: 404, isOperational: true, code: 'user_not_found' });
     const tokenHash = createHash('sha256').update(token).digest('hex');
     if (user.verificationTokenHash !== tokenHash) {
-      throw Object.assign(new Error('Invalid verification token'), { statusCode: 400, isOperational: true });
+      throw Object.assign(new Error('Invalid verification token'), { statusCode: 400, isOperational: true, code: 'invalid_verification_token' });
     }
     await authModel.clearVerificationToken(user.id);
     res.json({ message: 'Email verified successfully.' });
@@ -89,22 +89,22 @@ export const passwordController = {
     try {
       payload = verifyPasswordResetToken(token);
     } catch {
-      throw Object.assign(new Error('Invalid or expired reset token'), { statusCode: 400, isOperational: true });
+      throw Object.assign(new Error('Invalid or expired reset token'), { statusCode: 400, isOperational: true, code: 'invalid_reset_token' });
     }
     if (payload.payload.type !== 'password_reset') {
-      throw Object.assign(new Error('Invalid token type'), { statusCode: 400, isOperational: true });
+      throw Object.assign(new Error('Invalid token type'), { statusCode: 400, isOperational: true, code: 'invalid_token_type' });
     }
     const user = await authModel.findById(payload.payload.sub);
-    if (!user) throw Object.assign(new Error('User not found'), { statusCode: 404, isOperational: true });
+    if (!user) throw Object.assign(new Error('User not found'), { statusCode: 404, isOperational: true, code: 'user_not_found' });
     if (!user.resetTokenHash || !user.resetTokenExpiresAt) {
-      throw Object.assign(new Error('No active reset token'), { statusCode: 400, isOperational: true });
+      throw Object.assign(new Error('No active reset token'), { statusCode: 400, isOperational: true, code: 'no_active_reset_token' });
     }
     if (new Date(user.resetTokenExpiresAt) < new Date()) {
-      throw Object.assign(new Error('Reset token expired'), { statusCode: 400, isOperational: true });
+      throw Object.assign(new Error('Reset token expired'), { statusCode: 400, isOperational: true, code: 'reset_token_expired' });
     }
     const tokenHash = createHash('sha256').update(token).digest('hex');
     if (user.resetTokenHash !== tokenHash) {
-      throw Object.assign(new Error('Invalid reset token'), { statusCode: 400, isOperational: true });
+      throw Object.assign(new Error('Invalid reset token'), { statusCode: 400, isOperational: true, code: 'invalid_reset_token' });
     }
     const passwordHash = await hashPassword(password);
     await pool.query(`UPDATE users SET password_hash = $1, reset_token_hash = NULL, reset_token_expires_at = NULL, failed_attempts = 0, locked_until = NULL WHERE id = $2`, [passwordHash, user.id]);
@@ -113,4 +113,3 @@ export const passwordController = {
     res.json({ message: 'Password reset successfully. Please sign in again.' });
   },
 };
-

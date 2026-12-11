@@ -2,65 +2,134 @@
 
 import { pool } from '../db/postgres.js';
 import { camelizeKeys, camelizeRows } from '../utils/camel.js';
-import { getPresignedUrl, deleteObject } from '../utils/minio.js';
+import { deleteObject } from '../utils/minio.js';
+
+const PRODUCT_COLUMNS: Record<string, string> = {
+  categoryId: 'category_id',
+  sku: 'sku',
+  name: 'name',
+  description: 'description',
+  unit: 'unit',
+  price: 'price',
+  vatApplicable: 'vat_applicable',
+  moq: 'moq',
+  active: 'active',
+  itemType: 'item_type',
+  manufacturingDate: 'manufacturing_date',
+  expiryDate: 'expiry_date',
+};
+
+interface ProductRow extends Record<string, unknown> {
+  id: string;
+  organizationId: string;
+  sku: string;
+  name: string;
+  unit: string;
+  price: string;
+  vatApplicable: boolean;
+  moq: number;
+  itemType: string;
+  manufacturingDate: string | null;
+  expiryDate: string | null;
+  primaryImageId?: string | null;
+}
+
+function withPrimaryImage(row: ProductRow) {
+  const imageId = row.primaryImageId;
+  return {
+    ...row,
+    primaryImageUrl: imageId ? `/api/v1/files/public/product-images/${String(imageId)}` : null,
+  };
+}
+
+const PRODUCT_SELECT = `
+  SELECT p.id, p.organization_id, p.category_id, p.sku, p.name, p.description,
+         p.unit, p.price, p.vat_applicable, p.moq, p.active,
+         p.item_type,
+         to_char(p.manufacturing_date, 'YYYY-MM-DD') AS manufacturing_date,
+         to_char(p.expiry_date, 'YYYY-MM-DD') AS expiry_date,
+         p.created_at, p.updated_at,
+         pi.id AS primary_image_id
+  FROM products p
+  LEFT JOIN LATERAL (
+    SELECT id FROM product_images
+    WHERE product_id = p.id
+    ORDER BY is_primary DESC, sort_order ASC
+    LIMIT 1
+  ) pi ON true
+`;
 
 export const catalogModel = {
   /** List products with optional org scope, search, pagination. */
   async listProducts(_userKind: string, orgId: string | null, search: string, limit: number, offset: number) {
-    let queryStr = `SELECT * FROM products`;
     const params: unknown[] = [];
     const conditions: string[] = [];
     if (orgId) {
-      conditions.push(`organization_id = $${params.length + 1}`);
+      conditions.push(`p.organization_id = $${params.length + 1}`);
       params.push(orgId);
     }
     if (search) {
-      conditions.push(`(name ILIKE $${params.length + 1} OR sku ILIKE $${params.length + 1})`);
+      conditions.push(`(p.name ILIKE $${params.length + 1} OR p.sku ILIKE $${params.length + 1})`);
       params.push(`%${search}%`);
     }
-    if (conditions.length) queryStr += ` WHERE ` + conditions.join(' AND ');
     const where = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : '';
 
     // Total count of all matching rows (not just the rows returned on this page).
-    const countResult = await pool.query<{ total: string }>(`SELECT COUNT(*) AS total FROM products${where}`, params);
+    const countResult = await pool.query<{ total: string }>(
+      `SELECT COUNT(*) AS total FROM products p${where}`,
+      params,
+    );
     const total = Number(countResult.rows[0]?.total ?? '0');
 
-    queryStr = `SELECT * FROM products${where} ORDER BY created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
+    const queryStr = `${PRODUCT_SELECT}${where}
+      ORDER BY p.created_at DESC
+      LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
     params.push(limit, offset);
     const result = await pool.query(queryStr, params);
     return {
-      data: camelizeRows(result.rows),
+      data: camelizeRows(result.rows as Record<string, unknown>[]).map((row) =>
+        withPrimaryImage(row as ProductRow),
+      ),
       meta: { total, page: Math.floor(offset / limit) + 1, limit },
     };
   },
 
   /** Get one product by id. */
   async getProduct(id: string) {
-    const result = await pool.query(`SELECT * FROM products WHERE id = $1`, [id]);
-    return result.rows.length ? camelizeKeys(result.rows[0]) : null;
+    const result = await pool.query(`${PRODUCT_SELECT} WHERE p.id = $1`, [id]);
+    return result.rows.length
+      ? withPrimaryImage(camelizeKeys(result.rows[0] as Record<string, unknown>) as ProductRow)
+      : null;
   },
 
   /** Create a product. */
   async createProduct(id: string, orgId: string | null, input: Record<string, unknown>) {
     await pool.query(
-      `INSERT INTO products (id, organization_id, category_id, sku, name, description, unit, price, vat_applicable, moq, active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-      [id, orgId, input.categoryId, input.sku, input.name, input.description ?? null,
-        input.unit, input.price, input.vatApplicable, input.moq, input.active],
+      `INSERT INTO products
+         (id, organization_id, category_id, sku, name, description, unit, price,
+          vat_applicable, moq, active, item_type, manufacturing_date, expiry_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+      [id, orgId, input.categoryId ?? null, input.sku, input.name, input.description ?? null,
+        input.unit, input.price, input.vatApplicable, input.moq, input.active,
+        input.itemType ?? 'other', input.manufacturingDate ?? null, input.expiryDate ?? null],
     );
     return { id, ...input };
   },
 
   /** Update a product (scoped to org). */
   async updateProduct(id: string, orgId: string | null, input: Record<string, unknown>) {
-    const fields = Object.entries(input)
-      .map(([k], i) => `${k} = $${i + 2}`)
-      .join(', ');
-    await pool.query(
-      `UPDATE products SET ${fields} WHERE id = $1 AND organization_id = $${Object.entries(input).length + 2}`,
-      [id, ...Object.values(input), orgId],
+    const entries = Object.entries(input).filter(
+      ([key, value]) => key in PRODUCT_COLUMNS && value !== undefined,
     );
-    return { id, ...input };
+    if (entries.length === 0) return this.getProduct(id);
+    const sets = entries.map(([key], i) => `${PRODUCT_COLUMNS[key]} = $${i + 2}`);
+    const params = [id, ...entries.map(([, value]) => value ?? null), orgId];
+    await pool.query(
+      `UPDATE products SET ${sets.join(', ')}, updated_at = NOW()
+       WHERE id = $1 AND organization_id = $${entries.length + 2}`,
+      params,
+    );
+    return this.getProduct(id);
   },
 
   /** Delete a product (scoped to org). */
@@ -196,31 +265,24 @@ export const catalogModel = {
     };
   },
 
-  /** List images for a product. Generates presigned URLs for each image. */
+  /** List images for a product. URLs are served by the API (see file controller). */
   async listProductImages(productId: string, orgId: string | null) {
     const result = await pool.query(
       `SELECT * FROM product_images WHERE product_id = $1 AND organization_id IS NOT DISTINCT FROM $2
        ORDER BY sort_order ASC, created_at ASC`,
       [productId, orgId],
     );
-    const images = [];
-    for (const row of result.rows) {
-      const imageUrl = row.object_name
-        ? await getPresignedUrl(row.object_name, 3600)
-        : row.image_url;
-      images.push({
-        id: row.id,
-        productId: row.product_id,
-        organizationId: row.organization_id,
-        imageUrl,
-        objectName: row.object_name,
-        altText: row.alt_text,
-        sortOrder: row.sort_order,
-        isPrimary: row.is_primary,
-        createdAt: row.created_at,
-      });
-    }
-    return images;
+    return result.rows.map((row) => ({
+      id: row.id,
+      productId: row.product_id,
+      organizationId: row.organization_id,
+      imageUrl: `/api/v1/files/public/product-images/${String(row.id)}`,
+      objectName: row.object_name,
+      altText: row.alt_text,
+      sortOrder: row.sort_order,
+      isPrimary: row.is_primary,
+      createdAt: row.created_at,
+    }));
   },
 
   /** Add an image to a product (max 2 images per product). */
@@ -275,7 +337,8 @@ export const catalogModel = {
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [id, productId, orgId, objectName, input.altText ?? null, sortOrder, isPrimary || existingCount === 0],
     );
-    const imageUrl = await getPresignedUrl(objectName, 3600);
+    // Serve through the API so the browser never needs a MinIO URL (or CORS).
+    const imageUrl = `/api/v1/files/public/product-images/${id}`;
     return { id, productId, imageUrl, objectName, altText: input.altText ?? null,
       sortOrder, isPrimary: isPrimary || existingCount === 0 };
   },

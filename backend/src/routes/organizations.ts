@@ -10,6 +10,7 @@ function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => P
 }
 
 router.get('/organizations', authenticate, requireAuth, asyncHandler(organizationController.list.bind(organizationController)));
+router.get('/organizations/directory', authenticate, requireAuth, asyncHandler(organizationController.directory.bind(organizationController)));
 router.get('/organizations/:id', authenticate, requireAuth, asyncHandler(organizationController.getById.bind(organizationController)));
 router.put(
   '/organizations/:id',

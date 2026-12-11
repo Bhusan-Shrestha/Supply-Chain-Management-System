@@ -33,7 +33,12 @@ const envSchema = z.object({
   MINIO_ROOT_USER: z.string().default('minioadmin'),
   MINIO_ROOT_PASSWORD: z.string().default('minioadmin123'),
   MINIO_BUCKET: z.string().default('scms-files'),
-  MINIO_USE_SSL: z.coerce.boolean().default(false),
+  // Boolean("false") is true, so z.coerce.boolean() would turn "false" into true.
+  // Parse the two allowed strings explicitly instead.
+  MINIO_USE_SSL: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
 export const config = envSchema.parse(process.env);

@@ -111,24 +111,11 @@ CREATE TABLE IF NOT EXISTS unit_conversions (
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
--- Warehouses
-CREATE TABLE IF NOT EXISTS warehouses (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-  name VARCHAR(120) NOT NULL,
-  code VARCHAR(30) NOT NULL,
-  location TEXT,
-  capacity INTEGER,
-  active BOOLEAN NOT NULL DEFAULT true,
-  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
-);
-
--- Stock Movements
+-- Stock Movements (no warehouse - single stock pool per organization)
 CREATE TABLE IF NOT EXISTS stock_movements (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   product_id UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-  warehouse_id UUID NOT NULL REFERENCES warehouses(id) ON DELETE CASCADE,
   batch_id UUID REFERENCES batches(id) ON DELETE SET NULL,
   type VARCHAR(20) NOT NULL CHECK (type IN ('IN', 'OUT', 'ADJUSTMENT', 'TRANSFER')),
   quantity INTEGER NOT NULL,
@@ -137,23 +124,21 @@ CREATE TABLE IF NOT EXISTS stock_movements (
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
--- Stock Balances (materialized view-like table)
+-- Stock Balances (per product per organization, no warehouse)
 CREATE TABLE IF NOT EXISTS stock_balances (
   product_id UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-  warehouse_id UUID NOT NULL REFERENCES warehouses(id) ON DELETE CASCADE,
   on_hand INTEGER NOT NULL DEFAULT 0,
   reserved INTEGER NOT NULL DEFAULT 0,
   available INTEGER NOT NULL DEFAULT 0,
   updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
-  PRIMARY KEY (product_id, warehouse_id)
+  PRIMARY KEY (product_id)
 );
 
--- Stock Reservations
+-- Stock Reservations (no warehouse)
 CREATE TABLE IF NOT EXISTS stock_reservations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   product_id UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-  warehouse_id UUID REFERENCES warehouses(id) ON DELETE SET NULL,
   quantity INTEGER NOT NULL DEFAULT 0,
   status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'released', 'consumed')),
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
@@ -162,15 +147,13 @@ CREATE TABLE IF NOT EXISTS stock_reservations (
 
 CREATE INDEX IF NOT EXISTS idx_stock_reservations_org ON stock_reservations(organization_id);
 CREATE INDEX IF NOT EXISTS idx_stock_reservations_product ON stock_reservations(product_id);
-CREATE INDEX IF NOT EXISTS idx_stock_reservations_warehouse ON stock_reservations(warehouse_id);
 
--- Near-Expiry Alerts
+-- Near-Expiry Alerts (no warehouse)
 CREATE TABLE IF NOT EXISTS near_expiry_alerts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   batch_id UUID NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
   product_id UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-  warehouse_id UUID REFERENCES warehouses(id) ON DELETE SET NULL,
   batch_number VARCHAR(50) NOT NULL,
   expiry_date TIMESTAMP WITH TIME ZONE NOT NULL,
   quantity INTEGER NOT NULL DEFAULT 0,
@@ -200,7 +183,6 @@ CREATE TABLE IF NOT EXISTS production_runs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   bom_id UUID NOT NULL REFERENCES boms(id) ON DELETE CASCADE,
-  warehouse_id UUID NOT NULL REFERENCES warehouses(id) ON DELETE CASCADE,
   output_quantity INTEGER NOT NULL,
   output_batch_id UUID REFERENCES batches(id) ON DELETE SET NULL,
   wastage INTEGER NOT NULL DEFAULT 0,

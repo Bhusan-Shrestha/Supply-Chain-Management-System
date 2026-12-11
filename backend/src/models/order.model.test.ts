@@ -28,53 +28,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('orderModel.priceOrderLines', () => {
-  it('uses the seller catalog price and calculates VAT instead of client amounts', async () => {
-    mockQuery.mockResolvedValueOnce({
-      rows: [{
-        id: 'product-1',
-        sku: 'SKU-1',
-        name: 'Rice',
-        unit: 'kg',
-        quantity: 2,
-        unit_price: '12.50',
-        vat_applicable: true,
-      }],
-    });
-
-    const result = await orderModel.priceOrderLines('seller-1', [{ productId: 'product-1', quantity: 2 }]);
-
-    expect(mockQuery).toHaveBeenCalledWith(
-      expect.stringContaining('FROM price_tiers'),
-      [['product-1'], [2], 'seller-1'],
-    );
-    expect(result).toEqual({
-      lines: [{
-        productId: 'product-1',
-        sku: 'SKU-1',
-        name: 'Rice',
-        unit: 'kg',
-        quantity: 2,
-        unitPrice: '12.50',
-        lineSubtotal: '25.00',
-        vatApplicable: true,
-        vatAmount: '3.25',
-        lineTotal: '28.25',
-      }],
-      subtotal: '25.00',
-      vatAmount: '3.25',
-      total: '28.25',
-    });
-  });
-
-  it('rejects products not returned from the selected seller catalog', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [] });
-
-    await expect(orderModel.priceOrderLines('seller-1', [{ productId: 'foreign-product', quantity: 1 }]))
-      .rejects.toMatchObject({ statusCode: 400, code: 'invalid_order_products' });
-  });
-});
-
 describe('orderModel order visibility', () => {
   it('scopes customer order lists to the authenticated creator', async () => {
     mockQuery
@@ -90,11 +43,11 @@ describe('orderModel order visibility', () => {
   it('does not return an order that belongs to another organization', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
 
-    const result = await orderModel.getOrder('order-1', 'org_admin', 'org-1', 'user-1');
+    const result = await orderModel.getOrder('order-1', 'org-1', 'user-1');
 
     expect(result).toBeNull();
     expect(mockQuery.mock.calls[0][0]).toContain('seller_organization_id = $2');
-    expect(mockQuery.mock.calls[0][1]).toEqual(['order-1', 'org-1', 'user-1']);
+    expect(mockQuery.mock.calls[0][1]).toEqual(['order-1', 'org-1']);
     expect(mockQuery).toHaveBeenCalledTimes(1);
   });
 });
@@ -229,7 +182,7 @@ describe('orderModel.transitionStatus', () => {
       .mockResolvedValueOnce({ rowCount: 1 }) // UPDATE
       .mockResolvedValueOnce(undefined) // history insert
       .mockResolvedValueOnce({ rows: [{
-        id: 'reservation-1', product_id: 'p1', warehouse_id: 'wh-1', quantity: 2,
+        id: 'reservation-1', product_id: 'p1', quantity: 2,
       }] }) // reservations belonging to the order
       .mockResolvedValueOnce(undefined) // mark reservation released
       .mockResolvedValueOnce({ rows: [{ product_id: 'p1' }] }) // restore stock balance
@@ -250,21 +203,64 @@ describe('orderModel.transitionStatus', () => {
   });
 });
 
-describe('orderModel.reopen', () => {
-  it('calls transitionStatus with Cancelled → Pending', async () => {
-    const spy = vi.spyOn(orderModel, 'transitionStatus');
+
+
+describe('orderModel.createOrderWithStock', () => {
+  const order = {
+    id: 'order-1',
+    orderNumber: 'ORD-1',
+    orgId: 'org-2',
+    createdBy: 'u1',
+    sellerOrgId: 'org-1',
+    sellerOrgType: 'manufacturer',
+    buyerOrgId: 'org-2',
+    buyerOrgType: 'wholesaler',
+    subtotal: '100.00',
+    vatAmount: '13.00',
+    total: '113.00',
+    idempotencyKey: 'idem-1',
+  };
+  const lines = [{
+    productId: 'p1', sku: 'SKU-1', name: 'Rice', unit: 'kg', quantity: 10,
+    unitPrice: '10.00', lineSubtotal: '100.00', vatApplicable: true,
+    vatAmount: '13.00', lineTotal: '113.00',
+  }];
+
+  it('saves the order, lines, reservations and history in one transaction', async () => {
     mockQuery
       .mockResolvedValueOnce(undefined) // BEGIN
-      .mockResolvedValueOnce({ rows: [{
-        status: 'Cancelled', seller_organization_id: 'org-1',
-        buyer_organization_id: 'org-2', created_by: 'u2',
-      }] }) // current status and party check
-      .mockResolvedValueOnce({ rowCount: 1 }) // UPDATE
-      .mockResolvedValueOnce(undefined) // history insert
-      .mockResolvedValueOnce({ rows: [{ order_number: 'ORD-001', organization_id: 'org-1', seller_organization_id: 'org-1', buyer_organization_id: null, buyer_email: 'buyer@example.com', buyer_name: 'Buyer User' }] }); // order detail for outbox
+      .mockResolvedValueOnce(undefined) // INSERT orders
+      .mockResolvedValueOnce(undefined) // INSERT order line
+      .mockResolvedValueOnce({ rows: [{ available: 50 }] }) // stock balance
+      .mockResolvedValueOnce(undefined) // INSERT reservation
+      .mockResolvedValueOnce(undefined) // UPDATE balance
+      .mockResolvedValueOnce(undefined) // INSERT history
+      .mockResolvedValueOnce(undefined); // COMMIT
 
-    await orderModel.reopen('order-1', 'seller', 'u1', 'Alice', 'Customer request', 'org-1');
+    await orderModel.createOrderWithStock(order, lines, { actorId: 'u1', actorName: 'buyer@example.com' });
 
-    expect(spy).toHaveBeenCalledWith('order-1', 'Pending', 'Cancelled', 'seller', 'u1', 'Alice', 'Customer request', 'org-1');
+    const statements = mockQuery.mock.calls.map((call: any[]) => String(call[0]));
+    expect(statements[0]).toBe('BEGIN');
+    expect(statements).toContain('COMMIT');
+    expect(statements.some((sql) => sql.includes('INSERT INTO stock_reservations'))).toBe(true);
+    expect(statements.some((sql) => sql.includes('INSERT INTO order_status_history'))).toBe(true);
+  });
+
+  it('rolls back everything when stock is insufficient', async () => {
+    mockQuery
+      .mockResolvedValueOnce(undefined) // BEGIN
+      .mockResolvedValueOnce(undefined) // INSERT orders
+      .mockResolvedValueOnce(undefined) // INSERT order line
+      .mockResolvedValueOnce({ rows: [] }) // no stock
+      .mockResolvedValueOnce(undefined); // ROLLBACK
+
+    await expect(
+      orderModel.createOrderWithStock(order, lines, { actorId: 'u1', actorName: 'buyer@example.com' }),
+    ).rejects.toMatchObject({ statusCode: 409, code: 'insufficient_stock' });
+
+    const statements = mockQuery.mock.calls.map((call: any[]) => String(call[0]));
+    expect(statements).toContain('ROLLBACK');
+    expect(statements).not.toContain('COMMIT');
+    expect(statements.some((sql) => sql.includes('INSERT INTO stock_reservations'))).toBe(false);
   });
 });

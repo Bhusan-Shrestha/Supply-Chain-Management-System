@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const ROLE_KINDS = ['org_admin'] as const;
+export const ROLE_KINDS = ['manufacturer', 'wholesaler', 'retailer'] as const;
 export type RoleKind = (typeof ROLE_KINDS)[number];
 
 export const ORG_TYPES = ['manufacturer', 'wholesaler', 'retailer'] as const;
@@ -34,7 +34,6 @@ export const PERMISSION_CATALOG = {
     'discount.manage',
     'review.reply',
   ],
-  Warehouses: ['warehouse.view', 'warehouse.manage', 'location.manage'],
   Inventory: ['inventory.view', 'stock.receive', 'stock.adjust', 'stock.transfer'],
   Production: ['production.view', 'bom.manage', 'production.run'],
   Orders: [

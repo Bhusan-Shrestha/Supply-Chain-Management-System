@@ -39,7 +39,6 @@ const DEFAULT_ORG_ADMIN_PERMISSIONS: string[] = [
   'user.view', 'user.create',
   'product.view', 'product.create', 'product.update', 'product.delete', 'batch.manage',
   'inventory.view', 'stock.receive', 'stock.adjust',
-  'warehouse.view', 'warehouse.manage',
   'order.view', 'order.create', 'order.approve', 'order.reject', 'order.cancel', 'order.process', 'order.receive',
   'shipment.view', 'shipment.create', 'shipment.assign', 'shipment.dispatch', 'shipment.deliver',
   'dashboard.view', 'report.view',
@@ -60,12 +59,11 @@ export const authController = {
   async login(req: Request, res: Response) {
     const { email, password, rememberMe } = loginSchema.parse(req.body);
     const user = await authModel.findByEmail(email);
-    if (!user) throw Object.assign(new Error('Invalid credentials'), { statusCode: 401, isOperational: true });
-    if (!user.active) throw Object.assign(new Error('Account deactivated'), { statusCode: 401, isOperational: true });
+    if (!user) throw Object.assign(new Error('Invalid credentials'), { statusCode: 401, isOperational: true, code: 'invalid_credentials' });
+    if (!user.active) throw Object.assign(new Error('Account deactivated'), { statusCode: 401, isOperational: true, code: 'account_deactivated' });
     if (user.locked || (user.lockedUntil && new Date(user.lockedUntil) > new Date())) {
-      throw Object.assign(new Error('Account locked'), { statusCode: 401, isOperational: true });
+      throw Object.assign(new Error('Account locked'), { statusCode: 401, isOperational: true, code: 'account_locked' });
     }
-    if (!user.approved) throw Object.assign(new Error('Account not approved'), { statusCode: 401, isOperational: true });
     if (!user.verified) {
       const err: any = new Error('Email not verified. Request a verification email instead.');
       err.statusCode = 401;
@@ -77,7 +75,7 @@ export const authController = {
     const valid = await comparePassword(password, user.passwordHash);
     if (!valid) {
       await authModel.recordFailedAttempt(user.id);
-      throw Object.assign(new Error('Invalid credentials'), { statusCode: 401, isOperational: true });
+      throw Object.assign(new Error('Invalid credentials'), { statusCode: 401, isOperational: true, code: 'invalid_credentials' });
     }
     await authModel.resetFailedAttempts(user.id);
 
@@ -116,14 +114,14 @@ export const authController = {
 
   async refresh(req: Request, res: Response) {
     const token = parseCookies(req.headers.cookie).scms_refresh ?? req.body.refreshToken;
-    if (!token) throw Object.assign(new Error('Authentication required'), { statusCode: 401, isOperational: true });
+    if (!token) throw Object.assign(new Error('Authentication required'), { statusCode: 401, isOperational: true, code: 'authentication_required' });
 
     const payload: any = jwt.verifyToken(token);
     const userId = payload.payload.sub;
     const sessionId = payload.payload.sid;
 
     const session = await authModel.findSession(sessionId, userId);
-    if (!session) throw Object.assign(new Error('Invalid session'), { statusCode: 401, isOperational: true });
+    if (!session) throw Object.assign(new Error('Invalid session'), { statusCode: 401, isOperational: true, code: 'invalid_session' });
 
     // Refresh-token reuse detection: the presented token must match the stored hash.
     // A mismatch means the token was reused (stolen or replayed) — revoke the entire family.
@@ -136,9 +134,9 @@ export const authController = {
     }
 
     const user = await authModel.findById(userId);
-    if (!user || !user.active || !user.approved || !user.verified || user.locked
+    if (!user || !user.active || !user.verified || user.locked
       || (user.lockedUntil && new Date(user.lockedUntil) > new Date())) {
-      throw Object.assign(new Error('Account is not available'), { statusCode: 401, isOperational: true });
+      throw Object.assign(new Error('Account is not available'), { statusCode: 401, isOperational: true, code: 'account_unavailable' });
     }
 
     const permissions = await authModel.getPermissions(user.id);
@@ -201,7 +199,7 @@ export const authController = {
     await organizationModel.create(orgId, organization.name, organization.type, organization.panVat,
       organization.mobile ?? null, organization.address ?? {});
     // Org admin is not verified until they verify email; not approved until org is approved
-    await authModel.createOrgAdmin(userId, orgId, admin.name, admin.email, passwordHash, DEFAULT_ORG_ADMIN_PERMISSIONS, false);
+    await authModel.createOrgUser(userId, orgId, admin.name, admin.email, passwordHash, DEFAULT_ORG_ADMIN_PERMISSIONS, organization.type, false);
 
     // Generate email verification token for the org admin
     const token = signEmailVerificationToken(userId, admin.email);

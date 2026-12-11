@@ -207,15 +207,6 @@ The Quotes screen uses `POST /api/v1/price-quote` as a calculator. It does not c
 |--------|------|------------|-------------|
 | GET | `/api/v1/stock/balances` | `inventory.view` | List balances for the authenticated organization |
 
-### Stock Transfers
-
-| Method | Path | Permission | Description |
-|--------|------|------------|-------------|
-| GET | `/api/v1/stock/transfers` | `stock.transfer` | List the current organization's recorded transfers |
-| POST | `/api/v1/stock/transfers` | `stock.transfer` | Transfer stock between organization-owned warehouses with sufficient available balance |
-
-Transfer records are stored from migration `003_stock_transfers.sql`; transfers created before that migration cannot be reconstructed from their unpaired movement rows.
-
 ### Stock Allocation
 
 | Method | Path | Permission | Description |
@@ -233,19 +224,8 @@ Transfer records are stored from migration `003_stock_transfers.sql`; transfers 
 | Method | Path | Permission | Description |
 |--------|------|------------|-------------|
 | GET | `/api/v1/stock/reservations` | `inventory.view` | List the caller organization's reservations |
-| POST | `/api/v1/stock/reservations` | `stock.adjust` | Reserve available stock in an organization-owned warehouse |
+| POST | `/api/v1/stock/reservations` | `stock.adjust` | Reserve available stock |
 | POST | `/api/v1/stock/reservations/:id/release` | `stock.adjust` | Release a caller-visible reservation and restore its stock balance |
-
-### Warehouses / Locations
-
-| Method | Path | Permission | Description |
-|--------|------|------------|-------------|
-| GET | `/api/v1/warehouses` | `warehouse.view` | List the caller organization's warehouses |
-| POST | `/api/v1/warehouses` | `warehouse.manage` | Create warehouse |
-| GET | `/api/v1/warehouses/:id` | `warehouse.view` | Get a warehouse only if it belongs to the caller's organization |
-| GET | `/api/v1/inventory` | authenticated | Get organization-scoped inventory summary |
-
-The Locations & Depots screen uses the `/warehouses` endpoints; there is no separate `/locations` API.
 
 ### BOMs
 

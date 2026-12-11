@@ -29,7 +29,11 @@ const PUBLIC_PATHS = new Set([
 ]);
 
 export function authenticate(req: Request, _res: Response, next: NextFunction): void {
-  const isPublic = PUBLIC_PATHS.has(req.path);
+  // Product images are embedded in <img> tags, which cannot send a Bearer token.
+  // The image UUID is the capability; only registered product images are exposed.
+  const isPublic =
+    PUBLIC_PATHS.has(req.path) ||
+    (req.path?.startsWith('/files/public/product-images/') ?? false);
 
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -46,7 +50,7 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
     req.user = {
       id: payload.payload.sub ?? '',
       email: payload.payload.email ?? '',
-      kind: payload.payload.kind ?? 'org_admin',
+      kind: payload.payload.kind ?? 'retailer',
       organizationId: payload.payload.org ?? null,
       organizationType: payload.payload.orgType ?? null,
       permissions: Array.isArray(payload.payload.permissions) ? payload.payload.permissions : [],

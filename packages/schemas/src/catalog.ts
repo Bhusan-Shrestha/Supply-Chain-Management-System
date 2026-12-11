@@ -19,6 +19,40 @@ export const createCategorySchema = z.strictObject({
 });
 export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 
+/** Food items must carry an expiry date; steel and other goods may omit it. */
+export const PRODUCT_ITEM_TYPES = ['food', 'steel', 'other'] as const;
+export type ProductItemType = (typeof PRODUCT_ITEM_TYPES)[number];
+
+/** Calendar date in `YYYY-MM-DD` form, as produced by <input type="date">. */
+export const dateOnlySchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date');
+
+function refineProductDates(
+  value: {
+    itemType?: ProductItemType;
+    manufacturingDate?: string | null;
+    expiryDate?: string | null;
+  },
+  ctx: z.RefinementCtx,
+) {
+  if (value.itemType === 'food' && !value.expiryDate) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['expiryDate'],
+      message: 'Expiry date is required for food items',
+    });
+  }
+  if (value.manufacturingDate && value.expiryDate && value.expiryDate < value.manufacturingDate) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['expiryDate'],
+      message: 'Expiry date cannot be before the manufacture date',
+    });
+  }
+}
+
 export const productSchema = z.strictObject({
   id: uuidSchema,
   organizationId: uuidSchema,
@@ -31,12 +65,16 @@ export const productSchema = z.strictObject({
   vatApplicable: z.boolean().default(true),
   moq: z.number().int().min(1).default(1),
   active: z.boolean().default(true),
+  itemType: z.enum(PRODUCT_ITEM_TYPES).default('other'),
+  manufacturingDate: dateOnlySchema.nullable().optional(),
+  expiryDate: dateOnlySchema.nullable().optional(),
+  primaryImageUrl: z.string().nullable().optional(),
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema.optional(),
 });
 export type Product = z.infer<typeof productSchema>;
 
-export const createProductSchema = z.strictObject({
+const productWriteFields = {
   categoryId: uuidSchema.nullable().optional(),
   sku: skuSchema,
   name: cleanText(120, 2),
@@ -46,10 +84,15 @@ export const createProductSchema = z.strictObject({
   vatApplicable: z.boolean().default(true),
   moq: z.number().int().min(1).default(1),
   active: z.boolean().default(true),
-});
+  itemType: z.enum(PRODUCT_ITEM_TYPES).default('other'),
+  manufacturingDate: dateOnlySchema.nullable().optional(),
+  expiryDate: dateOnlySchema.nullable().optional(),
+} as const;
+
+export const createProductSchema = z.strictObject(productWriteFields).superRefine(refineProductDates);
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 
-export const updateProductSchema = createProductSchema.partial();
+export const updateProductSchema = z.strictObject(productWriteFields).partial();
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
 
 export const productListQuery = listQuery(['name', 'sku', 'price', 'created_at'] as const).extend({

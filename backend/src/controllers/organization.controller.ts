@@ -3,7 +3,6 @@
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { organizationModel } from '../models/organization.model.js';
-import { authModel } from '../models/auth.model.js';
 import { auditModel } from '../models/audit.model.js';
 import { z } from 'zod';
 
@@ -34,18 +33,23 @@ function auditAction(
 export const organizationController = {
   async list(req: Request, res: Response) {
     const user = req.user;
-    const status = req.query.status as string | undefined;
-    const result = await organizationModel.list(status, user.kind, user.organizationId);
+    const verified = req.query.verified === 'true' ? true : req.query.verified === 'false' ? false : undefined;
+    const result = await organizationModel.list(verified, user.kind, user.organizationId);
     res.json(result);
+  },
+
+  async directory(req: Request, res: Response) {
+    const orgs = await organizationModel.directory(req.user?.organizationId ?? null);
+    res.json(orgs);
   },
 
   async getById(req: Request, res: Response) {
     const user = req.user;
     const org = await organizationModel.findById(req.params.id as string);
-    if (!org) throw Object.assign(new Error('Organization not found'), { statusCode: 404, isOperational: true });
+    if (!org) throw Object.assign(new Error('Organization not found'), { statusCode: 404, isOperational: true, code: 'organization_not_found' });
     // Tenant isolation: users can only view their own org
     if (org.id !== user.organizationId) {
-      throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
+      throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true, code: 'forbidden' });
     }
     res.json(org);
   },
@@ -53,18 +57,37 @@ export const organizationController = {
   async update(req: Request, res: Response) {
     const user = req.user;
     const org = await organizationModel.findById(req.params.id as string);
-    if (!org) throw Object.assign(new Error('Organization not found'), { statusCode: 404, isOperational: true });
+    if (!org) throw Object.assign(new Error('Organization not found'), { statusCode: 404, isOperational: true, code: 'organization_not_found' });
     // Users can only update their own org
     if (org.id !== user.organizationId) {
-      throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
+      throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true, code: 'forbidden' });
     }
-    const { name, type, panVat, mobile } = z.object({
+    const { name, type, panVat, mobile, address } = z.object({
       name: z.string().min(2).max(120).optional(),
       type: z.enum(['manufacturer', 'wholesaler', 'retailer']).optional(),
       panVat: z.string().min(1).max(60).optional(),
-      mobile: z.string().min(1).max(30).optional(),
+      mobile: z.string().max(30).nullable().optional(),
+      address: z
+        .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
+        .nullable()
+        .optional(),
     }).parse(req.body);
-    const updated = await organizationModel.update(req.params.id as string, { name, type, panVat, mobile });
+    const updated = await organizationModel.update(req.params.id as string, {
+      name,
+      type,
+      panVat,
+      mobile,
+      address,
+    });
+    await auditAction(
+      user,
+      req,
+      'org.update',
+      'organization',
+      req.params.id as string,
+      null,
+      JSON.stringify({ name, type, panVat, mobile }),
+    );
     res.json(updated);
   },
 
@@ -86,38 +109,36 @@ export const organizationController = {
   },
 
   async decide(req: Request, res: Response) {
-    const { status, reason } = z.object({
-      status: z.enum(['approved', 'rejected']),
+    const { verified, reason } = z.object({
+      verified: z.boolean(),
       reason: z.string().optional(),
     }).parse(req.body);
     const user = req.user;
     const org = await organizationModel.findById(req.params.id as string);
-    if (!org) throw Object.assign(new Error('Organization not found'), { statusCode: 404, isOperational: true });
+    if (!org) throw Object.assign(new Error('Organization not found'), { statusCode: 404, isOperational: true, code: 'organization_not_found' });
     if (org.id !== user.organizationId) {
-      throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
+      throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true, code: 'forbidden' });
     }
-    const oldStatus = org.status;
-    const approved = status === 'approved';
-    await organizationModel.decide(req.params.id as string, status, reason);
-    await authModel.approveOrgUsers(req.params.id as string, approved);
+    const oldVerified = org.verified;
+    await organizationModel.decide(req.params.id as string, verified, reason);
     await auditAction(
       user,
       req,
-      `org.${status}`,
+      `org.${verified ? 'verified' : 'rejected'}`,
       'organization',
       req.params.id as string,
-      oldStatus,
-      status,
+      String(oldVerified),
+      String(verified),
     );
-    res.json({ id: req.params.id as string, status, reason });
+    res.json({ id: req.params.id as string, verified, reason });
   },
 
   async suspend(req: Request, res: Response) {
     const { reason } = z.object({ reason: z.string().optional() }).parse(req.body);
     const user = req.user;
     const org = await organizationModel.findById(req.params.id as string);
-    if (!org) throw Object.assign(new Error('Organization not found'), { statusCode: 404, isOperational: true });
-    const oldStatus = org.status;
+    if (!org) throw Object.assign(new Error('Organization not found'), { statusCode: 404, isOperational: true, code: 'organization_not_found' });
+    const oldVerified = org.verified;
     const result = await organizationModel.suspend(req.params.id as string, reason);
     await auditAction(
       user,
@@ -125,8 +146,8 @@ export const organizationController = {
       'org.suspend',
       'organization',
       req.params.id as string,
-      oldStatus,
-      'suspended',
+      String(oldVerified),
+      'false',
     );
     res.json(result);
   },
@@ -134,8 +155,8 @@ export const organizationController = {
   async reactivate(req: Request, res: Response) {
     const user = req.user;
     const org = await organizationModel.findById(req.params.id as string);
-    if (!org) throw Object.assign(new Error('Organization not found'), { statusCode: 404, isOperational: true });
-    const oldStatus = org.status;
+    if (!org) throw Object.assign(new Error('Organization not found'), { statusCode: 404, isOperational: true, code: 'organization_not_found' });
+    const oldVerified = org.verified;
     const result = await organizationModel.reactivate(req.params.id as string);
     await auditAction(
       user,
@@ -143,11 +164,9 @@ export const organizationController = {
       'org.reactivate',
       'organization',
       req.params.id as string,
-      oldStatus,
-      'approved',
+      String(oldVerified),
+      'true',
     );
     res.json(result);
   },
 };
-
-

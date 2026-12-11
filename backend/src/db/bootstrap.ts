@@ -10,8 +10,8 @@ const organizationAdminPermissions = [
   'user.view', 'user.create', 'user.update', 'user.deactivate',
   'user.reset_password', 'permission.assign', 'product.view',
   'product.create', 'product.update', 'product.delete', 'price.update', 'batch.manage',
-  'pricing.manage', 'discount.manage', 'review.reply', 'warehouse.view',
-  'warehouse.manage', 'location.manage', 'inventory.view', 'stock.receive', 'stock.adjust',
+  'pricing.manage', 'discount.manage', 'review.reply',
+  'inventory.view', 'stock.receive', 'stock.adjust',
   'stock.transfer', 'production.view', 'bom.manage', 'production.run', 'order.view',
   'order.create', 'order.approve', 'order.reject', 'order.cancel', 'order.process',
   'order.receive', 'shipment.view', 'shipment.create', 'shipment.assign', 'shipment.dispatch',
@@ -80,7 +80,7 @@ const demoUsers = [
     name: 'Binod Thapa',
     email: 'manufacturer@scms.test',
     phone: '+977-9801000011',
-    kind: 'org_admin',
+    kind: 'manufacturer',
     organizationKey: 'manufacturer',
     permissions: organizationAdminPermissions,
   },
@@ -88,7 +88,7 @@ const demoUsers = [
     name: 'Rajesh Maharjan',
     email: 'wholesaler@scms.test',
     phone: '+977-9801000012',
-    kind: 'org_admin',
+    kind: 'wholesaler',
     organizationKey: 'wholesaler',
     permissions: organizationAdminPermissions,
   },
@@ -96,7 +96,7 @@ const demoUsers = [
     name: 'Sunita Karki',
     email: 'retailer@scms.test',
     phone: '+977-9801000013',
-    kind: 'org_admin',
+    kind: 'retailer',
     organizationKey: 'retailer',
     permissions: organizationAdminPermissions,
   },
@@ -165,8 +165,8 @@ async function seedDemoUsers(demoPassword: string): Promise<void> {
 
     for (const organization of demoOrganizations) {
       await client.query(
-        `INSERT INTO organizations (name, type, pan_vat, status)
-         VALUES ($1, $2, $3, 'approved')
+        `INSERT INTO organizations (name, type, pan_vat, verified)
+         VALUES ($1, $2, $3, true)
          ON CONFLICT (pan_vat) DO NOTHING`,
         [organization.name, organization.type, organization.panVat],
       );
@@ -190,9 +190,9 @@ async function seedDemoUsers(demoPassword: string): Promise<void> {
       await client.query(
         `INSERT INTO users (
            name, email, password_hash, kind, organization_id, permissions,
-           approved, verified, active
+           verified, active
          )
-         VALUES ($1, $2, $3, $4, $5, $6, true, true, true)
+         VALUES ($1, $2, $3, $4, $5, $6, true, true)
          ON CONFLICT (email) DO UPDATE SET permissions = EXCLUDED.permissions`,
         [
           user.name,

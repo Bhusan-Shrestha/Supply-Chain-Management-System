@@ -5,7 +5,6 @@ ALTER TABLE order_lines
 
 -- Add tracking/delivery fields to shipments per scms-trade-rules.md line 91
 ALTER TABLE shipments
-  ADD COLUMN IF NOT EXISTS source_warehouse_id UUID REFERENCES warehouses(id) ON DELETE SET NULL,
   ADD COLUMN IF NOT EXISTS delivery_address TEXT,
   ADD COLUMN IF NOT EXISTS expected_date TIMESTAMP WITH TIME ZONE,
   ADD COLUMN IF NOT EXISTS shipment_note TEXT;
@@ -18,4 +17,3 @@ ALTER TABLE shipments
   CHECK (status IN ('pending', 'assigned', 'dispatched', 'in_transit', 'delivered', 'returned'));
 
 CREATE INDEX IF NOT EXISTS idx_order_lines_shipped_received ON order_lines(shipped_quantity, received_quantity);
-CREATE INDEX IF NOT EXISTS idx_shipments_source_warehouse ON shipments(source_warehouse_id);

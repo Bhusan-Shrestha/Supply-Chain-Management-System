@@ -11,12 +11,12 @@ export const authModel = {
   async findByEmail(email: string): Promise<DbUser | null> {
     const result = await pool.query(
       `SELECT u.id, u.name, u.email, u.phone, u.password_hash, u.kind, u.organization_id, u.active,
-              u.approved, u.verified, u.locked, u.locked_until, u.failed_attempts,
-              u.verification_token_hash, u.reset_token_hash, u.reset_token_expires_at,
-              u.permissions, o.name AS organization_name, o.type AS organization_type
-       FROM users u
-        LEFT JOIN organizations o ON u.organization_id = o.id
-       WHERE u.email = $1`,
+               u.verified, u.locked, u.locked_until, u.failed_attempts,
+               u.verification_token_hash, u.reset_token_hash, u.reset_token_expires_at,
+               u.permissions, o.name AS organization_name, o.type AS organization_type
+         FROM users u
+          LEFT JOIN organizations o ON u.organization_id = o.id
+         WHERE u.email = $1`,
       [email.toLowerCase()],
     );
     return result.rows.length ? (camelizeKeys(result.rows[0]) as DbUser) : null;
@@ -26,12 +26,12 @@ export const authModel = {
   async findById(userId: string): Promise<DbUser | null> {
     const result = await pool.query(
       `SELECT u.id, u.name, u.email, u.phone, u.kind, u.organization_id, u.active,
-              u.approved, u.verified, u.locked, u.locked_until, u.failed_attempts,
-              u.verification_token_hash, u.reset_token_hash, u.reset_token_expires_at,
-              u.permissions, o.name AS organization_name, o.type AS organization_type
-       FROM users u
-        LEFT JOIN organizations o ON u.organization_id = o.id
-       WHERE u.id = $1`,
+               u.verified, u.locked, u.locked_until, u.failed_attempts,
+               u.verification_token_hash, u.reset_token_hash, u.reset_token_expires_at,
+               u.permissions, o.name AS organization_name, o.type AS organization_type
+          FROM users u
+           LEFT JOIN organizations o ON u.organization_id = o.id
+         WHERE u.id = $1`,
       [userId],
     );
     return result.rows.length ? (camelizeKeys(result.rows[0]) as DbUser) : null;
@@ -41,9 +41,9 @@ export const authModel = {
   async recordFailedAttempt(userId: string): Promise<void> {
     await pool.query(
       `UPDATE users
-        SET failed_attempts = failed_attempts + 1,
-            locked_until = CASE WHEN failed_attempts + 1 >= 5
-              THEN NOW() + interval '15 minutes' ELSE NULL END
+         SET failed_attempts = failed_attempts + 1,
+             locked_until = CASE WHEN failed_attempts + 1 >= 5
+               THEN NOW() + interval '15 minutes' ELSE NULL END
          WHERE id = $1`,
       [userId],
     );
@@ -139,23 +139,18 @@ export const authModel = {
     );
   },
 
-  /** Create an organization admin user. */
-  async createOrgAdmin(id: string, orgId: string, name: string, email: string, passwordHash: string, permissions: string[], verified = false): Promise<void> {
+  /** Create an organization user. */
+  async createOrgUser(id: string, orgId: string, name: string, email: string, passwordHash: string, permissions: string[], kind: 'manufacturer' | 'wholesaler' | 'retailer', verified = false): Promise<void> {
     await pool.query(
-      `INSERT INTO users (id, name, email, password_hash, kind, organization_id, permissions, approved, verified, active, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, false, $8, true, NOW(), NOW())`,
-      [id, name, email.toLowerCase(), passwordHash, 'org_admin', orgId, JSON.stringify(permissions), verified],
+      `INSERT INTO users (id, name, email, password_hash, kind, organization_id, permissions, verified, active, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, NOW(), NOW())`,
+      [id, name, email.toLowerCase(), passwordHash, kind, orgId, JSON.stringify(permissions), verified],
     );
   },
 
   async emailTaken(email: string): Promise<boolean> {
     const result = await pool.query(`SELECT id FROM users WHERE email = $1`, [email.toLowerCase()]);
     return result.rows.length > 0;
-  },
-
-  /** Approve users in an organization. */
-  async approveOrgUsers(orgId: string, approved: boolean): Promise<void> {
-    await pool.query(`UPDATE users SET approved = $1 WHERE organization_id = $2`, [approved, orgId]);
   },
 
   /** Set email verification token hash. */
@@ -193,7 +188,7 @@ export const authModel = {
   /** List users in an organization. */
   async listUsers(orgId: string | null, _userKind: string): Promise<{ items: DbUser[] }> {
     let queryStr = `
-      SELECT u.id, u.name, u.email, u.phone, u.kind, u.organization_id, u.approved, u.verified,
+      SELECT u.id, u.name, u.email, u.phone, u.kind, u.organization_id, u.verified,
              u.locked, u.active, u.created_at, u.updated_at, u.permissions,
              o.type AS organization_type
       FROM users u
@@ -226,4 +221,3 @@ export const authModel = {
     await pool.query(`UPDATE users SET ${fields.join(', ')} WHERE id = $${i}`, params);
   },
 };
-

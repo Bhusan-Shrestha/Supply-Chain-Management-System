@@ -105,11 +105,11 @@ export default function DesignSystemPage() {
       >
         <div className="space-y-5">
           <p className="font-display text-6xl">Order approved</p>
-          <p className="font-display text-4xl">Stock by warehouse</p>
+          <p className="font-display text-4xl">Stock summary</p>
           <p className="font-display text-2xl">Pending approvals</p>
           <p className="max-w-prose">
             Body text is set at 15 pixels with generous line height, so a table of figures and a
-            paragraph of explanation both stay easy to read on a warehouse tablet.
+            paragraph of explanation both stay easy to read on any device.
           </p>
           <p className="text-sm text-ink-soft">
             Order <code>ORD-20261015-000123</code> for batch <code>B2026/10-001</code>, SKU{' '}
@@ -176,7 +176,7 @@ export default function DesignSystemPage() {
             The buyer has been notified.
           </Alert>
           <Alert tone="warning" title="Low stock">
-            Raw beans are below the reorder level in Warehouse A.
+            Raw beans are below the reorder level.
           </Alert>
           <Alert
             tone="danger"
@@ -211,7 +211,7 @@ export default function DesignSystemPage() {
               title="No stock yet"
               action={<Button size="sm">Receive stock</Button>}
             >
-              Receive stock into a warehouse and it will show up here.
+              Record a stock receipt and it will show up here.
             </EmptyState>
           </Sheet>
           <Sheet className="space-y-3 p-5">

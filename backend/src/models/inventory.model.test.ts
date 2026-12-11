@@ -58,7 +58,6 @@ describe('inventoryModel.allocateFefo', () => {
 
     const result = await inventoryModel.allocateFefo('org-1', {
       productId: 'prod-1',
-      warehouseId: 'wh-1',
       quantity: 8,
     });
 
@@ -69,7 +68,6 @@ describe('inventoryModel.allocateFefo', () => {
     const params = mockQuery.mock.calls[2][1];
     expect(params[0]).toBe('prod-1');
     expect(params[1]).toBe('org-1');
-    expect(params[2]).toBe('wh-1');
 
     // Should take all 8 from the nearest-expiry batch
     expect(result.allocations).toHaveLength(1);
@@ -87,7 +85,6 @@ describe('inventoryModel.allocateFefo', () => {
 
     const result = await inventoryModel.allocateFefo('org-1', {
       productId: 'prod-1',
-      warehouseId: 'wh-1',
       quantity: 8,
     });
 
@@ -107,7 +104,6 @@ describe('inventoryModel.allocateFefo', () => {
 
     await expect(inventoryModel.allocateFefo('org-1', {
       productId: 'prod-1',
-      warehouseId: 'wh-1',
       quantity: 10,
     })).rejects.toMatchObject({
       statusCode: 409,
@@ -121,7 +117,6 @@ describe('inventoryModel.allocateFefo', () => {
 
     await expect(inventoryModel.allocateFefo('org-1', {
       productId: 'prod-1',
-      warehouseId: 'wh-1',
       quantity: 5,
     })).rejects.toMatchObject({
       statusCode: 409,
@@ -137,7 +132,6 @@ describe('inventoryModel.allocateFefo', () => {
 
     const result = await inventoryModel.allocateFefo('org-1', {
       productId: 'prod-1',
-      warehouseId: 'wh-1',
       quantity: 5,
     });
 
@@ -158,7 +152,6 @@ describe('inventoryModel.allocateFefo', () => {
 
     await inventoryModel.allocateFefo('org-1', {
       productId: 'prod-1',
-      warehouseId: 'wh-1',
       quantity: 5,
     });
 
@@ -175,91 +168,6 @@ describe('inventoryModel.allocateFefo', () => {
   });
 });
 
-describe('inventoryModel.transferStock', () => {
-  it('rejects warehouses or products outside the caller organization', async () => {
-    mockQuery.mockReset();
-    mockConnect.mockResolvedValue(mockClient);
-    mockQuery.mockResolvedValueOnce(undefined).mockResolvedValueOnce({ rows: [] });
-
-    await expect(inventoryModel.transferStock('transfer-id', 'org-1', {
-      productId: 'product-id',
-      fromWarehouseId: 'foreign-from-id',
-      toWarehouseId: 'to-id',
-      quantity: 3,
-      reason: 'Rebalance',
-    })).rejects.toMatchObject({ statusCode: 404 });
-
-    expect(mockQuery.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO stock_movements'))).toBe(false);
-    expect(mockQuery).toHaveBeenCalledWith('ROLLBACK');
-  });
-
-  it('rejects transfers that exceed available source stock', async () => {
-    mockQuery.mockReset();
-    mockConnect.mockResolvedValue(mockClient);
-    mockQuery
-      .mockResolvedValueOnce(undefined)
-      .mockResolvedValueOnce({ rows: [{ id: 'product-id' }] })
-      .mockResolvedValueOnce({ rows: [{ on_hand: 3, reserved: 1 }] });
-
-    await expect(inventoryModel.transferStock('transfer-id', 'org-1', {
-      productId: 'product-id',
-      fromWarehouseId: 'from-id',
-      toWarehouseId: 'to-id',
-      quantity: 3,
-      reason: 'Rebalance',
-    })).rejects.toMatchObject({ statusCode: 409, code: 'insufficient_stock' });
-
-    expect(mockQuery.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO stock_movements'))).toBe(false);
-  });
-
-  it('records the outbound and inbound movements as one transfer', async () => {
-    mockQuery.mockReset();
-    mockConnect.mockResolvedValue(mockClient);
-    mockQuery
-      .mockResolvedValueOnce(undefined)
-      .mockResolvedValueOnce({ rows: [{ id: 'product-id' }] })
-      .mockResolvedValueOnce({ rows: [{ on_hand: 5, reserved: 1 }] });
-
-    await inventoryModel.transferStock('transfer-id', 'org-1', {
-      productId: 'product-id',
-      fromWarehouseId: 'from-id',
-      toWarehouseId: 'to-id',
-      quantity: 3,
-      reference: 'TR-3',
-      reason: 'Rebalance',
-    });
-
-    const transferInsert = mockQuery.mock.calls.find(([sql]) =>
-      String(sql).includes('INSERT INTO stock_transfers'),
-    );
-    expect(transferInsert?.[1]).toEqual([
-      'transfer-id',
-      'org-1',
-      'transfer-id',
-      expect.any(String),
-      'TR-3',
-    ]);
-    expect(mockQuery).toHaveBeenCalledWith(
-      expect.stringContaining("VALUES ($1, $2, $3, $4, $5, 'IN', $6, $7, $8)"),
-      [transferInsert?.[1][3], 'org-1', 'product-id', 'to-id', null, 3, 'TR-3', 'Rebalance'],
-    );
-  });
-});
-
-describe('inventoryModel.listStockTransfers', () => {
-  it('limits results to the current organization', async () => {
-    mockQuery.mockReset();
-    mockQuery.mockResolvedValueOnce({ rows: [] });
-
-    await inventoryModel.listStockTransfers('org-1', false);
-
-    expect(mockQuery).toHaveBeenCalledWith(
-      expect.stringContaining('WHERE $1::boolean OR organization_id = $2'),
-      [false, 'org-1'],
-    );
-  });
-});
-
 describe('inventoryModel tenant-scoped reads', () => {
   it('filters stock balances and reservations to the caller organization', async () => {
     mockQuery.mockReset();
@@ -268,7 +176,7 @@ describe('inventoryModel tenant-scoped reads', () => {
     await inventoryModel.listStockBalances('org-1', false);
     await inventoryModel.listReservations('org-1', false);
 
-    expect(mockQuery.mock.calls[0][0]).toContain('w.organization_id = $2');
+    expect(mockQuery.mock.calls[0][0]).toContain('p.organization_id = $2');
     expect(mockQuery.mock.calls[0][1]).toEqual([false, 'org-1']);
     expect(mockQuery.mock.calls[1][0]).toContain('organization_id = $2');
     expect(mockQuery.mock.calls[1][1]).toEqual([false, 'org-1']);
@@ -287,7 +195,6 @@ describe('inventoryModel.createStockMovement', () => {
 
     const result = await inventoryModel.createStockMovement('mov-1', 'org-1', {
       productId: 'prod-1',
-      warehouseId: 'wh-1',
       batchId: 'batch-1',
       type: 'IN',
       quantity: 50,
@@ -298,7 +205,6 @@ describe('inventoryModel.createStockMovement', () => {
     expect(result).toMatchObject({
       id: 'mov-1',
       productId: 'prod-1',
-      warehouseId: 'wh-1',
       type: 'IN',
       quantity: 50,
       reason: 'Purchase order receipt',
@@ -311,7 +217,6 @@ describe('inventoryModel.createStockMovement', () => {
 
     await expect(inventoryModel.createStockMovement('mov-1', 'org-1', {
       productId: 'prod-1',
-      warehouseId: 'wh-1',
       type: 'IN',
       quantity: 50,
     })).rejects.toThrow('DB error');
@@ -329,7 +234,6 @@ describe('inventoryModel.createStockMovement', () => {
 
     await expect(inventoryModel.createStockMovement('mov-1', 'org-1', {
       productId: 'prod-1',
-      warehouseId: 'wh-1',
       type: 'OUT',
       quantity: 4,
     })).rejects.toMatchObject({ statusCode: 409, code: 'insufficient_stock' });
@@ -340,20 +244,20 @@ describe('inventoryModel.createStockMovement', () => {
 });
 
 describe('inventoryModel.createStockReservation', () => {
-  it('reserves available stock atomically within the caller organization', async () => {
+  it('reserves available stock atomically', async () => {
     mockQuery
-      .mockResolvedValueOnce(undefined)
-      .mockResolvedValueOnce({ rows: [{ id: 'prod-1' }] })
-      .mockResolvedValueOnce({ rows: [{ available: 10 }] })
-      .mockResolvedValueOnce(undefined)
-      .mockResolvedValueOnce(undefined)
-      .mockResolvedValueOnce(undefined);
+      .mockResolvedValueOnce(undefined) // BEGIN
+      .mockResolvedValueOnce({ rows: [{ price: '100.00' }] }) // product + price
+      .mockResolvedValueOnce({ rows: [{ available: 10 }] }) // balances
+      .mockResolvedValueOnce(undefined) // INSERT reservation
+      .mockResolvedValueOnce(undefined) // UPDATE balance
+      .mockResolvedValueOnce(undefined); // COMMIT
 
     await inventoryModel.createStockReservation('reservation-1', 'org-1', {
-      productId: 'prod-1', warehouseId: 'wh-1', quantity: 4,
+      productId: 'prod-1', quantity: 4, unitPrice: '100.00',
     });
 
-    expect(mockQuery.mock.calls[1][0]).toContain('w.organization_id = $1');
+    expect(mockQuery.mock.calls[2][0]).toContain('product_id = $1 AND available > 0');
     expect(mockQuery.mock.calls[3][0]).toContain('INSERT INTO stock_reservations');
     expect(mockQuery.mock.calls[4][0]).toContain('reserved = reserved + $1');
     expect(mockQuery).toHaveBeenCalledWith('COMMIT');
@@ -365,7 +269,7 @@ describe('inventoryModel.releaseReservation', () => {
     mockQuery
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce({ rows: [{
-        product_id: 'prod-1', warehouse_id: 'wh-1', quantity: 4,
+        product_id: 'prod-1', quantity: 4,
       }] })
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce(undefined)
@@ -376,5 +280,40 @@ describe('inventoryModel.releaseReservation', () => {
     expect(mockQuery.mock.calls[1][0]).toContain('organization_id = $2');
     expect(mockQuery.mock.calls[3][0]).toContain('available = available + $1');
     expect(mockQuery).toHaveBeenCalledWith('COMMIT');
+  });
+});
+
+describe('inventoryModel.listStockMovements', () => {
+  it('lists movements for the organization', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+
+    await inventoryModel.listStockMovements('org-1', false);
+
+    expect(mockQuery).toHaveBeenCalledWith(
+      expect.stringContaining('WHERE $1::boolean OR organization_id = $2'),
+      [false, 'org-1'],
+    );
+  });
+});
+
+describe('inventoryModel.getInventorySummary', () => {
+  it('returns inventory summary', async () => {
+    mockQuery.mockResolvedValueOnce({
+      rows: [{
+        product_count: '10',
+        total_on_hand: '100',
+        total_reserved: '10',
+        total_available: '90',
+      }],
+    });
+
+    const result = await inventoryModel.getInventorySummary('org-1', false);
+
+    expect(result).toEqual({
+      productCount: 10,
+      totalOnHand: 100,
+      totalReserved: 10,
+      totalAvailable: 90,
+    });
   });
 });

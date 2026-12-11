@@ -12,7 +12,6 @@ export type DbUser = {
   organizationName: string | null;
   organizationType: string | null;
   active: boolean;
-  approved: boolean;
   verified: boolean;
   locked: boolean;
   lockedUntil: Date | null;
@@ -32,8 +31,7 @@ export type DbOrganization = {
   panVat: string;
   mobile: string | null;
   address: Record<string, unknown> | null;
-  status: string;
-  approved: boolean;
+  verified: boolean;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -69,23 +67,11 @@ export type DbBatch = {
   updatedAt: Date;
 };
 
-export type DbWarehouse = {
-  id: string;
-  organizationId: string;
-  name: string;
-  code: string;
-  location: string | null;
-  capacity: number | null;
-  createdAt: Date;
-  updatedAt: Date;
-};
-
 export type DbStockMovement = {
   id: string;
   organizationId: string;
   productId: string;
   batchId: string | null;
-  warehouseId: string | null;
   type: string;
   quantity: number;
   unit: string;
@@ -99,7 +85,6 @@ export type DbStockBalance = {
   organizationId: string;
   productId: string;
   batchId: string | null;
-  warehouseId: string | null;
   quantity: number;
   unit: string;
   updatedAt: Date;
@@ -110,7 +95,6 @@ export type DbStockReservation = {
   organizationId: string;
   productId: string;
   batchId: string | null;
-  warehouseId: string | null;
   orderId: string | null;
   quantity: number;
   unit: string;
@@ -253,7 +237,7 @@ export type DbAuditEvent = {
   actorName: string | null;
   action: string;
   resourceType: string | null;
-  resourceId: string | null;
+  resourceId: string;
   oldValue: string | null;
   newValue: string | null;
   ipAddress: string | null;
@@ -410,8 +394,6 @@ export type DbStockTransfer = {
   organizationId: string;
   productId: string;
   batchId: string | null;
-  sourceWarehouseId: string;
-  destWarehouseId: string;
   quantity: number;
   unit: string;
   status: string;

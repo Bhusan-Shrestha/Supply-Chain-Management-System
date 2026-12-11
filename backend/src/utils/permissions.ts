@@ -4,7 +4,6 @@ const organizationPermissions = new Set([
   'permission.assign',
   'product.view', 'product.create', 'product.update', 'product.delete', 'price.update',
   'batch.manage', 'pricing.manage', 'discount.manage', 'review.reply',
-  'warehouse.view', 'warehouse.manage', 'location.manage',
   'inventory.view', 'stock.receive', 'stock.adjust', 'stock.transfer',
   'production.view', 'bom.manage', 'production.run',
   'order.view', 'order.create', 'order.approve', 'order.reject', 'order.cancel',

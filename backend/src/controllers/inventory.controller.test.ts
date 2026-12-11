@@ -6,15 +6,10 @@ import { inventoryController } from './inventory.controller.js';
 
 vi.mock('../models/inventory.model.js', () => ({
   inventoryModel: {
-    listWarehouses: vi.fn(),
-    createWarehouse: vi.fn(),
-    getWarehouse: vi.fn(),
     listStockMovements: vi.fn(),
     getInventorySummary: vi.fn(),
     listStockBalances: vi.fn(),
     createStockMovement: vi.fn(),
-    transferStock: vi.fn(),
-    listStockTransfers: vi.fn(),
     allocateFefo: vi.fn(),
     createStockReservation: vi.fn(),
     listReservations: vi.fn(),
@@ -24,7 +19,6 @@ vi.mock('../models/inventory.model.js', () => ({
 }));
 
 // Valid RFC 4122 UUIDs (version 4 variant)
-const TEST_WH_ID = '11111111-1111-4111-8111-111111111111';
 const TEST_PRODUCT_ID = '22222222-2222-4222-8222-222222222222';
 const TEST_RES_ID = '33333333-3333-4333-8333-333333333333';
 
@@ -39,7 +33,7 @@ function makeReq(overrides: any = {}): Request & { user?: any; params: any; quer
       kind: 'org_admin',
       organizationId: 'org-1',
       organizationType: 'retailer',
-      permissions: ['inventory.view', 'stock.adjust', 'warehouse.manage', 'stock.transfer'],
+      permissions: ['inventory.view', 'stock.adjust'],
     },
     ...overrides,
   } as any;
@@ -66,60 +60,6 @@ function makeRes(): Response & { statusCode?: number; body?: any; jsonCalls: any
 describe('inventoryController', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  describe('listWarehouses', () => {
-    it('returns list of warehouses', async () => {
-      const req = makeReq();
-      const res = makeRes();
-      vi.mocked(inventoryModel.listWarehouses).mockResolvedValue([]);
-
-      await inventoryController.listWarehouses(req, res);
-
-      expect(res.json).toHaveBeenCalledWith([]);
-    });
-  });
-
-  describe('getWarehouse', () => {
-    it('returns warehouse by id', async () => {
-      const req = makeReq({ params: { id: TEST_WH_ID } });
-      const res = makeRes();
-      const mockWh = { id: TEST_WH_ID, name: 'Main Warehouse', code: 'WH-01' };
-      vi.mocked(inventoryModel.getWarehouse).mockResolvedValue(mockWh);
-
-      await inventoryController.getWarehouse(req, res);
-
-      expect(res.json).toHaveBeenCalledWith(mockWh);
-    });
-
-    it('returns 404 when warehouse not found', async () => {
-      const req = makeReq({ params: { id: TEST_WH_ID } });
-      const res = makeRes();
-      vi.mocked(inventoryModel.getWarehouse).mockResolvedValue(null);
-
-      let thrown: any;
-      try {
-        await inventoryController.getWarehouse(req, res);
-      } catch (err) {
-        thrown = err;
-      }
-      expect(thrown.statusCode).toBe(404);
-    });
-  });
-
-  describe('createWarehouse', () => {
-    it('creates a warehouse', async () => {
-      const req = makeReq({
-        body: { name: 'East Warehouse', code: 'EWH-01', location: 'Kathmandu', capacity: 1000 },
-      });
-      const res = makeRes();
-      vi.mocked(inventoryModel.createWarehouse).mockResolvedValue({ id: TEST_WH_ID, name: 'East Warehouse', code: 'EWH-01' });
-
-      await inventoryController.createWarehouse(req, res);
-
-      expect(res.statusCalls).toContain(201);
-      expect(res.json).toHaveBeenCalledWith({ id: TEST_WH_ID, name: 'East Warehouse', code: 'EWH-01' });
-    });
   });
 
   describe('listStockMovements', () => {
@@ -162,7 +102,7 @@ describe('inventoryController', () => {
   describe('createStockMovement', () => {
     it('creates a stock movement', async () => {
       const req = makeReq({
-        body: { productId: TEST_PRODUCT_ID, warehouseId: TEST_WH_ID, type: 'IN', quantity: 50, reason: 'Restock' },
+        body: { productId: TEST_PRODUCT_ID, type: 'IN', quantity: 50, reason: 'Restock' },
       });
       const res = makeRes();
       vi.mocked(inventoryModel.createStockMovement).mockResolvedValue({ id: 'mov-1' });
@@ -173,37 +113,10 @@ describe('inventoryController', () => {
     });
   });
 
-  describe('transferStock', () => {
-    it('transfers stock between warehouses', async () => {
-      const req = makeReq({
-        body: { productId: TEST_PRODUCT_ID, fromWarehouseId: TEST_WH_ID, toWarehouseId: TEST_WH_ID, quantity: 10, reason: 'Transfer' },
-      });
-      const res = makeRes();
-      vi.mocked(inventoryModel.transferStock).mockResolvedValue({ id: 'mov-1' });
-
-      await inventoryController.transferStock(req, res);
-
-      expect(res.statusCalls).toContain(201);
-    });
-  });
-
-  describe('listStockTransfers', () => {
-    it('returns the transfer list with pagination metadata', async () => {
-      const req = makeReq();
-      const res = makeRes();
-      vi.mocked(inventoryModel.listStockTransfers).mockResolvedValue([]);
-
-      await inventoryController.listStockTransfers(req, res);
-
-      expect(inventoryModel.listStockTransfers).toHaveBeenCalledWith('org-1', false);
-      expect(res.json).toHaveBeenCalledWith({ data: [], meta: { total: 0 } });
-    });
-  });
-
   describe('allocateFefo', () => {
     it('allocates stock using FEFO', async () => {
       const req = makeReq({
-        body: { productId: TEST_PRODUCT_ID, warehouseId: TEST_WH_ID, quantity: 5 },
+        body: { productId: TEST_PRODUCT_ID, quantity: 5 },
       });
       const res = makeRes();
       vi.mocked(inventoryModel.allocateFefo).mockResolvedValue({
@@ -220,7 +133,7 @@ describe('inventoryController', () => {
   describe('createStockReservation', () => {
     it('creates a stock reservation', async () => {
       const req = makeReq({
-        body: { productId: TEST_PRODUCT_ID, quantity: 10, warehouseId: TEST_WH_ID },
+        body: { productId: TEST_PRODUCT_ID, quantity: 10 },
       });
       const res = makeRes();
       vi.mocked(inventoryModel.createStockReservation).mockResolvedValue({ id: TEST_RES_ID });

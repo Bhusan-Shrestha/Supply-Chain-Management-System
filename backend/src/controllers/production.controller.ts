@@ -19,19 +19,16 @@ export const productionController = {
   },
 
   async run(req: Request, res: Response) {
-    const { bomId, warehouseId, outputQuantity, wastage } = z.object({
+    const { bomId, outputQuantity, wastage } = z.object({
       bomId: z.string().uuid(),
-      warehouseId: z.string().uuid(),
       outputQuantity: z.number().int().positive(),
       wastage: z.number().int().min(0).default(0),
     }).parse(req.body);
     const id = randomUUID();
     const orgId = req.user?.organizationId ?? null;
     const result = await productionModel.runProduction(id, orgId, {
-      bomId, warehouseId, outputQuantity, wastage,
+      bomId, outputQuantity, wastage,
     });
     res.status(201).json(result);
   },
 };
-
-
