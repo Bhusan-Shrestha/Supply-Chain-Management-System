@@ -31,7 +31,7 @@ const organizationsResponseSchema = z.object({
       panVat: z.string().nullable(),
       mobile: z.string().nullable(),
       address: z.record(z.string(), z.unknown()).nullable().optional(),
-      status: z.string(),
+      verified: z.boolean(),
       createdAt: z.string(),
     }),
   ),
@@ -105,22 +105,6 @@ const TYPE_LABEL: Record<string, string> = {
   manufacturer: 'Manufacturer',
   wholesaler: 'Wholesaler',
   retailer: 'Retailer',
-};
-
-const STATUS_BADGE: Record<string, 'ok' | 'neutral' | 'danger'> = {
-  active: 'ok',
-  approved: 'ok',
-  pending: 'neutral',
-  rejected: 'danger',
-  suspended: 'danger',
-};
-
-const STATUS_LABEL: Record<string, string> = {
-  active: 'Active',
-  pending: 'Pending',
-  approved: 'Approved',
-  rejected: 'Rejected',
-  suspended: 'Suspended',
 };
 
 const EMPTY_FORM: EditOrgInput = {
@@ -294,8 +278,8 @@ function OrganizationsContent() {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="font-display text-2xl text-ink">{org.name}</h2>
-                    <Badge tone={STATUS_BADGE[org.status] ?? 'neutral'}>
-                      {STATUS_LABEL[org.status] ?? org.status}
+                    <Badge tone={org.verified ? 'ok' : 'neutral'} dot>
+                      {org.verified ? 'Verified' : 'Pending verification'}
                     </Badge>
                   </div>
                   <p className="mt-1 text-sm text-ink-soft">

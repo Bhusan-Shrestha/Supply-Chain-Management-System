@@ -12,14 +12,14 @@ import { PasswordInput, PasswordRequirements } from '@/components/ui/password-in
 import { Sheet } from '@/components/ui/sheet';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { ROLE_LABEL } from '@/lib/labels';
+import { ORG_TYPE_LABEL, ROLE_LABEL } from '@/lib/labels';
 import { ApiError } from '@/lib/problem';
 import { useAuth, useUser } from '@/providers/auth';
 
 const profileSchema = z.object({
   name: z.string().trim().min(1, 'Enter your name').max(120),
   email: z.string().trim().email('Enter a valid email'),
-  phone: z.string().trim().max(30).optional(),
+  phone: z.string().trim().min(1, 'Enter your phone number').max(30),
 });
 
 const passwordSchema = z
@@ -109,7 +109,7 @@ export default function AccountPage() {
       await api.put('/me', {
         name: parsed.data.name,
         email: parsed.data.email,
-        phone: parsed.data.phone || null,
+        phone: parsed.data.phone,
       });
       await refresh();
       setSuccess('Your profile has been updated.');
@@ -179,10 +179,18 @@ export default function AccountPage() {
               </dd>
             </div>
             {user.organization && (
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="shrink-0 text-ink-soft">Organization</dt>
-                <dd className="text-right font-medium text-ink">{user.organization.name}</dd>
-              </div>
+              <>
+                <div className="flex items-baseline justify-between gap-4">
+                  <dt className="shrink-0 text-ink-soft">Organization</dt>
+                  <dd className="text-right font-medium text-ink">{user.organization.name}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-4">
+                  <dt className="shrink-0 text-ink-soft">Organization type</dt>
+                  <dd className="text-right font-medium text-ink">
+                    {ORG_TYPE_LABEL[user.organization.type] ?? user.organization.type}
+                  </dd>
+                </div>
+              </>
             )}
             <div className="flex items-baseline justify-between gap-4">
               <dt className="text-ink-soft">Phone</dt>
@@ -265,7 +273,7 @@ export default function AccountPage() {
                       />
                     )}
                   </Field>
-                  <Field label="Phone number" optional error={errors.phone}>
+                  <Field label="Phone number" error={errors.phone}>
                     {(c) => (
                       <Input
                         {...c}

@@ -5,12 +5,14 @@ import { randomUUID } from 'node:crypto';
 import { camelizeRows } from '../utils/camel.js';
 
 export const inventoryModel = {
-  /** List stock movements. */
+  /** List stock movements with the product name so the UI never shows raw UUIDs. */
   async listStockMovements(orgId: string | null, platformAdmin: boolean) {
     const result = await pool.query(
-      `SELECT * FROM stock_movements
-       WHERE $1::boolean OR organization_id = $2
-       ORDER BY created_at DESC LIMIT 100`,
+      `SELECT sm.*, p.name AS product_name, p.sku, p.unit
+       FROM stock_movements sm
+       LEFT JOIN products p ON p.id = sm.product_id
+       WHERE $1::boolean OR sm.organization_id = $2
+       ORDER BY sm.created_at DESC LIMIT 100`,
       [platformAdmin, orgId],
     );
     return camelizeRows(result.rows);
@@ -25,14 +27,13 @@ export const inventoryModel = {
       total_available: string;
     }>(`
       SELECT
-        COUNT(DISTINCT sb.product_id) as product_count,
-        COALESCE(SUM(sb.on_hand), 0) as total_on_hand,
-        COALESCE(SUM(sb.reserved), 0) as total_reserved,
-        COALESCE(SUM(sb.available), 0) as total_available
-      FROM stock_balances sb
-      WHERE $1::boolean OR EXISTS (
-        SELECT 1 FROM products p WHERE p.id = sb.product_id AND p.organization_id = $2
-      )
+        COUNT(*) as product_count,
+        COALESCE(SUM(COALESCE(sb.on_hand, 0)), 0) as total_on_hand,
+        COALESCE(SUM(COALESCE(sb.reserved, 0)), 0) as total_reserved,
+        COALESCE(SUM(COALESCE(sb.available, 0)), 0) as total_available
+      FROM products p
+      LEFT JOIN stock_balances sb ON sb.product_id = p.id
+      WHERE $1::boolean OR p.organization_id = $2
     `, [platformAdmin, orgId]);
     const row = balances.rows[0];
     if (!row) throw new Error('Inventory summary query returned no rows');
@@ -44,14 +45,22 @@ export const inventoryModel = {
     };
   },
 
-  /** List stock balances. */
+  /**
+   * List stock balances for every product in scope, including products that never had a
+   * movement. Starting from `products` is what makes a newly created product show up in
+   * Inventory with a zero balance instead of disappearing from the screen.
+   */
   async listStockBalances(orgId: string | null, platformAdmin: boolean) {
     const result = await pool.query(
-      `SELECT sb.* FROM stock_balances sb
-       WHERE $1::boolean OR EXISTS (
-         SELECT 1 FROM products p WHERE p.id = sb.product_id AND p.organization_id = $2
-       )
-       ORDER BY sb.product_id`,
+      `SELECT p.id AS product_id, p.name AS product_name, p.sku, p.unit,
+              COALESCE(sb.on_hand, 0) AS on_hand,
+              COALESCE(sb.reserved, 0) AS reserved,
+              COALESCE(sb.available, 0) AS available,
+              COALESCE(sb.updated_at, p.updated_at) AS updated_at
+       FROM products p
+       LEFT JOIN stock_balances sb ON sb.product_id = p.id
+       WHERE $1::boolean OR p.organization_id = $2
+       ORDER BY p.name`,
       [platformAdmin, orgId],
     );
     return camelizeRows(result.rows);

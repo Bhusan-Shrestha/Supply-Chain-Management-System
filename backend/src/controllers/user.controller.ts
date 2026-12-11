@@ -3,6 +3,7 @@
 import type { Request, Response } from 'express';
 import { authModel } from '../models/auth.model.js';
 import { isPermissionAssignable } from '../utils/permissions.js';
+import { toUserDetail } from '../utils/user-profile.js';
 import { z } from 'zod';
 
 export const userController = {
@@ -19,7 +20,7 @@ export const userController = {
     if (targetUser.organizationId !== user.organizationId) {
       throw Object.assign(new Error('Forbidden'), { statusCode: 403, isOperational: true });
     }
-    res.json(targetUser);
+    res.json(toUserDetail(targetUser));
   },
 
   async update(req: Request, res: Response) {
@@ -33,7 +34,7 @@ export const userController = {
     const { name, email, phone, organizationId } = z.object({
       name: z.string().min(1).max(120).optional(),
       email: z.string().email().optional(),
-      phone: z.string().max(30).optional().nullable(),
+      phone: z.string().trim().min(1, 'Enter a phone number').max(30).optional(),
       organizationId: z.string().uuid().optional(),
     }).parse(req.body);
 
@@ -47,7 +48,8 @@ export const userController = {
       name, email, phone: phone ?? undefined, kind: targetUser.kind, organizationId: actor.organizationId!,
     });
     const updated = await authModel.findById(req.params.id as string);
-    res.json(updated);
+    if (!updated) throw Object.assign(new Error('User not found'), { statusCode: 404, isOperational: true });
+    res.json(toUserDetail(updated));
   },
 
   async deactivate(req: Request, res: Response) {

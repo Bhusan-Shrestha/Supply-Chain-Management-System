@@ -64,11 +64,21 @@ export class ApiError extends Error {
     return this.detail ?? this.title ?? 'Something went wrong. Please try again.';
   }
 
-  /** Server-side field errors keyed by field name, for example { email: "..." }. */
+  /**
+   * Server-side field errors keyed by field name, for example { email: "..." }.
+   *
+   * The API reports body validation either as "email" or as "body.email", so both
+   * spellings map to the same key. Anything scoped to another part of the request
+   * (for example "query.limit") is left out.
+   */
   fieldErrors(prefix = 'body'): Record<string, string> {
     const out: Record<string, string> = {};
     for (const issue of this.issues) {
-      const key = issue.path.startsWith(`${prefix}.`) ? issue.path.slice(prefix.length + 1) : null;
+      const key = issue.path.startsWith(`${prefix}.`)
+        ? issue.path.slice(prefix.length + 1)
+        : issue.path.includes('.')
+          ? null
+          : issue.path;
       if (key && !(key in out)) out[key] = issue.message;
     }
     return out;

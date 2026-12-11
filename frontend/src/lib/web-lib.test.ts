@@ -53,6 +53,20 @@ describe('problem details', () => {
     expect(err).toMatchObject({ status: 400, code: 'validation_failed', requestId: 'req-1' });
     expect(err.fieldErrors()).toEqual({ email: 'Bad email' });
   });
+  it('also maps field errors the API reports without the body prefix', () => {
+    const err = apiErrorFromResponse(
+      400,
+      {
+        code: 'validation_failed',
+        errors: [
+          { path: 'phone', message: 'Enter your phone number' },
+          { path: 'query.limit', message: 'Too big' },
+        ],
+      },
+      null,
+    );
+    expect(err.fieldErrors()).toEqual({ phone: 'Enter your phone number' });
+  });
   it('never shows raw server text for server faults', () => {
     const err = apiErrorFromResponse(
       500,

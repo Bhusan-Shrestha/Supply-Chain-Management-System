@@ -27,7 +27,7 @@ const changePasswordSchema = z.object({
 const profileSchema = z.object({
   name: z.string().min(1, 'Enter your name').max(120),
   email: z.string().email('Enter a valid email'),
-  phone: z.string().max(30, 'Phone number too long').optional().nullable(),
+  phone: z.string().trim().min(1, 'Enter your phone number').max(30, 'Phone number too long'),
 });
 
 function SettingsPageContent() {
@@ -40,6 +40,8 @@ function SettingsPageContent() {
 
   const passwordFormSchema = changePasswordSchema;
   const profileFormSchema = profileSchema;
+  // Server-side field errors, keyed by input name, so the inputs can show them.
+  const fieldErrors = failure?.fieldErrors() ?? {};
 
   const onChangePassword = useCallback(async (values: z.infer<typeof changePasswordSchema>) => {
     setFailure(null);
@@ -72,7 +74,7 @@ function SettingsPageContent() {
       await api.put('/me', {
         name: values.name,
         email: values.email,
-        phone: values.phone ?? null,
+        phone: values.phone,
       });
       setSuccess('Profile updated successfully.');
       // Refresh user data
@@ -82,7 +84,7 @@ function SettingsPageContent() {
     } finally {
       setLoading(false);
     }
-  }, [user.id]);
+  }, []);
 
   return (
     <div>
@@ -128,7 +130,7 @@ function SettingsPageContent() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   const fd = new FormData(e.currentTarget);
-                  onChangePassword({
+                  void onChangePassword({
                     currentPassword: fd.get('currentPassword') as string,
                     newPassword: fd.get('newPassword') as string,
                     confirmPassword: fd.get('confirmPassword') as string,
@@ -168,10 +170,10 @@ function SettingsPageContent() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   const fd = new FormData(e.currentTarget);
-                  onUpdateProfile({
+                  void onUpdateProfile({
                     name: fd.get('name') as string,
                     email: fd.get('email') as string,
-                    phone: fd.get('phone') as string || undefined,
+                    phone: fd.get('phone') as string,
                   });
                 }}
                 noValidate
@@ -179,15 +181,15 @@ function SettingsPageContent() {
               >
                 {failure && <Alert tone="danger">{failure.userMessage}</Alert>}
                 {success && <Alert tone="success">{success}</Alert>}
-                <Field label="Full Name">
+                <Field label="Full Name" error={fieldErrors.name}>
                   {(c) => <Input {...c} name="name" defaultValue={user.name} placeholder="e.g. Sita Sharma" required />}
                 </Field>
-                <Field label="Email Address">
+                <Field label="Email Address" error={fieldErrors.email}>
                   {(c) => <Input {...c} type="email" name="email" defaultValue={user.email} placeholder="you@example.com" required />}
                 </Field>
-                <Field label="Phone Number (optional)">
+                <Field label="Phone Number" error={fieldErrors.phone}>
                   {(c) => (
-                    <Input {...c} type="tel" name="phone" defaultValue={user.phone ?? ''} placeholder="+977 98xxxxxxxx" />
+                    <Input {...c} type="tel" name="phone" defaultValue={user.phone ?? ''} placeholder="+977 98xxxxxxxx" required />
                   )}
                 </Field>
                 <p className="text-xs text-ink-soft">

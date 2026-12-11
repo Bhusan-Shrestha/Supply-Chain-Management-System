@@ -116,6 +116,9 @@ export async function buildApp(): Promise<express.Application> {
   // so they take precedence for overlapping paths during migration
   app.use('/api/v1', healthModuleRouter);
 
+  // Settings is mounted before authRoutes: both used to define GET /me and the
+  // limited auth handler shadowed the full profile (name, email, phone).
+  app.use('/api/v1', settingsRoutes);
   app.use('/api/v1', authRoutes);
   app.use('/api/v1', organizationRoutes);
   app.use('/api/v1', productRoutes);
@@ -125,7 +128,6 @@ export async function buildApp(): Promise<express.Application> {
   app.use('/api/v1', notificationRoutes);
   app.use('/api/v1', dashboardRoutes);
   app.use('/api/v1', referenceRoutes);
-  app.use('/api/v1', settingsRoutes);
   app.use('/api/v1', userRoutes);
   app.use('/api/v1', discountRoutes);
   app.use('/api/v1', creditNoteRoutes);

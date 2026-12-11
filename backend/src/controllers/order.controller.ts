@@ -76,7 +76,7 @@ export const orderController = {
     }
 
     const organizations = await pool.query<OrganizationRow>(
-      `SELECT id, type, status FROM organizations WHERE id = ANY($1::uuid[])`,
+      `SELECT id, type, verified FROM organizations WHERE id = ANY($1::uuid[])`,
       [buyerOrgId ? [sellerOrganizationId, buyerOrgId] : [sellerOrganizationId]],
     );
     const sellerOrg = organizations.rows.find((organization) => organization.id === sellerOrganizationId);

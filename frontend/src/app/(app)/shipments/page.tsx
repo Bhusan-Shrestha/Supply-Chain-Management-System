@@ -17,6 +17,7 @@ import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
+import { useOrderOptions } from '@/features/reference/use-options';
 
 const shipmentsResponseSchema = z.object({
   data: z.array(
@@ -25,7 +26,6 @@ const shipmentsResponseSchema = z.object({
       orderId: z.string(),
       carrier: z.string().nullable().optional(),
       trackingNumber: z.string().nullable().optional(),
-      sourceWarehouseId: z.string().nullable().optional(),
       status: z.string(),
       createdAt: z.string(),
     }),
@@ -55,6 +55,7 @@ function ShipmentsContent() {
   const [formError, setFormError] = useState<string | null>(null);
   const canCreate = useCan('shipment.create');
   const canView = useCan('shipment.view');
+  const { orders: orderOptions, byId: orderById, label: orderLabel } = useOrderOptions();
   const loadShipments = useCallback(async () => {
     setLoading(true);
     setFailure(null);
@@ -79,13 +80,15 @@ function ShipmentsContent() {
   const filtered = useMemo(() => {
     if (!search.trim()) return shipments;
     const q = search.toLowerCase();
-    return shipments.filter(
-      (s) =>
+    return shipments.filter((s) => {
+      const order = orderById.get(s.orderId);
+      return (
         (s.trackingNumber ?? '').toLowerCase().includes(q) ||
         (s.carrier ?? '').toLowerCase().includes(q) ||
-        s.orderId.toLowerCase().includes(q),
-    );
-  }, [shipments, search]);
+        (order?.orderNumber ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [shipments, orderById, search]);
 
   const onCreate = (values: z.infer<typeof createShipmentSchema>) => {
     setFormError(null);
@@ -156,7 +159,7 @@ function ShipmentsContent() {
               <thead className="border-b border-rail bg-sunken/40 text-xs font-semibold uppercase tracking-wider text-ink-soft">
                 <tr>
                   <th className="px-5 py-3.5">Shipment</th>
-                  <th className="px-5 py-3.5">Order ID</th>
+                  <th className="px-5 py-3.5">Order</th>
                   <th className="px-5 py-3.5">Carrier</th>
                   <th className="px-5 py-3.5">Tracking #</th>
                   <th className="px-5 py-3.5">Status</th>
@@ -170,8 +173,8 @@ function ShipmentsContent() {
                     <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-bold text-ink">
                       {s.id.slice(0, 8)}
                     </td>
-                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs text-ink-soft">
-                      {s.orderId}
+                    <td className="whitespace-nowrap px-5 py-3.5 font-medium text-ink-soft">
+                      {orderLabel(s.orderId)}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-xs text-ink-soft">
                       {s.carrier || '—'}
@@ -234,8 +237,22 @@ function ShipmentsContent() {
                 noValidate
                 className="space-y-4"
               >
-                <Field label="Order ID">
-                  {(c) => <Input {...c} placeholder="Order UUID" name="orderId" required />}
+                <Field label="Order">
+                  {(c) => (
+                    <select
+                      {...c}
+                      name="orderId"
+                      required
+                      className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
+                    >
+                      <option value="">Choose an order</option>
+                      {orderOptions.map((order) => (
+                        <option key={order.id} value={order.id}>
+                          {order.orderNumber} · {order.status}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </Field>
                 <SheetFooter className="border-t border-rail pt-4 flex justify-end gap-3">
                   <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>

@@ -9,6 +9,10 @@ export const stockMovementSchema = z.strictObject({
   id: uuidSchema,
   organizationId: uuidSchema,
   productId: uuidSchema,
+  // Read-only details joined by the API so a screen never has to print a UUID.
+  productName: z.string().nullable().optional(),
+  sku: z.string().nullable().optional(),
+  unit: z.string().nullable().optional(),
   batchId: uuidSchema.nullable().optional(),
   type: z.enum(STOCK_MOVEMENT_TYPES),
   quantity: z.number().int(),
@@ -20,6 +24,10 @@ export type StockMovement = z.infer<typeof stockMovementSchema>;
 
 export const stockBalanceSchema = z.strictObject({
   productId: uuidSchema,
+  // Read-only details joined by the API so a screen never has to print a UUID.
+  productName: z.string().nullable().optional(),
+  sku: z.string().nullable().optional(),
+  unit: z.string().nullable().optional(),
   onHand: z.number().int().min(0),
   reserved: z.number().int().min(0),
   available: z.number().int().min(0),
