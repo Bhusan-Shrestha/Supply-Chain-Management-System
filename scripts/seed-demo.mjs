@@ -22,6 +22,19 @@ const ACCOUNTS = {
   wholesaler: { email: 'wholesaler@scms.test', password: 'Demo-Pass-123!' },
 };
 
+const RAW = {
+  sku: 'WHEAT',
+  name: 'Wheat',
+  unit: 'piece',
+  price: '100.00',
+  itemType: 'material',
+  manufacturingDate: null,
+  expiryDate: null,
+  vatApplicable: true,
+  moq: 1,
+  active: true,
+};
+
 const FINISHED = {
   sku: 'FLOUR-1KG',
   name: 'Himalayan Wheat Flour 1kg',
@@ -35,7 +48,6 @@ const FINISHED = {
   active: true,
 };
 
-const RAW_SKU = 'WHEAT';
 const ORDER_IDEMPOTENCY_KEY = 'demo-order-flour-0001';
 
 /** A tiny HTTP client that remembers cookies and the CSRF token per session. */
@@ -131,11 +143,38 @@ async function main() {
   const catalog = await manufacturer.authRequest('GET', '/products?limit=100');
   const bySku = new Map(catalog.data.map((product) => [product.sku, product]));
 
-  const raw = bySku.get(RAW_SKU);
-  if (!raw) {
-    throw new Error(
-      `The demo expects the raw material ${RAW_SKU} to exist. Create it first or edit RAW_SKU in this script.`,
-    );
+  // Ensure raw material exists
+  let raw = bySku.get(RAW.sku);
+  if (raw) {
+    log('skip', `raw product ${RAW.sku} already exists (${raw.id})`);
+  } else {
+    raw = await manufacturer.authRequest('POST', '/products', RAW);
+    log('new', `raw product ${raw.sku} "${raw.name}" (${raw.id})`);
+  }
+
+  // Add initial stock for the raw material (10 units) so production can consume it.
+  const balances = await manufacturer.authRequest('GET', '/stock/balances');
+  const rawBalance = balances.find((b) => b.productId === raw.id);
+  if (rawBalance && rawBalance.available >= 10) {
+    log('skip', `raw ${RAW.sku} already has ${rawBalance.available} available`);
+  } else {
+    // Create a batch and an IN movement for the raw material.
+    const batch = await manufacturer.authRequest('POST', '/batches', {
+      productId: raw.id,
+      batchNumber: 'WHEAT-DEMO-001',
+      manufacturingDate: '2026-01-01',
+      expiryDate: '2028-01-01',
+      initialQuantity: 10,
+    });
+    await manufacturer.authRequest('POST', '/stock/movements', {
+      productId: raw.id,
+      batchId: batch.id,
+      type: 'IN',
+      quantity: 10,
+      reference: 'DEMO-SEED',
+      reason: 'Demo seed stock for WHEAT',
+    });
+    log('new', `stock IN 10 ${RAW.sku} (batch ${batch.batchNumber})`);
   }
 
   let finished = bySku.get(FINISHED.sku);
