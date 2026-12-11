@@ -169,7 +169,6 @@ function TradeRulesContent() {
                       {ROLE_LABELS[rule.buyerOrganizationType] ?? rule.buyerOrganizationType}
                     </span>
                   </div>
-                  <p className="text-sm text-ink-soft font-mono">{rule.id.slice(0, 8)}</p>
                 </div>
                 <div className="flex items-end gap-2">
                   <Badge

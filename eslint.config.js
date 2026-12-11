@@ -22,7 +22,13 @@ export default tseslint.config(
     languageOptions: {
       globals: { ...globals.node, ...globals.browser },
       parserOptions: {
-        projectService: { allowDefaultProject: ['vitest.config.ts', 'frontend/next.config.ts'] },
+        projectService: {
+          allowDefaultProject: [
+            'vitest.config.ts',
+            'frontend/next.config.ts',
+            'frontend/vitest.setup.ts',
+          ],
+        },
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -57,6 +63,19 @@ export default tseslint.config(
       '@typescript-eslint/prefer-promise-reject-errors': 'off',
       '@typescript-eslint/unbound-method': 'off',
       '@typescript-eslint/require-await': 'off',
+    },
+  },
+  {
+    // backend/tsconfig.json excludes tests so they never land in dist/ during a build,
+    // which leaves the project service with no project for them. Point just those files
+    // at the lint-only project instead of letting every test file fail to parse.
+    files: ['backend/src/**/*.test.ts'],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        project: ['./backend/tsconfig.eslint.json'],
+        tsconfigRootDir: import.meta.dirname,
+      },
     },
   },
   {

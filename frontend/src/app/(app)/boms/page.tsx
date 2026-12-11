@@ -100,7 +100,7 @@ function BomsContent() {
 
   const productLabel = (productId: string) => {
     const product = productById.get(productId);
-    return product ? `${product.name} (${product.sku})` : `Unknown product ${productId.slice(0, 8)}`;
+    return product ? `${product.name} (${product.sku})` : 'Unknown product';
   };
 
   const filtered = useMemo(() => {
@@ -297,8 +297,7 @@ function BomsContent() {
                         {productById.get(bom.finishedProductId)?.name ?? 'Unknown product'}
                       </div>
                       <div className="mt-0.5 font-mono text-xs text-ink-soft">
-                        {productById.get(bom.finishedProductId)?.sku ??
-                          bom.finishedProductId.slice(0, 8)}
+                        {productById.get(bom.finishedProductId)?.sku ?? '—'}
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-5 py-4 text-ink-soft">{bom.version}</td>
@@ -312,8 +311,7 @@ function BomsContent() {
                               key={`${line.componentProductId}-${index}`}
                               className="inline-flex items-center gap-1.5 rounded-sm bg-sunken px-2 py-1 text-xs text-ink"
                             >
-                              {productById.get(line.componentProductId)?.name ??
-                                `Unknown ${line.componentProductId.slice(0, 8)}`}
+                              {productById.get(line.componentProductId)?.name ?? 'Unknown product'}
                               <span className="font-semibold text-ink-soft">× {line.quantity}</span>
                             </span>
                           ))}

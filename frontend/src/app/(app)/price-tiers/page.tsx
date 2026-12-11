@@ -32,10 +32,23 @@ const priceTiersResponseSchema = z.array(
   }),
 );
 
+const productsResponseSchema = z.object({
+  data: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      sku: z.string(),
+      unit: z.string(),
+    }),
+  ),
+});
+
 type FormInput = z.input<typeof createPriceTierSchema>;
+type ProductOption = z.infer<typeof productsResponseSchema>['data'][number];
 
 function PriceTiersContent() {
   const [priceTiers, setPriceTiers] = useState<PriceTier[]>([]);
+  const [products, setProducts] = useState<ProductOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -75,11 +88,38 @@ function PriceTiersContent() {
     void loadPriceTiers();
   }, [loadPriceTiers]);
 
+  useEffect(() => {
+    async function loadProducts() {
+      try {
+        const res = await api.get('/products?limit=100', productsResponseSchema);
+        setProducts(res.data);
+      } catch {
+        // Leave the picker empty; the rest of the page still works.
+      }
+    }
+    void loadProducts();
+  }, []);
+
+  const productById = useMemo(
+    () => new Map(products.map((product) => [product.id, product])),
+    [products],
+  );
+
+  const productName = (productId: string) =>
+    productById.get(productId)?.name ?? 'Unknown product';
+
   const filteredPriceTiers = useMemo(() => {
     if (!search.trim()) return priceTiers;
     const q = search.toLowerCase();
-    return priceTiers.filter((pt) => pt.productId.toLowerCase().includes(q));
-  }, [priceTiers, search]);
+    return priceTiers.filter((pt) => {
+      const product = productById.get(pt.productId);
+      return (
+        pt.productId.toLowerCase().includes(q) ||
+        (product?.name ?? '').toLowerCase().includes(q) ||
+        (product?.sku ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [priceTiers, productById, search]);
 
   const onAddPriceTier = handleSubmit(async (values) => {
     setFormError(null);
@@ -119,7 +159,7 @@ function PriceTiersContent() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by product ID..."
+            placeholder="Search by product name or SKU..."
             className="h-10 w-full rounded-sm border border-rail-strong bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-faint hover:border-ink-faint focus:border-signal focus:outline-none"
           />
         </div>
@@ -148,7 +188,7 @@ function PriceTiersContent() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-rail bg-sunken/40 text-xs font-semibold uppercase tracking-wider text-ink-soft">
                 <tr>
-                  <th className="px-5 py-3.5">Product ID</th>
+                  <th className="px-5 py-3.5">Product</th>
                   <th className="px-5 py-3.5 text-right">Min Qty</th>
                   <th className="px-5 py-3.5 text-right">Unit Price</th>
                   <th className="px-5 py-3.5">State</th>
@@ -158,8 +198,11 @@ function PriceTiersContent() {
               <tbody className="divide-y divide-rail">
                 {filteredPriceTiers.map((pt) => (
                   <tr key={pt.id} className="transition-colors hover:bg-sunken/20">
-                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-medium text-ink">
-                      {pt.productId}
+                    <td className="px-5 py-3.5">
+                      <div className="font-medium text-ink">{productName(pt.productId)}</div>
+                      <div className="font-mono text-xs text-ink-soft">
+                        {productById.get(pt.productId)?.sku ?? '—'}
+                      </div>
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-right font-medium text-ink">
                       {pt.minQuantity.toLocaleString()}
@@ -205,14 +248,20 @@ function PriceTiersContent() {
               {formError && <Alert tone="danger" className="mb-4">{formError}</Alert>}
               <form onSubmit={onAddPriceTier} noValidate className="space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Product ID" error={errors.productId?.message}>
+                  <Field label="Product" error={errors.productId?.message}>
                     {(c) => (
-                      <Input
+                      <select
                         {...c}
-                        placeholder="Product UUID"
-                        className="font-mono"
                         {...register('productId')}
-                      />
+                        className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
+                      >
+                        <option value="">Choose a product</option>
+                        {products.map((product) => (
+                          <option key={product.id} value={product.id}>
+                            {product.name} — {product.sku}
+                          </option>
+                        ))}
+                      </select>
                     )}
                   </Field>
                   <Field label="Minimum Quantity" error={errors.minQuantity?.message}>

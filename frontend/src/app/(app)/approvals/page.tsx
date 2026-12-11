@@ -13,9 +13,10 @@ import { Input } from '@/components/ui/input';
 import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
 import { api } from '@/lib/api';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
+import { useApprovalRuleOptions, useUserOptions } from '@/features/reference/use-options';
 
 type BadgeTone = 'neutral' | 'ok' | 'warn' | 'danger' | 'info' | 'signal';
 
@@ -63,6 +64,8 @@ function ApprovalsContent() {
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const canDecide = useCan('approval.decide');
+  const { rules: ruleOptions, label: ruleLabel } = useApprovalRuleOptions();
+  const { name: userName } = useUserOptions();
 
   const loadRequests = useCallback(async () => {
     setLoading(true);
@@ -165,7 +168,7 @@ function ApprovalsContent() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-rail bg-sunken/40 text-xs font-semibold uppercase tracking-wider text-ink-soft">
                 <tr>
-                  <th className="px-5 py-3.5">Request ID</th>
+                  <th className="px-5 py-3.5">Rule</th>
                   <th className="px-5 py-3.5 text-right">Amount</th>
                   <th className="px-5 py-3.5">Status</th>
                   <th className="px-5 py-3.5">Decided by</th>
@@ -176,15 +179,20 @@ function ApprovalsContent() {
               <tbody className="divide-y divide-rail">
                 {filtered.map((r) => (
                   <tr key={r.id} className="transition-colors hover:bg-sunken/20">
-                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-bold text-ink">
-                      {r.id}
+                    <td className="px-5 py-3.5">
+                      <div className="font-medium text-ink">{ruleLabel(r.ruleId)}</div>
+                      <div className="text-xs text-ink-soft">
+                        Requested {formatDateTime(r.createdAt)}
+                      </div>
                     </td>
-                    <td className="whitespace-nowrap px-5 py-3.5 text-right text-ink-soft">{r.amount}</td>
+                    <td className="whitespace-nowrap px-5 py-3.5 text-right font-mono text-ink-soft">
+                      {formatNpr(r.amount)}
+                    </td>
                     <td className="whitespace-nowrap px-5 py-3.5">
                       <Badge tone={STATUS_BADGE[r.status] ?? 'neutral'}>{r.status}</Badge>
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-xs text-ink-soft">
-                      {r.decisionBy ?? '—'}
+                      {userName(r.decisionBy)}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-xs text-ink-soft">
                       {r.decidedAt ? formatDateTime(r.decidedAt) : '—'}
@@ -245,8 +253,22 @@ function ApprovalsContent() {
                 noValidate
                 className="space-y-4"
               >
-                <Field label="Approval rule ID">
-                  {(c) => <Input {...c} placeholder="Rule UUID" name="ruleId" required />}
+                <Field label="Approval rule">
+                  {(c) => (
+                    <select
+                      {...c}
+                      name="ruleId"
+                      required
+                      className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
+                    >
+                      <option value="">Choose a rule</option>
+                      {ruleOptions.map((rule) => (
+                        <option key={rule.id} value={rule.id}>
+                          {rule.ruleName} · {rule.ruleType}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </Field>
                 <Field label="Amount">
                   {(c) => <Input {...c} type="number" step="0.01" name="amount" required />}

@@ -18,6 +18,7 @@ import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
+import { useOrderOptions, useProductOptions } from '@/features/reference/use-options';
 
 const reviewsResponseSchema = z.object({
   data: z.array(
@@ -74,6 +75,8 @@ function ReviewsContent() {
   const [creating, setCreating] = useState(false);
   const canWrite = useCan('review.write');
   const canReply = useCan('review.reply');
+  const { products: productOptions, name: productName } = useProductOptions();
+  const { orders: orderOptions, byId: orderById, label: orderLabel } = useOrderOptions();
 
   const reviewForm = useForm<CreateReviewInput>({
     resolver: zodResolver(createReviewSchema),
@@ -175,10 +178,15 @@ function ReviewsContent() {
                 </div>
                 <span className="ml-auto text-xs text-ink-soft">{formatDateTime(review.createdAt)}</span>
               </div>
-              <div className="flex items-start gap-2">
+              <div className="flex items-start gap-2 flex-wrap">
                 <span className="font-medium text-ink">{review.reviewerName}</span>
+                <span className="text-xs text-ink-faint">
+                  · {productName(review.productId)}
+                </span>
                 {review.orderId && (
-                  <span className="text-xs text-ink-faint font-mono">· Order {review.orderId.slice(0, 8)}</span>
+                  <span className="text-xs text-ink-faint">
+                    · {orderById.get(review.orderId)?.orderNumber ?? orderLabel(review.orderId)}
+                  </span>
                 )}
               </div>
               {review.comment && (
@@ -231,14 +239,36 @@ function ReviewsContent() {
             <SheetBody>
               {formError && <Alert tone="danger" className="mb-4">{formError}</Alert>}
               <form onSubmit={onCreate} noValidate className="space-y-4">
-                <Field label="Product ID">
+                <Field label="Product" error={rErrors.productId?.message}>
                   {(c) => (
-                    <Input {...c} {...rRegister('productId')} placeholder="Product UUID" required />
+                    <select
+                      {...c}
+                      {...rRegister('productId')}
+                      className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
+                    >
+                      <option value="">Choose a product</option>
+                      {productOptions.map((product) => (
+                        <option key={product.id} value={product.id}>
+                          {product.name} — {product.sku}
+                        </option>
+                      ))}
+                    </select>
                   )}
                 </Field>
-                <Field label="Order ID (optional)">
+                <Field label="Order (optional)" error={rErrors.orderId?.message}>
                   {(c) => (
-                    <Input {...c} {...rRegister('orderId')} placeholder="Order UUID" />
+                    <select
+                      {...c}
+                      {...rRegister('orderId')}
+                      className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
+                    >
+                      <option value="">No specific order</option>
+                      {orderOptions.map((order) => (
+                        <option key={order.id} value={order.id}>
+                          {order.orderNumber} · {order.status}
+                        </option>
+                      ))}
+                    </select>
                   )}
                 </Field>
                 <Field label="Your name">

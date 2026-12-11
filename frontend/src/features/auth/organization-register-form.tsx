@@ -135,8 +135,8 @@ export function OrganizationRegisterForm() {
           </>
         ) : (
           <p className="mt-3 text-ink-soft">
-            The platform team will review it. You can sign in once your organization is approved, and
-            we will send a confirmation link to the administrator&apos;s email.
+            We sent a verification link to the administrator&apos;s email. Open it to verify your
+            account, then sign in.
           </p>
         )}
         <Button asChild size="lg" className="mt-6">
@@ -150,8 +150,8 @@ export function OrganizationRegisterForm() {
     <div>
       <h1 className="font-display text-4xl">Register your organization</h1>
       <p className="mt-2 text-ink-soft">
-        You will be the administrator. After approval you can add your team and decide what each
-        person can do.
+        You will be the administrator. After you verify your email, you can add your team and
+        decide what each person can do.
       </p>
 
       {failure && (

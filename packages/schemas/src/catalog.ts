@@ -19,9 +19,12 @@ export const createCategorySchema = z.strictObject({
 });
 export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 
-/** Food items must carry an expiry date; steel and other goods may omit it. */
-export const PRODUCT_ITEM_TYPES = ['food', 'steel', 'other'] as const;
+/** Suggested item types. The field is free text, so an organization can add its own. */
+export const PRODUCT_ITEM_TYPES = ['material', 'food', 'other'] as const;
 export type ProductItemType = (typeof PRODUCT_ITEM_TYPES)[number];
+
+/** Any item type: one of the presets above or a custom value typed by the organization. */
+export const productItemTypeSchema = z.string().trim().min(1, 'Enter an item type').max(40);
 
 /** Calendar date in `YYYY-MM-DD` form, as produced by <input type="date">. */
 export const dateOnlySchema = z
@@ -31,13 +34,13 @@ export const dateOnlySchema = z
 
 function refineProductDates(
   value: {
-    itemType?: ProductItemType;
+    itemType?: string;
     manufacturingDate?: string | null;
     expiryDate?: string | null;
   },
   ctx: z.RefinementCtx,
 ) {
-  if (value.itemType === 'food' && !value.expiryDate) {
+  if (value.itemType?.toLowerCase() === 'food' && !value.expiryDate) {
     ctx.addIssue({
       code: 'custom',
       path: ['expiryDate'],
@@ -65,7 +68,7 @@ export const productSchema = z.strictObject({
   vatApplicable: z.boolean().default(true),
   moq: z.number().int().min(1).default(1),
   active: z.boolean().default(true),
-  itemType: z.enum(PRODUCT_ITEM_TYPES).default('other'),
+  itemType: productItemTypeSchema.default('material'),
   manufacturingDate: dateOnlySchema.nullable().optional(),
   expiryDate: dateOnlySchema.nullable().optional(),
   primaryImageUrl: z.string().nullable().optional(),
@@ -84,7 +87,7 @@ const productWriteFields = {
   vatApplicable: z.boolean().default(true),
   moq: z.number().int().min(1).default(1),
   active: z.boolean().default(true),
-  itemType: z.enum(PRODUCT_ITEM_TYPES).default('other'),
+  itemType: productItemTypeSchema.default('material'),
   manufacturingDate: dateOnlySchema.nullable().optional(),
   expiryDate: dateOnlySchema.nullable().optional(),
 } as const;

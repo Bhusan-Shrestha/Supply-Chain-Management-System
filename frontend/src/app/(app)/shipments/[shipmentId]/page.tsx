@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
+import { useOrderOptions } from '@/features/reference/use-options';
 
 const shipmentSchema = z.object({
   id: z.string(),
@@ -58,6 +59,7 @@ export default function ShipmentDetailPage() {
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [carrier, setCarrier] = useState('');
+  const { label: orderLabel } = useOrderOptions();
   const [trackingNumber, setTrackingNumber] = useState('');
 
   const load = useCallback(async () => {
@@ -103,8 +105,8 @@ export default function ShipmentDetailPage() {
     <div>
       {failure && <Alert tone="danger">{failure.userMessage}</Alert>}
       <PageHeader
-        title={`Shipment ${shipment.trackingNumber ?? shipment.id.slice(0, 8)}`}
-        description={`Order ${shipment.orderId} · ${currentStep.label}`}
+        title={`Shipment ${shipment.trackingNumber ?? ''}`.trim()}
+        description={`${orderLabel(shipment.orderId)} · ${currentStep.label}`}
         actions={
           <Link
             href="/shipments"
@@ -147,8 +149,8 @@ export default function ShipmentDetailPage() {
                   {shipment.status}
                 </Badge>
               </dd>
-              <dt className="text-ink-soft text-sm">Order ID</dt>
-              <dd className="text-ink font-mono">{shipment.orderId}</dd>
+              <dt className="text-ink-soft text-sm">Order</dt>
+              <dd className="text-ink">{orderLabel(shipment.orderId)}</dd>
               <dt className="text-ink-soft text-sm">Expected Date</dt>
               <dd className="text-ink">
                 {shipment.expectedDate ? formatDateTime(shipment.expectedDate) : '—'}

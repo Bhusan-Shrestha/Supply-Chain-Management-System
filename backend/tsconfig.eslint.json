@@ -1,0 +1,6 @@
+{
+  "//": "Used only by ESLint. The build config (tsconfig.json) leaves tests out so they never reach dist/, but the linter still needs them in a project to get type information.",
+  "extends": "./tsconfig.json",
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}

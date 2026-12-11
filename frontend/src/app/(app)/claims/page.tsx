@@ -13,9 +13,10 @@ import { Input } from '@/components/ui/input';
 import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
 import { api } from '@/lib/api';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
+import { useOrderOptions } from '@/features/reference/use-options';
 
 const claimsResponseSchema = z.array(
   z.object({
@@ -58,6 +59,7 @@ function ClaimsContent() {
   const canRequest = useCan('return.request');
   const canView = useCan('return.view');
   const canDecide = useCan('return.decide');
+  const { orders: orderOptions, byId: orderById, label: orderLabel } = useOrderOptions();
 
   const loadClaims = useCallback(async () => {
     setLoading(true);
@@ -79,8 +81,14 @@ function ClaimsContent() {
   const filtered = useMemo(() => {
     if (!search.trim()) return claims;
     const q = search.toLowerCase();
-    return claims.filter((c) => c.orderId.toLowerCase().includes(q) || c.reason.toLowerCase().includes(q));
-  }, [claims, search]);
+    return claims.filter((c) => {
+      const order = orderById.get(c.orderId);
+      return (
+        (order?.orderNumber ?? '').toLowerCase().includes(q) ||
+        c.reason.toLowerCase().includes(q)
+      );
+    });
+  }, [claims, orderById, search]);
 
   const onRequest = async (values: z.infer<typeof createClaimSchema>) => {
     setFormError(null);
@@ -146,14 +154,14 @@ function ClaimsContent() {
               <div className="flex items-start justify-between gap-3 mb-2">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-medium text-ink">{c.orderId}</span>
+                    <span className="font-medium text-ink">{orderLabel(c.orderId)}</span>
                     <Badge tone={STATUS_BADGE[c.status] ?? 'neutral'} className="text-xs">
                       {c.status}
                     </Badge>
                   </div>
                   <p className="text-sm text-ink-soft">{c.reason}</p>
-                  {c.amount && <p className="text-xs text-ink-soft">Amount: {c.amount}</p>}
-                  <p className="text-xs text-ink-soft font-mono">{c.id}</p>
+                  {c.amount && <p className="text-xs text-ink-soft">Amount: {formatNpr(c.amount)}</p>}
+                  <p className="text-xs text-ink-soft">Filed {formatDateTime(c.createdAt)}</p>
                 </div>
                 <div className="flex items-end gap-2">
                   {c.status === 'pending' && canDecide ? (
@@ -199,7 +207,7 @@ function ClaimsContent() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   const fd = new FormData(e.currentTarget);
-                  onRequest({
+                  void onRequest({
                     orderId: (fd.get('orderId') as string) ?? '',
                     reason: (fd.get('reason') as string) ?? '',
                     amount: (fd.get('amount') as string | null) ?? undefined,
@@ -208,8 +216,22 @@ function ClaimsContent() {
                 noValidate
                 className="space-y-4"
               >
-                <Field label="Order ID" error={formError ?? undefined}>
-                  {(c) => <Input {...c} placeholder="Order UUID" name="orderId" required />}
+                <Field label="Order" error={formError ?? undefined}>
+                  {(c) => (
+                    <select
+                      {...c}
+                      name="orderId"
+                      required
+                      className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
+                    >
+                      <option value="">Choose an order</option>
+                      {orderOptions.map((order) => (
+                        <option key={order.id} value={order.id}>
+                          {order.orderNumber} · {order.status}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </Field>
                 <Field label="Reason" error={formError ?? undefined}>
                   {(c) => <Input {...c} placeholder="Why are you filing this claim?" name="reason" required />}

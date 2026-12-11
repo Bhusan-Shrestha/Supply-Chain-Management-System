@@ -5,7 +5,6 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { z } from 'zod';
 import { ArrowLeft, Image as ImageIcon, Plus, Star, Trash2, X } from 'lucide-react';
-import { PRODUCT_ITEM_TYPES } from '@scms/schemas';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -34,7 +33,7 @@ const productResponseSchema = z.object({
   vatApplicable: z.boolean(),
   moq: z.number().int().default(1),
   active: z.boolean(),
-  itemType: z.enum(PRODUCT_ITEM_TYPES).default('other'),
+  itemType: z.string().default('material'),
   manufacturingDate: z.string().nullable().optional(),
   expiryDate: z.string().nullable().optional(),
   primaryImageUrl: z.string().nullable().optional(),
@@ -58,10 +57,16 @@ type Product = z.infer<typeof productResponseSchema>;
 type ProductImage = z.infer<typeof imagesResponseSchema>[number];
 
 const ITEM_TYPE_LABEL: Record<string, string> = {
+  material: 'Material',
   food: 'Food',
-  steel: 'Steel',
   other: 'Other',
 };
+
+function itemTypeLabel(value: string): string {
+  const preset = ITEM_TYPE_LABEL[value.toLowerCase()];
+  if (preset) return preset;
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
 
 function ProductDetailContent() {
   const { productId } = useParams<{ productId: string }>();
@@ -170,7 +175,7 @@ function ProductDetailContent() {
 
   const primaryImage = images.find((image) => image.isPrimary) ?? images[0];
   const otherImages = images.filter((image) => image.id !== primaryImage?.id);
-  const typeLabel = ITEM_TYPE_LABEL[product.itemType] ?? product.itemType;
+  const typeLabel = itemTypeLabel(product.itemType);
 
   return (
     <div>
