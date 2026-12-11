@@ -46,6 +46,13 @@ export async function connectMongo(): Promise<Db> {
   try {
     client = await connectWithRetry(url);
     db = client.db();
+    // The bell reads the newest notifications of one organization on every page load.
+    void Promise.all([
+      db.collection('notifications').createIndex({ organizationId: 1, createdAt: -1 }),
+      // Old notifications delete themselves after 90 days, so nothing has to run a cleanup job.
+      db.collection('notifications').createIndex({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 }),
+      db.collection('order_events').createIndex({ orderId: 1, timestamp: -1 }),
+    ]).catch(() => undefined);
 
     client.on('close', () => {
       db = null;
@@ -72,10 +79,4 @@ export async function connectMongo(): Promise<Db> {
 export function getMongo(): Db {
   if (!db) throw new Error('MongoDB not connected. Call connectMongo() first.');
   return db;
-}
-
-export async function closeMongo(): Promise<void> {
-  if (client) await client.close();
-  client = null;
-  db = null;
 }

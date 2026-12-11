@@ -2,10 +2,8 @@
 
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
-import { pool } from '../db/postgres.js';
 import { dashboardModel } from '../models/dashboard.model.js';
 import { z } from 'zod';
-import { camelizeRows } from '../utils/camel.js';
 
 const crypto = { randomUUID };
 
@@ -18,77 +16,9 @@ export const dashboardController = {
     res.json(data);
   },
 
-  /** List dashboard snapshots for org. */
-  async listDashboards(req: Request, res: Response) {
-    const orgId = req.user?.organizationId ?? null;
-    const dashboards = await dashboardModel.listDashboards(orgId);
-    res.json(dashboards);
-  },
-
-  /** Create a dashboard snapshot. */
-  async createDashboard(req: Request, res: Response) {
-    const { period, startDate, endDate, totalOrders, totalRevenue, totalProfit, totalCustomers, totalProducts } = z.object({
-      period: z.enum(['daily', 'weekly', 'monthly']), startDate: z.string(), endDate: z.string(),
-      totalOrders: z.number().int().min(0), totalRevenue: z.string().regex(/^\d+\.\d{2}$/),
-      totalProfit: z.string().regex(/^\d+\.\d{2}$/), totalCustomers: z.number().int().min(0),
-      totalProducts: z.number().int().min(0),
-    }).parse(req.body);
-    const id = crypto.randomUUID();
-    const orgId = req.user?.organizationId ?? null;
-    const created = await dashboardModel.createDashboard(id, orgId, {
-      period, startDate, endDate, totalOrders, totalRevenue, totalProfit, totalCustomers, totalProducts,
-    });
-    res.status(201).json(created);
-  },
-
-  /** List exports for org with cursor pagination. */
-  async listExports(req: Request, res: Response) {
-    const orgId = req.user?.organizationId ?? null;
-    const limit = Math.min(Number(req.query.limit ?? 50), 100);
-    const cursor = req.query.cursor as string | undefined;
-
-    let queryStr = `SELECT * FROM exports WHERE organization_id = $1`;
-    const params: unknown[] = [orgId];
-    if (cursor) {
-      queryStr += ` AND created_at < $${params.length + 1}`;
-      params.push(cursor);
-    }
-    queryStr += ` ORDER BY created_at DESC LIMIT $${params.length + 1}`;
-    params.push(limit);
-
-    const result = await pool.query(queryStr, params);
-    const hasMore = result.rows.length > limit;
-    const rows = hasMore ? result.rows.slice(0, -1) : result.rows;
-    const nextCursor = rows.length > 0 ? rows[rows.length - 1].createdAt : undefined;
-
-    res.json({
-      items: camelizeRows(rows),
-      meta: { total: rows.length, hasMore, nextCursor },
-    });
-  },
-
-  /** Create an export job. */
-  async createExport(req: Request, res: Response) {
-    const { type, reportType } = z.object({
-      type: z.enum(['pdf', 'excel']),
-      reportType: z.enum(['orders', 'inventory']),
-    }).parse(req.body);
-    const id = crypto.randomUUID();
-    const orgId = req.user?.organizationId ?? null;
-    const created = await dashboardModel.createExport(id, orgId, { type, reportType });
-    res.status(201).json(created);
-  },
-
-  /** Get one export job by id. */
-  async getExportById(req: Request, res: Response) {
-    const exportJob = await dashboardModel.getExportById(req.params.id as string);
-    if (!exportJob) throw Object.assign(new Error('Export not found'), { statusCode: 404, isOperational: true });
-    res.json(exportJob);
-  },
-
   /** List reviews. */
-  async listReviews(_req: Request, res: Response) {
-    const reviews = await dashboardModel.listReviews();
+  async listReviews(req: Request, res: Response) {
+    const reviews = await dashboardModel.listReviews(req.user?.organizationId ?? null);
     res.json(reviews);
   },
 

@@ -236,7 +236,7 @@ describe('navigation by permission', () => {
 
   it('shows a user with only cart permissions the dashboard and account, nothing from trade menus', () => {
     const items = labels(
-      user('retailer', ['cart.manage', 'order.view', 'address.manage', 'return.view'], org('retailer')),
+      user('retailer', ['order.view', 'address.manage', 'return.view'], org('retailer')),
     );
     expect(items).not.toContain('Products');
     expect(items).not.toContain('Organizations');
@@ -282,11 +282,13 @@ describe('small helpers', () => {
   it('writes permissions as plain sentences', () => {
     expect(describePermission('order.approve')).toBe('Approve orders');
     expect(describePermission('stock.adjust')).toBe('Adjust stock');
-    expect(describePermission('user.reset_password')).toBe('Reset passwords for users');
+    expect(describePermission('order.approve')).toBe('Approve orders');
     expect(describePermission('org.update')).toBe('Edit the organization');
   });
   it('formats rupees with lakh grouping and names with initials', () => {
     expect(formatNpr('1234567.5')).toBe('Rs 12,34,567.50');
+    expect(formatNpr('100000.00')).toBe('Rs 1,00,000');
+    expect(formatNpr(460)).toBe('Rs 460');
     expect(formatNpr('abc')).toBe('');
     expect(initials('Sita Kumari Sharma')).toBe('SS');
     expect(initials('  bhushan ')).toBe('B');

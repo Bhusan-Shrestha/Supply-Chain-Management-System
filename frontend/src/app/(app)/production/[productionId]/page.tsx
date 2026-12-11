@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { Package } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Sheet, SheetBody, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -89,7 +90,7 @@ export default function ProductionDetailPage() {
   }, [load, reloadKey]);
 
   if (loading) {
-    return <div className="py-12 text-center text-sm text-ink-soft">Loading production run...</div>;
+    return <ListSkeleton label="Loading production run..." />;
   }
 
   if (errorMsg || !production) {

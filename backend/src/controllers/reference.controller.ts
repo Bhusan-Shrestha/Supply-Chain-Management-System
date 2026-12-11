@@ -6,10 +6,6 @@ import { referenceModel } from '../models/reference.model.js';
 import { z } from 'zod';
 
 export const referenceController = {
-  async listProvinces(_req: Request, res: Response) {
-    const provinces = await referenceModel.listProvinces();
-    res.json(provinces);
-  },
 
   async listDistricts(req: Request, res: Response) {
     const province = req.query.province as string | undefined;
@@ -17,11 +13,6 @@ export const referenceController = {
     res.json(districts);
   },
 
-  async listLocalLevels(req: Request, res: Response) {
-    const districtId = req.query.districtId as string | undefined;
-    const levels = await referenceModel.listLocalLevels(districtId);
-    res.json(levels);
-  },
 
   async listMarketplace(_req: Request, res: Response) {
     const marketplace = await referenceModel.listMarketplace();
@@ -48,12 +39,6 @@ export const referenceController = {
     res.status(201).json(created);
   },
 
-  async getAddress(req: Request, res: Response) {
-    const orgId = req.user?.organizationId ?? null;
-    const address = await referenceModel.getAddress(req.params.id as string, orgId);
-    if (!address) return res.status(404).json({ error: 'Not found' });
-    res.json(address);
-  },
 
   async updateAddress(req: Request, res: Response) {
     const orgId = req.user?.organizationId ?? null;

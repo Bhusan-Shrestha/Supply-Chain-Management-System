@@ -5,22 +5,23 @@ import type { ComponentProps } from 'react';
 import { cn } from '@/lib/cn';
 
 const button = cva(
-  'inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50',
+  'inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap cursor-pointer rounded-sm font-medium transition-all active:translate-y-px disabled:pointer-events-none disabled:opacity-50',
   {
     variants: {
       variant: {
         // Dark ink on orange, like a loading-dock sign. White on this orange would not pass contrast.
-        primary: 'bg-signal text-signal-ink hover:bg-signal-strong',
+        primary: 'bg-signal text-signal-ink shadow-sm hover:bg-signal-strong hover:shadow-md',
         secondary: 'border border-rail-strong bg-surface text-ink hover:bg-sunken',
         ghost: 'text-ink hover:bg-sunken',
         danger: 'bg-danger text-surface hover:brightness-95',
         onSpruce: 'text-spruce-ink hover:bg-spruce-raised',
       },
       size: {
-        sm: 'h-9 px-3 text-sm',
-        md: 'h-10 px-4 text-sm',
+        // 44px tall on touch screens (the minimum comfortable tap size), compact on desktop.
+        sm: 'h-11 px-3 text-sm sm:h-9',
+        md: 'h-11 px-4 text-sm sm:h-10',
         lg: 'h-12 px-6 text-base',
-        icon: 'size-10',
+        icon: 'size-11 sm:size-10',
       },
     },
     defaultVariants: { variant: 'primary', size: 'md' },

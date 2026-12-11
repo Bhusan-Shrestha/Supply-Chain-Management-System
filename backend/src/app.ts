@@ -24,21 +24,14 @@ import shipmentRoutes from './routes/shipments.js';
 import notificationRoutes from './routes/notifications.js';
 import dashboardRoutes from './routes/dashboards.js';
 import referenceRoutes from './routes/reference.js';
-import userRoutes from './routes/users.js';
-import discountRoutes from './routes/discounts.js';
-import creditNoteRoutes from './routes/creditNotes.js';
 import returnRoutes from './routes/returns.js';
 import claimRoutes from './routes/claims.js';
 import tradeRuleRoutes from './routes/tradeRules.js';
 import bomRoutes from './routes/boms.js';
 import productionRoutes from './routes/production.js';
-import approvalRoutes from './routes/approvals.js';
-import emailJobRoutes from './routes/emailJobs.js';
 import auditRoutes from './routes/audit.js';
 import settingsRoutes from './routes/settings.js';
 import fileRoutes from './routes/files.js';
-// New domain modules (app/modules/ structure per ADR-002)
-import healthModuleRouter from './app/modules/health/index.js';
 
 export async function buildApp(): Promise<express.Application> {
   await connectMongo();
@@ -48,7 +41,7 @@ export async function buildApp(): Promise<express.Application> {
   // Trust the reverse proxy (Next.js / nginx / cloud load balancer) so that
   // req.ip reflects the real client IP instead of the proxy's IP. This is
   // required for rate limiting to work per-client instead of per-proxy.
-  app.set('trust proxy', true);
+  app.set('trust proxy', config.TRUST_PROXY);
 
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true }));
@@ -96,7 +89,7 @@ export async function buildApp(): Promise<express.Application> {
   );
 
   // Health endpoints live at the root path so the Docker / compose healthcheck
-  // (/health/ready) and the documented /health/live URLs work without a gateway.
+  // (/health/ready) works without a gateway.
   app.use(healthRoutes);
 
   // API versioning and deprecation headers
@@ -112,9 +105,6 @@ export async function buildApp(): Promise<express.Application> {
   // CSRF protection (double-submit cookie) for state-changing requests
   app.use('/api/v1', csrfProtection);
 
-  // New domain modules (app/modules/ structure per ADR-002) — mounted before flat routes
-  // so they take precedence for overlapping paths during migration
-  app.use('/api/v1', healthModuleRouter);
 
   // Settings is mounted before authRoutes: both used to define GET /me and the
   // limited auth handler shadowed the full profile (name, email, phone).
@@ -128,16 +118,11 @@ export async function buildApp(): Promise<express.Application> {
   app.use('/api/v1', notificationRoutes);
   app.use('/api/v1', dashboardRoutes);
   app.use('/api/v1', referenceRoutes);
-  app.use('/api/v1', userRoutes);
-  app.use('/api/v1', discountRoutes);
-  app.use('/api/v1', creditNoteRoutes);
   app.use('/api/v1', returnRoutes);
   app.use('/api/v1', claimRoutes);
   app.use('/api/v1', tradeRuleRoutes);
   app.use('/api/v1', bomRoutes);
   app.use('/api/v1', productionRoutes);
-  app.use('/api/v1', approvalRoutes);
-  app.use('/api/v1', emailJobRoutes);
   app.use('/api/v1', auditRoutes);
   app.use('/api/v1', fileRoutes);
 

@@ -1,7 +1,7 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import { pool } from '../db/postgres.js';
-import { camelizeKeys, camelizeRows } from '../utils/camel.js';
+import { camelizeRows } from '../utils/camel.js';
 
 export const claimModel = {
   /** List claims for an order or organization. */
@@ -21,11 +21,6 @@ export const claimModel = {
     return camelizeRows(result.rows);
   },
 
-  /** Get one claim by id. */
-  async getById(id: string) {
-    const result = await pool.query(`SELECT * FROM claims WHERE id = $1`, [id]);
-    return result.rows.length ? camelizeKeys(result.rows[0]) : null;
-  },
 
   /** Create a claim. */
   async create(
@@ -45,12 +40,19 @@ export const claimModel = {
   },
 
   /** Decide on a claim (approve/reject). */
-  async decide(id: string, decision: 'approve' | 'reject', decidedBy: string, reason: string | null) {
+  async decide(id: string, decision: 'approve' | 'reject', decidedBy: string, reason: string | null, orgId: string | null) {
     const status = decision === 'approve' ? 'approved' : 'rejected';
-    await pool.query(
-      `UPDATE claims SET status = $1, decided_at = NOW(), decided_by = $2 WHERE id = $3`,
-      [status, decidedBy, id],
+    // Only the seller of the order decides, and only while the claim is pending.
+    const result = await pool.query(
+      `UPDATE claims c SET status = $1, decided_at = NOW(), decided_by = $2
+       FROM orders o
+       WHERE c.id = $3 AND o.id = c.order_id AND o.seller_organization_id = $4 AND c.status = 'pending'
+       RETURNING c.id`,
+      [status, decidedBy, id, orgId],
     );
+    if (result.rowCount === 0) {
+      throw Object.assign(new Error('Claim not found or already decided'), { statusCode: 404, isOperational: true });
+    }
     return { id, status, reason };
   },
 };

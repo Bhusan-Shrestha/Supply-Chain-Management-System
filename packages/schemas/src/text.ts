@@ -25,14 +25,6 @@ export const cleanText = (max: number, min = 1) =>
     .transform((s) => normalizeText(s))
     .pipe(z.string().min(min).max(max));
 
-/** Multi line free text such as notes, descriptions and chat messages. */
-export const cleanMultiline = (max: number, min = 1) =>
-  z
-    .string()
-    .max(max * 4)
-    .transform((s) => normalizeText(s, { multiline: true }))
-    .pipe(z.string().min(min).max(max));
-
 /** Escapes LIKE wildcards so user search text matches literally. Pair with ESCAPE '\\'. */
 export function escapeLike(input: string): string {
   return input.replace(/[\\%_]/g, '\\$&');

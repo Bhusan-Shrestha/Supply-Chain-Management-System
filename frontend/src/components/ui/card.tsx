@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 import { cn } from '@/lib/cn';
 
 const card = cva(
-  'rounded-sm border border-rail bg-surface text-ink shadow-sm',
+  'rounded-md border border-rail bg-surface text-ink shadow-[var(--shadow-card)]',
   {
     variants: {
       variant: {
@@ -42,10 +42,4 @@ export function CardDescription({ className, ...props }: ComponentProps<'p'>) {
 
 export function CardContent({ className, ...props }: ComponentProps<'div'>) {
   return <div className={cn('p-5 pt-0', className)} {...props} />;
-}
-
-export function CardFooter({ className, ...props }: ComponentProps<'div'>) {
-  return (
-    <div className={cn('mt-auto flex items-center gap-2 p-5 pt-0', className)} {...props} />
-  );
 }

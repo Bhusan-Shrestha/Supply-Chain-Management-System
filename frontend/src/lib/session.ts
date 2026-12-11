@@ -71,7 +71,7 @@ export function createSessionManager(request: Request = rawRequest) {
       inflight ??= request('/auth/refresh', { method: 'POST', body: {} }, sessionResponseSchema)
         .then(apply)
         .catch((err: unknown) => {
-          const temporary = err instanceof ApiError && (err.status === 0 || err.status >= 500);
+          const temporary = err instanceof ApiError && (err.status === 0 || err.status === 429 || err.status >= 500);
           if (state.status === 'authenticated' && state.expiresAt > Date.now()) {
             // Keep a session established by login while an overlapping refresh settles.
             clearTimeout(timer);

@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { ArrowLeft, Truck } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -95,7 +96,7 @@ export default function ShipmentDetailPage() {
     }
   };
 
-  if (loading) return <div className="py-12 text-center text-sm text-ink-soft">Loading shipment...</div>;
+  if (loading) return <ListSkeleton label="Loading shipment..." />;
   if (notFound || !shipment) return <Alert tone="danger">{notFound ?? 'Shipment not found'}</Alert>;
 
   const currentStepIndex = STATUS_STEPS.findIndex((s) => s.id === shipment.status);

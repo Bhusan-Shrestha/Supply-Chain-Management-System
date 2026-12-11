@@ -2,24 +2,11 @@ import { readFile, readdir } from 'node:fs/promises';
 import { pool } from './postgres.js';
 import { hashPassword } from '../utils/crypto.js';
 import { config } from '../config/index.js';
+import { ORGANIZATION_PERMISSIONS } from '../utils/permissions.js';
 
 const migrationLockId = 734923846;
 
-const organizationAdminPermissions = [
-  'org.view', 'org.update',
-  'user.view', 'user.create', 'user.update', 'user.deactivate',
-  'user.reset_password', 'permission.assign', 'product.view',
-  'product.create', 'product.update', 'product.delete', 'price.update', 'batch.manage',
-  'pricing.manage', 'discount.manage', 'review.reply',
-  'inventory.view', 'stock.receive', 'stock.adjust',
-  'stock.transfer', 'production.view', 'bom.manage', 'production.run', 'order.view',
-  'order.create', 'order.approve', 'order.reject', 'order.cancel', 'order.process',
-  'order.receive', 'shipment.view', 'shipment.create', 'shipment.assign', 'shipment.dispatch',
-  'shipment.deliver', 'credit.manage', 'statement.view', 'return.request', 'return.view', 'return.decide',
-  'return.receive', 'approval.manage_rules', 'approval.decide', 'dashboard.view',
-  'report.view', 'report.export', 'audit.view', 'notification.view',
-  'address.manage', 'review.write', 'cart.manage',
-];
+const organizationAdminPermissions = ORGANIZATION_PERMISSIONS;
 
 const demoOrganizations = [
   {
@@ -181,10 +168,8 @@ async function seedDemoUsers(demoPassword: string): Promise<void> {
     }
 
     for (const user of demoUsers) {
-      const organizationId = user.organizationKey
-        ? organizationIds.get(user.organizationKey)
-        : null;
-      if (user.organizationKey && !organizationId) {
+      const organizationId = organizationIds.get(user.organizationKey);
+      if (!organizationId) {
         throw new Error(`Missing demo organization: ${user.organizationKey}`);
       }
 

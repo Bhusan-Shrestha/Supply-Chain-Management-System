@@ -193,19 +193,6 @@ describe('authController.logout', () => {
   });
 });
 
-describe('authController.me', () => {
-  it('returns the current user session', async () => {
-    const req = makeReq({
-      user: { id: USER_ID, email: 'a@b.com', kind: 'manufacturer', organizationId: ORG_ID, permissions: ['product.view'] },
-    });
-    const res = makeRes();
-    await authController.me(req, res);
-    expect(res.json).toHaveBeenCalledWith({
-      id: USER_ID, email: 'a@b.com', kind: 'manufacturer', organizationId: ORG_ID, permissions: ['product.view'],
-    });
-  });
-});
-
 describe('authController.registerOrganization', () => {
   it('creates an organization and org user', async () => {
     mockPanVatTaken.mockResolvedValue(false);

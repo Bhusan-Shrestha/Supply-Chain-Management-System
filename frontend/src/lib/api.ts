@@ -46,3 +46,30 @@ export const publicApi = {
   post: <T = undefined>(path: string, body: unknown, schema?: z.ZodType<T>, opts: Options = {}) =>
     rawRequest(path, { ...opts, method: 'POST', body }, schema),
 };
+
+/** Downloads a file from an authenticated endpoint and hands it to the browser as a save. */
+export async function downloadFile(path: string, fallbackName: string): Promise<void> {
+  const fetchWithToken = (token: string | null) =>
+    fetch(`/api/v1${path}`, {
+      credentials: 'same-origin',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  let res = await fetchWithToken(sessions.getToken());
+  if (res.status === 401) {
+    const fresh = await sessions.refresh();
+    if (fresh) res = await fetchWithToken(fresh);
+  }
+  if (!res.ok) {
+    throw new ApiError({ status: res.status, code: 'request_failed', title: 'The file could not be downloaded' });
+  }
+  const disposition = res.headers.get('Content-Disposition') ?? '';
+  const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}

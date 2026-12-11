@@ -22,9 +22,9 @@ const mockListOrdersByBuyer = vi.hoisted(() => vi.fn());
 const mockCreateClaim = vi.hoisted(() => vi.fn());
 const mockListClaimsByOrder = vi.hoisted(() => vi.fn());
 const mockCreateReturn = vi.hoisted(() => vi.fn());
-const mockCreateCreditNote = vi.hoisted(() => vi.fn());
-const mockListCreditNotesByOrder = vi.hoisted(() => vi.fn());
 const mockReserveOrderStock = vi.hoisted(() => vi.fn());
+const mockNextOrderNumber = vi.hoisted(() => vi.fn());
+const mockAssertOrderParty = vi.hoisted(() => vi.fn());
 
 vi.mock('../models/order.model.js', () => ({
   orderModel: {
@@ -46,9 +46,9 @@ vi.mock('../models/order.model.js', () => ({
     createClaim: mockCreateClaim,
     listClaimsByOrder: mockListClaimsByOrder,
     createReturn: mockCreateReturn,
-    createCreditNote: mockCreateCreditNote,
-    listCreditNotesByOrder: mockListCreditNotesByOrder,
     reserveOrderStock: mockReserveOrderStock,
+    nextOrderNumber: mockNextOrderNumber,
+    assertOrderParty: mockAssertOrderParty,
   },
 }));
 
@@ -63,7 +63,6 @@ const BUYER_ORG_ID = '44444444-4444-4444-8444-444444444444';
 const PAYMENT_ID = '55555555-5555-4555-8555-555555555555';
 const CLAIM_ID = '66666666-6666-4666-8666-666666666666';
 const RETURN_ID = '77777777-7777-4777-8777-777777777777';
-const CREDIT_NOTE_ID = '88888888-8888-4888-8888-888888888888';
 const IDEMPOTENCY_KEY = 'idem-key-12345';
 
 function makeReq(overrides: any = {}): Request & { user?: any; params?: any; query?: any; body?: any } {
@@ -97,6 +96,8 @@ function makeRes(): Response & { statusCode?: number; body?: any; jsonCalls: any
 }
 
 beforeEach(() => {
+  mockNextOrderNumber.mockResolvedValue('ORD-001000');
+  mockAssertOrderParty.mockResolvedValue(undefined);
   vi.clearAllMocks();
 });
 
@@ -256,10 +257,11 @@ describe('orderController.cart', () => {
       makeReq({ body: { cartId: ORDER_ID, productId: PRODUCT_ID, quantity: 2 } }),
       res,
     );
-    expect(mockUpdateCartLine).toHaveBeenCalledWith(ORDER_ID, PRODUCT_ID, 2);
+    expect(mockUpdateCartLine).toHaveBeenCalledWith(BUYER_ORG_ID, ORDER_ID, PRODUCT_ID, 2);
   });
 
   it('removes a cart line', async () => {
+    mockGetCart.mockResolvedValue({ id: 'cart-1', lines: [] });
     mockRemoveCartLine.mockResolvedValue(undefined);
     const res = makeRes();
     await orderController.removeCartLine(
@@ -269,12 +271,6 @@ describe('orderController.cart', () => {
     expect(res.statusCalls).toContain(204);
   });
 
-  it('clears the cart', async () => {
-    mockClearCart.mockResolvedValue(undefined);
-    const res = makeRes();
-    await orderController.clearCart(makeReq(), res);
-    expect(res.statusCalls).toContain(204);
-  });
 });
 
 describe('orderController.claims and returns', () => {
@@ -294,16 +290,6 @@ describe('orderController.claims and returns', () => {
     const res = makeRes();
     await orderController.createReturnFromOrder(
       makeReq({ params: { id: ORDER_ID }, body: { reason: 'Not as described' } }),
-      res,
-    );
-    expect(res.statusCalls).toContain(201);
-  });
-
-  it('creates a credit note', async () => {
-    mockCreateCreditNote.mockResolvedValue({ id: CREDIT_NOTE_ID, status: 'issued' });
-    const res = makeRes();
-    await orderController.createCreditNoteFromOrder(
-      makeReq({ params: { id: ORDER_ID }, body: { amount: '50.00', reason: 'Overcharged' } }),
       res,
     );
     expect(res.statusCalls).toContain(201);

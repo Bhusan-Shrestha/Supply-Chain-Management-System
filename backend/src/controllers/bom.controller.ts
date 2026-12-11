@@ -12,11 +12,6 @@ export const bomController = {
     res.json(boms);
   },
 
-  async getById(req: Request, res: Response) {
-    const bom = await bomModel.getById(req.params.id as string);
-    if (!bom) throw Object.assign(new Error('BOM not found'), { statusCode: 404, isOperational: true });
-    res.json(bom);
-  },
 
   async create(req: Request, res: Response) {
     const { finishedProductId, version, lines } = z.object({
@@ -29,26 +24,11 @@ export const bomController = {
     }).parse(req.body);
     const id = randomUUID();
     const orgId = req.user?.organizationId ?? null;
+    await bomModel.assertProductsOwned(orgId, [finishedProductId, ...lines.map((l) => l.componentProductId)]);
     const created = await bomModel.create(id, orgId, { finishedProductId, version, lines });
     res.status(201).json(created);
   },
 
-  async update(req: Request, res: Response) {
-    const orgId = req.user?.organizationId ?? null;
-    const { finishedProductId, version, lines, active } = z.object({
-      finishedProductId: z.string().uuid().optional(),
-      version: z.string().trim().min(1).max(30).optional(),
-      lines: z.array(z.object({
-        componentProductId: z.string().uuid(),
-        quantity: z.number().int().positive(),
-      })).optional(),
-      active: z.boolean().optional(),
-    }).parse(req.body);
-    await bomModel.update(req.params.id as string, orgId, {
-      finishedProductId, version, lines, active,
-    });
-    res.json({ id: req.params.id });
-  },
 
   async remove(req: Request, res: Response) {
     const orgId = req.user?.organizationId ?? null;

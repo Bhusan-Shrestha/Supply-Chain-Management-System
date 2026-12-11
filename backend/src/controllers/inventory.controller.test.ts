@@ -74,19 +74,6 @@ describe('inventoryController', () => {
     });
   });
 
-  describe('getInventorySummary', () => {
-    it('returns inventory summary', async () => {
-      const req = makeReq();
-      const res = makeRes();
-      const mockSummary = { productCount: 10, totalOnHand: 100, totalReserved: 10, totalAvailable: 90 };
-      vi.mocked(inventoryModel.getInventorySummary).mockResolvedValue(mockSummary);
-
-      await inventoryController.getInventorySummary(req, res);
-
-      expect(res.json).toHaveBeenCalledWith(mockSummary);
-    });
-  });
-
   describe('listStockBalances', () => {
     it('returns list of stock balances', async () => {
       const req = makeReq();
@@ -108,23 +95,6 @@ describe('inventoryController', () => {
       vi.mocked(inventoryModel.createStockMovement).mockResolvedValue({ id: 'mov-1' });
 
       await inventoryController.createStockMovement(req, res);
-
-      expect(res.statusCalls).toContain(201);
-    });
-  });
-
-  describe('allocateFefo', () => {
-    it('allocates stock using FEFO', async () => {
-      const req = makeReq({
-        body: { productId: TEST_PRODUCT_ID, quantity: 5 },
-      });
-      const res = makeRes();
-      vi.mocked(inventoryModel.allocateFefo).mockResolvedValue({
-        allocations: [{ batchId: TEST_PRODUCT_ID, batchNumber: 'B001', quantity: 5 }],
-        totalAllocated: 5,
-      });
-
-      await inventoryController.allocateFefo(req, res);
 
       expect(res.statusCalls).toContain(201);
     });

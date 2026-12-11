@@ -1,66 +1,122 @@
 #!/usr/bin/env node
 /**
- * Seed one realistic demo flow through the public API:
- *   finished product -> BOM -> production run -> order -> approval
+ * Feed the running app with a realistic demo supply chain, through the public API only.
  *
- * Run it against a running stack:   node scripts/seed-demo.mjs
- * It is safe to run more than once:
- *   - products are looked up by SKU before they are created
- *   - the BOM is only created when the finished product has none
- *   - the production run is only created once per BOM
- *   - the order carries a fixed idempotency key, so the API returns the same order
+ *   node scripts/seed-demo.mjs                      (or: pnpm seed:demo)
  *
- * Everything goes through HTTP on purpose: the seed data obeys the same validation,
- * permissions and trade rules a person would hit in the UI.
+ * It does NOT touch the backend code or the database directly, so everything obeys the same
+ * validation, permissions and trade rules a person would meet in the UI. Run it against a
+ * running stack (docker compose up). It is safe to run again: products are found by SKU,
+ * orders carry fixed idempotency keys, and every step checks what already exists first.
+ *
+ * Environment (all optional):
+ *   SEED_BASE_URL   where the app is served   (default http://localhost:3000)
+ *   SEED_PASSWORD   password of the demo users (default Demo-Pass-123!)
+ *
+ * Story: Himalayan Foods (manufacturer) buys nothing, makes flour, biscuits and noodles from raw
+ * materials, and sells to Kathmandu Wholesale Hub. The wholesaler receives the goods (its own
+ * stock appears) and sells on to Valley Retail Mart. Orders are left in every status so each
+ * screen has something to show.
  */
 
 const BASE = process.env.SEED_BASE_URL ?? 'http://localhost:3000';
 const API = `${BASE}/api/v1`;
+const PASSWORD = process.env.SEED_PASSWORD ?? 'Demo-Pass-123!';
 
 const ACCOUNTS = {
-  manufacturer: { email: 'manufacturer@scms.test', password: 'Demo-Pass-123!' },
-  wholesaler: { email: 'wholesaler@scms.test', password: 'Demo-Pass-123!' },
+  manufacturer: 'manufacturer@scms.test',
+  wholesaler: 'wholesaler@scms.test',
+  retailer: 'retailer@scms.test',
 };
 
-const RAW = {
-  sku: 'WHEAT',
-  name: 'Wheat',
+/** Dates used on products. Manufacture date is always required; expiry only for perishable types. */
+const MADE = '2026-11-20';
+const EXPIRES = '2027-08-20';
+
+const product = (sku, name, itemType, price, extra = {}) => ({
+  sku,
+  name,
   unit: 'piece',
-  price: '100.00',
-  itemType: 'material',
-  manufacturingDate: null,
-  expiryDate: null,
+  price,
+  itemType,
+  manufacturingDate: MADE,
   vatApplicable: true,
   moq: 1,
   active: true,
+  ...(['Food', 'Beverage', 'Medicine', 'Cosmetic', 'Dairy'].includes(itemType) ? { expiryDate: EXPIRES } : {}),
+  ...extra,
+});
+
+const RAW = [
+  product('WHEAT-50KG', 'Wheat grain 50kg sack', 'Food', '3200.00', { unit: 'sack' }),
+  product('SUGAR-RAW-50KG', 'Raw sugar 50kg sack', 'Food', '4800.00', { unit: 'sack' }),
+  product('SALT-25KG', 'Iodized salt 25kg sack', 'Food', '900.00', { unit: 'sack' }),
+  product('YEAST-500G', 'Baker yeast 500g', 'Food', '350.00'),
+  product('MILK-POWDER-25KG', 'Milk powder 25kg', 'Dairy', '12500.00', { unit: 'bag' }),
+  product('PACK-PE-1KG', 'Plastic pouch 1kg', 'Packaging', '4.50'),
+  product('PACK-BOX-12', 'Carton box (12 packs)', 'Packaging', '38.00'),
+  product('JUTE-BAG-5KG', 'Jute bag 5kg', 'Material', '55.00'),
+];
+
+const FINISHED = [
+  product('FLOUR-1KG', 'Himalayan wheat flour 1kg', 'Food', '180.00', { description: 'Stone-ground whole wheat flour' }),
+  product('ATTA-5KG', 'Himalayan atta 5kg', 'Food', '820.00', { description: 'Fine atta for roti' }),
+  product('BISCUIT-200G', 'Mountain butter biscuit 200g', 'Food', '95.00'),
+  product('NOODLE-75G', 'Instant noodle 75g', 'Food', '28.00', { vatApplicable: true }),
+  product('SUGAR-1KG', 'Refined sugar 1kg', 'Food', '135.00'),
+  product('CHEESE-200G', 'Yak cheese block 200g', 'Dairy', '460.00'),
+];
+
+const WHOLESALER_OWN = [
+  product('RICE-25KG', 'Jira masino rice 25kg', 'Food', '2900.00', { unit: 'sack' }),
+  product('SOAP-100G', 'Herbal soap 100g', 'Cosmetic', '65.00'),
+  product('BROOM-STD', 'Grass broom', 'Other', '120.00'),
+];
+
+const BOMS = {
+  'FLOUR-1KG': [['WHEAT-50KG', 1], ['PACK-PE-1KG', 1]],
+  'ATTA-5KG': [['WHEAT-50KG', 1], ['JUTE-BAG-5KG', 1]],
+  'BISCUIT-200G': [['WHEAT-50KG', 1], ['SUGAR-RAW-50KG', 1], ['PACK-BOX-12', 1]],
+  'NOODLE-75G': [['WHEAT-50KG', 1], ['SALT-25KG', 1], ['PACK-PE-1KG', 1]],
+  'SUGAR-1KG': [['SUGAR-RAW-50KG', 1], ['PACK-PE-1KG', 1]],
 };
+const RUNS = { 'FLOUR-1KG': 180, 'ATTA-5KG': 90, 'BISCUIT-200G': 250, 'NOODLE-75G': 400, 'SUGAR-1KG': 160 };
 
-const FINISHED = {
-  sku: 'FLOUR-1KG',
-  name: 'Himalayan Wheat Flour 1kg',
-  unit: 'piece',
-  price: '180.00',
-  itemType: 'food',
-  manufacturingDate: '2026-12-01',
-  expiryDate: '2027-06-30',
-  vatApplicable: true,
-  moq: 1,
-  active: true,
-};
+/** Manufacturer -> wholesaler orders, one per status so every screen has data. */
+const WHOLESALE_ORDERS = [
+  { key: 'seed-order-w01', target: 'Completed', lines: [['FLOUR-1KG', 60], ['NOODLE-75G', 100]] },
+  { key: 'seed-order-w02', target: 'Received', lines: [['ATTA-5KG', 30], ['BISCUIT-200G', 80]] },
+  { key: 'seed-order-w03', target: 'Shipped', lines: [['SUGAR-1KG', 40]] },
+  { key: 'seed-order-w04', target: 'Processing', lines: [['FLOUR-1KG', 20]] },
+  { key: 'seed-order-w05', target: 'Approved', lines: [['BISCUIT-200G', 30]] },
+  { key: 'seed-order-w06', target: 'Pending', lines: [['NOODLE-75G', 50], ['FLOUR-1KG', 10]] },
+  { key: 'seed-order-w07', target: 'Rejected', lines: [['SUGAR-1KG', 10]] },
+  { key: 'seed-order-w08', target: 'Cancelled', lines: [['ATTA-5KG', 5]] },
+];
 
-const ORDER_IDEMPOTENCY_KEY = 'demo-order-flour-0001';
+/** Wholesaler -> retailer orders, selling the stock the wholesaler received above. */
+const RETAIL_ORDERS = [
+  { key: 'seed-order-r01', target: 'Completed', lines: [['FLOUR-1KG', 25], ['NOODLE-75G', 40]] },
+  { key: 'seed-order-r02', target: 'Received', lines: [['BISCUIT-200G', 30]] },
+  { key: 'seed-order-r03', target: 'Shipped', lines: [['RICE-25KG', 5]] },
+  { key: 'seed-order-r04', target: 'Approved', lines: [['SOAP-100G', 24]] },
+  { key: 'seed-order-r05', target: 'Pending', lines: [['FLOUR-1KG', 10], ['ATTA-5KG', 4]] },
+];
 
-/** A tiny HTTP client that remembers cookies and the CSRF token per session. */
+/** A tiny HTTP client that keeps its own cookies, CSRF token and access token. */
 class Session {
   constructor(label) {
     this.label = label;
     this.cookies = new Map();
     this.csrf = null;
+    this.token = null;
+    this.user = null;
   }
 
-  async request(method, path, body) {
+  async call(method, path, body, { auth = true } = {}) {
     const headers = { Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (auth && this.token) headers.Authorization = `Bearer ${this.token}`;
     if (this.cookies.size > 0) {
       headers.Cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
     }
@@ -71,7 +127,6 @@ class Session {
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-
     for (const cookie of response.headers.getSetCookie()) {
       const [pair] = cookie.split(';');
       const index = pair.indexOf('=');
@@ -80,176 +135,256 @@ class Session {
       this.cookies.set(name, value);
       if (name === 'csrf_token') this.csrf = value;
     }
-
     const text = await response.text();
     const payload = text ? JSON.parse(text) : null;
     if (!response.ok) {
-      throw new Error(
-        `${this.label} ${method} ${path} -> ${response.status} ${JSON.stringify(payload)}`,
-      );
+      const error = new Error(`${this.label} ${method} ${path} -> ${response.status} ${payload?.title ?? ''} ${payload?.detail ?? ''}`.trim());
+      error.status = response.status;
+      error.payload = payload;
+      throw error;
     }
     return payload;
   }
 
   async login() {
-    // /auth/login is exempt from the CSRF check and its response also sets the csrf_token
-    // cookie, so one call is enough to start an authenticated session.
-    const session = await this.request('POST', '/auth/login', ACCOUNTS[this.label]);
+    const session = await this.call('POST', '/auth/login', { email: ACCOUNTS[this.label], password: PASSWORD }, { auth: false });
     this.user = session.user;
     this.token = session.accessToken;
-    return session;
   }
 
-  async authRequest(method, path, body) {
-    const headers = {
-      Accept: 'application/json',
-      Authorization: `Bearer ${this.token}`,
-      'x-csrf-token': this.csrf,
-      Cookie: [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; '),
-    };
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
-    const response = await fetch(API + path, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const text = await response.text();
-    const payload = text ? JSON.parse(text) : null;
-    if (!response.ok) {
-      throw new Error(
-        `${this.label} ${method} ${path} -> ${response.status} ${JSON.stringify(payload)}`,
-      );
+  get(path) { return this.call('GET', path); }
+  post(path, body = {}) { return this.call('POST', path, body); }
+}
+
+const created = { products: 0, batches: 0, orders: 0, other: 0 };
+const log = (tag, message) => console.log(`${tag.padEnd(5)} ${message}`);
+
+/** Run a step that may already be done: a conflict or "not allowed in this state" is a skip. */
+async function tolerant(label, action) {
+  try {
+    const result = await action();
+    log('new', label);
+    created.other += 1;
+    return result;
+  } catch (error) {
+    if ([400, 403, 404, 409].includes(error.status)) {
+      log('skip', `${label} (${error.payload?.title ?? error.message})`);
+      return null;
     }
-    return payload;
+    throw error;
   }
 }
 
-function log(step, message) {
-  console.log(`${step.padEnd(4)} ${message}`);
+async function ensureItemType(session, name, requiresExpiry) {
+  const { items } = await session.get('/item-types');
+  if (items.some((t) => t.name.toLowerCase() === name.toLowerCase())) return;
+  await session.post('/item-types', { name, requiresExpiry });
+  log('new', `item type ${name} (${session.label})`);
+}
+
+async function ensureProducts(session, definitions) {
+  const { data } = await session.get('/products?limit=100');
+  const bySku = new Map(data.map((p) => [p.sku, p]));
+  for (const definition of definitions) {
+    if (bySku.has(definition.sku)) continue;
+    const made = await session.post('/products', definition);
+    bySku.set(definition.sku, { ...definition, id: made.id });
+    created.products += 1;
+    log('new', `product ${definition.sku} (${session.label})`);
+  }
+  return bySku;
+}
+
+/** Put stock on the shelf by creating a batch (the API records the stock receipt itself). */
+async function receiveStock(session, productId, sku, quantity, batchNumber, expiry = true) {
+  await session.post('/batches', {
+    productId,
+    batchNumber: batchNumber.slice(0, 50),
+    manufacturingDate: MADE,
+    ...(expiry ? { expiryDate: EXPIRES } : {}),
+    initialQuantity: quantity,
+  });
+  created.batches += 1;
+  log('new', `stock ${quantity} x ${sku} (${session.label})`);
+}
+
+/** Create the first batch of a product once (found by batch number), so re-runs add nothing. */
+async function ensureStock(session, bySku, sku, quantity, batchPrefix) {
+  const batches = await session.get('/batches');
+  const list = Array.isArray(batches) ? batches : batches.data ?? [];
+  const number = `${batchPrefix}-${sku}`;
+  if (list.some((b) => b.batchNumber === number)) return;
+  const definition = [...RAW, ...FINISHED, ...WHOLESALER_OWN].find((p) => p.sku === sku);
+  await receiveStock(session, bySku.get(sku).id, sku, quantity, number, Boolean(definition?.expiryDate));
+}
+
+/** Move an order forward to `target`, doing only the steps that are still needed. */
+async function advance(order, buyer, seller, target) {
+  const order0 = await buyer.get(`/orders/${order.id}`);
+  const status = () => buyer.get(`/orders/${order.id}`).then((o) => o.status);
+  const sequence = ['Pending', 'Approved', 'Processing', 'Shipped', 'Received', 'Completed'];
+  const stepFor = {
+    Approved: () => seller.post(`/orders/${order.id}/approve`),
+    Processing: () => seller.post(`/orders/${order.id}/process`),
+    Shipped: async () => {
+      // A shipment is created while the order is Processing, then the seller dispatches it.
+      const shipment = await tolerant(`shipment for ${order0.orderNumber}`, () => seller.post('/shipments', { orderId: order.id }));
+      if (shipment) {
+        await tolerant('assign carrier', () => seller.post(`/shipments/${shipment.id}/assign`, { carrier: 'Himalayan Express' }));
+        await tolerant('dispatch shipment', () => seller.post(`/shipments/${shipment.id}/dispatch`, { trackingNumber: `TRK-${order0.orderNumber.slice(-6)}` }));
+      }
+      await seller.post(`/orders/${order.id}/ship`);
+    },
+    Received: () => buyer.post(`/orders/${order.id}/receive`, {}),
+    Completed: () => seller.post(`/orders/${order.id}/complete`),
+  };
+
+  if (target === 'Rejected') {
+    if ((await status()) === 'Pending') await seller.post(`/orders/${order.id}/reject`, { reason: 'Out of season' });
+    return status();
+  }
+  if (target === 'Cancelled') {
+    if ((await status()) === 'Pending') await buyer.post(`/orders/${order.id}/cancel`, { reason: 'Ordered by mistake' });
+    return status();
+  }
+  let current = await status();
+  while (sequence.indexOf(current) < sequence.indexOf(target)) {
+    const next = sequence[sequence.indexOf(current) + 1];
+    await stepFor[next]();
+    current = await status();
+  }
+  return current;
+}
+
+async function placeOrders(plans, buyer, seller, sellerCatalog) {
+  for (const plan of plans) {
+    const lines = plan.lines.map(([sku, quantity]) => ({ productId: sellerCatalog.get(sku).id, quantity }));
+    const order = await buyer.post('/orders', {
+      sellerOrganizationId: seller.user.organization.id,
+      buyerOrganizationId: buyer.user.organization.id,
+      lines,
+      idempotencyKey: plan.key,
+    });
+    const status = await advance(order, buyer, seller, plan.target);
+    log(status === plan.target ? 'ok' : 'warn', `order ${order.orderNumber} (${buyer.label} -> ${seller.label}) ${status}`);
+    created.orders += 1;
+  }
 }
 
 async function main() {
   const manufacturer = new Session('manufacturer');
   const wholesaler = new Session('wholesaler');
+  const retailer = new Session('retailer');
+  for (const session of [manufacturer, wholesaler, retailer]) await session.login();
+  log('ok', `signed in: ${manufacturer.user.email}, ${wholesaler.user.email}, ${retailer.user.email}`);
 
-  await manufacturer.login();
-  await wholesaler.login();
-  log('ok', `signed in as ${manufacturer.user.email} and ${wholesaler.user.email}`);
-
-  const sellerOrgId = manufacturer.user.organization.id;
-  const buyerOrgId = wholesaler.user.organization.id;
-
-  // 1. Products: one finished good and the raw material it is built from.
-  const catalog = await manufacturer.authRequest('GET', '/products?limit=100');
-  const bySku = new Map(catalog.data.map((product) => [product.sku, product]));
-
-  // Ensure raw material exists
-  let raw = bySku.get(RAW.sku);
-  if (raw) {
-    log('skip', `raw product ${RAW.sku} already exists (${raw.id})`);
-  } else {
-    raw = await manufacturer.authRequest('POST', '/products', RAW);
-    log('new', `raw product ${raw.sku} "${raw.name}" (${raw.id})`);
+  // 1. Item types (stored in the database) and categories.
+  await ensureItemType(manufacturer, 'Dairy', true);
+  const { data: categories } = await manufacturer.get('/categories');
+  for (const name of ['Grains & flour', 'Snacks', 'Dairy & cheese', 'Packaging supplies']) {
+    if (!categories.some((c) => c.name === name)) await tolerant(`category ${name}`, () => manufacturer.post('/categories', { name, description: `${name} products`, active: true }));
   }
 
-  // Add initial stock for the raw material (10 units) so production can consume it.
-  const balances = await manufacturer.authRequest('GET', '/stock/balances');
-  const rawBalance = balances.find((b) => b.productId === raw.id);
-  if (rawBalance && rawBalance.available >= 10) {
-    log('skip', `raw ${RAW.sku} already has ${rawBalance.available} available`);
-  } else {
-    // Create a batch and an IN movement for the raw material.
-    const batch = await manufacturer.authRequest('POST', '/batches', {
-      productId: raw.id,
-      batchNumber: 'WHEAT-DEMO-001',
-      manufacturingDate: '2026-01-01',
-      expiryDate: '2028-01-01',
-      initialQuantity: 10,
-    });
-    await manufacturer.authRequest('POST', '/stock/movements', {
-      productId: raw.id,
-      batchId: batch.id,
-      type: 'IN',
-      quantity: 10,
-      reference: 'DEMO-SEED',
-      reason: 'Demo seed stock for WHEAT',
-    });
-    log('new', `stock IN 10 ${RAW.sku} (batch ${batch.batchNumber})`);
+  // 2. Manufacturer: raw materials, finished goods, stock, BOMs, production, price tiers.
+  const mCatalog = await ensureProducts(manufacturer, [...RAW, ...FINISHED]);
+  for (const raw of RAW) await ensureStock(manufacturer, mCatalog, raw.sku, 1000, 'RAW');
+
+  const { data: boms } = await manufacturer.get('/boms');
+  for (const [finishedSku, lines] of Object.entries(BOMS)) {
+    const finished = mCatalog.get(finishedSku);
+    let bom = boms.find((b) => b.finishedProductId === finished.id);
+    if (!bom) {
+      bom = await manufacturer.post('/boms', {
+        finishedProductId: finished.id,
+        version: 'v1',
+        lines: lines.map(([sku, quantity]) => ({ componentProductId: mCatalog.get(sku).id, quantity })),
+      });
+      log('new', `BOM v1 for ${finishedSku}`);
+    }
+    // Top the shelf up to the planned quantity (the first run may already exist from an earlier seed).
+    // Only once per BOM: later runs of this script must not keep producing more.
+    const balances = await manufacturer.get('/stock/balances');
+    const have = Number(balances.find((b) => b.productId === finished.id)?.onHand ?? 0);
+    const { data: allRuns } = await manufacturer.get('/production');
+    const alreadyMade = allRuns.filter((r) => r.bomId === bom.id).reduce((sum, r) => sum + Number(r.outputQuantity), 0);
+    if (alreadyMade < RUNS[finishedSku] && have < RUNS[finishedSku]) {
+      const toMake = RUNS[finishedSku] - alreadyMade;
+      // Make sure every component can cover this run (an older seed may have left less).
+      for (const line of bom.lines ?? lines.map(([sku, quantity]) => ({ componentProductId: mCatalog.get(sku).id, quantity }))) {
+        const component = balances.find((b) => b.productId === line.componentProductId);
+        const need = Number(line.quantity) * toMake;
+        if (Number(component?.available ?? 0) < need) {
+          await receiveStock(manufacturer, line.componentProductId, `component ${line.componentProductId.slice(0, 8)}`, need + 50, `TOPUP-${Date.now()}-${line.componentProductId.slice(0, 6)}`, false);
+        }
+      }
+      await manufacturer.post('/production', { bomId: bom.id, outputQuantity: toMake, wastage: 0 });
+      log('new', `production run: ${toMake} x ${finishedSku}`);
+    }
   }
 
-  let finished = bySku.get(FINISHED.sku);
-  if (finished) {
-    log('skip', `product ${FINISHED.sku} already exists (${finished.id})`);
-  } else {
-    finished = await manufacturer.authRequest('POST', '/products', FINISHED);
-    log('new', `product ${finished.sku} "${finished.name}" (${finished.id})`);
+  const tiers = await manufacturer.get('/price-tiers');
+  const tierList = Array.isArray(tiers) ? tiers : tiers.data ?? [];
+  for (const [sku, price50, price100] of [['FLOUR-1KG', '170.00', '160.00'], ['NOODLE-75G', '26.00', '24.00'], ['BISCUIT-200G', '90.00', '85.00']]) {
+    const id = mCatalog.get(sku).id;
+    for (const [min, price] of [[50, price50], [100, price100]]) {
+      if (!tierList.some((t) => t.productId === id && t.minQuantity === min)) {
+        await tolerant(`price tier ${min}+ ${sku}`, () => manufacturer.post('/price-tiers', { productId: id, minQuantity: min, unitPrice: price, active: true }));
+      }
+    }
   }
 
-  // 2. BOM for the finished product.
-  const boms = await manufacturer.authRequest('GET', '/boms');
-  let bom = boms.data.find((row) => row.finishedProductId === finished.id);
-  if (bom) {
-    log('skip', `BOM ${bom.version} already exists (${bom.id})`);
-  } else {
-    bom = await manufacturer.authRequest('POST', '/boms', {
-      finishedProductId: finished.id,
-      version: 'v1',
-      lines: [{ componentProductId: raw.id, quantity: 1 }],
-    });
-    log('new', `BOM ${bom.version} for ${finished.sku} (${bom.id})`);
+  // 3. Wholesaler buys from the manufacturer; receiving creates the wholesaler's own stock.
+  await placeOrders(WHOLESALE_ORDERS, wholesaler, manufacturer, mCatalog);
+
+  // 4. Wholesaler's own catalog and stock.
+  const wCatalog = await ensureProducts(wholesaler, WHOLESALER_OWN);
+  for (const own of WHOLESALER_OWN) await ensureStock(wholesaler, wCatalog, own.sku, own.sku === 'RICE-25KG' ? 60 : 300, 'OWN');
+  const allWholesaler = await wholesaler.get('/products?limit=100');
+  const wholesaleBySku = new Map(allWholesaler.data.map((p) => [p.sku, p]));
+
+  // 5. Retailer buys from the wholesaler (stock that moved in step 4 is sold on here).
+  const sellable = RETAIL_ORDERS.filter((plan) => plan.lines.every(([sku]) => wholesaleBySku.has(sku)));
+  if (sellable.length < RETAIL_ORDERS.length) log('warn', 'some retail orders skipped: the wholesaler does not hold that stock yet');
+  await placeOrders(sellable, retailer, wholesaler, wholesaleBySku);
+
+  // 6. After-sales: a claim and a return on a completed retail order.
+  const { data: retailOrders } = await retailer.get('/orders?limit=100');
+  const done = retailOrders.find((o) => o.status === 'Completed' || o.status === 'Received');
+  if (done) {
+    const claims = await retailer.get(`/orders/${done.id}/claims`);
+    if (claims.length === 0) {
+      const claim = await tolerant('claim: damaged packs', () => retailer.post('/claims', { orderId: done.id, reason: 'Three packs arrived damaged', amount: '540.00' }));
+      if (claim) await tolerant('claim approved by wholesaler', () => wholesaler.post(`/claims/${claim.id}/decide`, { decision: 'approve' }));
+    }
+    const returns = await retailer.get('/returns');
+    const returnList = Array.isArray(returns) ? returns : returns.data ?? [];
+    if (!returnList.some((r) => r.orderId === done.id)) {
+      const ret = await tolerant('return request', () => retailer.post('/returns', { orderId: done.id, reason: 'Wrong flavour delivered' }));
+      if (ret) {
+        await tolerant('return approved', () => wholesaler.post(`/returns/${ret.id}/decide`, { decision: 'approve' }));
+      }
+    }
   }
 
-  // 3. Production run: consumes component stock, creates an output batch.
-  const runs = await manufacturer.authRequest('GET', '/production');
-  const existingRun = runs.data.find((run) => run.bomId === bom.id);
-  if (existingRun) {
-    log('skip', `production run already exists (${existingRun.id})`);
-  } else {
-    const run = await manufacturer.authRequest('POST', '/production', {
-      bomId: bom.id,
-      outputQuantity: 2,
-      wastage: 0,
-    });
-    log('new', `production run ${run.id} produced 2 ${finished.sku}`);
+  // 7. A review and two report exports, so those screens are not empty.
+  const flour = mCatalog.get('FLOUR-1KG');
+  const reviews = await wholesaler.get('/reviews');
+  if ((reviews.data ?? reviews).length === 0) {
+    await tolerant('review', () => wholesaler.post('/reviews', { productId: flour.id, rating: 5, comment: 'Consistent quality, always on time.' }));
+  }
+  const exportsNow = await manufacturer.get('/exports?limit=5');
+  if (exportsNow.items.length === 0) {
+    await tolerant('excel orders report', () => manufacturer.post('/exports', { type: 'excel', reportType: 'orders' }));
+    await tolerant('pdf inventory report', () => manufacturer.post('/exports', { type: 'pdf', reportType: 'inventory' }));
   }
 
-  // 4. A price tier makes the price-tiers screen show a product name too.
-  const tiers = await manufacturer.authRequest('GET', '/price-tiers');
-  if (tiers.some((tier) => tier.productId === finished.id)) {
-    log('skip', 'price tier already exists');
-  } else {
-    await manufacturer.authRequest('POST', '/price-tiers', {
-      productId: finished.id,
-      minQuantity: 10,
-      unitPrice: '165.00',
-      active: true,
-    });
-    log('new', `price tier 10+ @ NPR 165.00 for ${finished.sku}`);
-  }
-
-  // 5. Order: the wholesaler buys from the manufacturer. The quantity matches what the
-  // demo production run above puts on the shelf, because orders reserve stock up front.
-  const order = await wholesaler.authRequest('POST', '/orders', {
-    sellerOrganizationId: sellerOrgId,
-    buyerOrganizationId: buyerOrgId,
-    lines: [{ productId: finished.id, quantity: 2 }],
-    idempotencyKey: ORDER_IDEMPOTENCY_KEY,
-  });
-  log('ok', `order ${order.orderNumber} (${order.id}) status ${order.status}`);
-
-  // 6. Approve it, so the demo shows an active order instead of an empty dashboard.
-  const detail = await wholesaler.authRequest('GET', `/orders/${order.id}`);
-  if (detail.status === 'Pending') {
-    await manufacturer.authRequest('POST', `/orders/${order.id}/approve`);
-    log('new', `order ${order.orderNumber} approved by the manufacturer`);
-  } else {
-    log('skip', `order ${order.orderNumber} is already ${detail.status}`);
-  }
-
-  log('done', 'demo flow is ready: /products, /inventory, /boms, /production, /batches, /orders, /price-tiers');
+  console.log('');
+  log('done', `products +${created.products}, batches +${created.batches}, orders touched ${created.orders}, other +${created.other}`);
+  log('done', 'open the app and sign in with manufacturer@scms.test, wholesaler@scms.test, retailer@scms.test');
 }
 
 main().catch((error) => {
   console.error(error.message);
+  if (error.payload) console.error(JSON.stringify(error.payload));
   process.exitCode = 1;
 });

@@ -27,22 +27,3 @@ export function toSessionProfile(user: DbUser) {
     permissions: user.permissions,
   };
 }
-
-/** What an administrator sees on the user detail screen. */
-export function toUserDetail(user: DbUser) {
-  return {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    phone: user.phone ?? null,
-    kind: user.kind,
-    organizationId: user.organizationId,
-    organizationName: user.organizationName ?? null,
-    organizationType: user.organizationType ?? null,
-    permissions: user.permissions,
-    verified: user.verified,
-    active: user.active,
-    createdAt: user.createdAt,
-    updatedAt: user.updatedAt,
-  };
-}

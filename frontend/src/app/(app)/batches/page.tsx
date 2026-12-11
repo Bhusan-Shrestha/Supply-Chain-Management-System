@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
-import { Boxes, Plus, Search, X } from 'lucide-react';
+import { Boxes, Plus, Search, Trash2, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
@@ -113,6 +114,16 @@ function BatchesContent() {
     );
   }, [batches, search]);
 
+  const removeBatch = async (id: string, number: string) => {
+    if (!window.confirm(`Delete batch ${number}? Its stock is taken back out.`)) return;
+    try {
+      await api.delete(`/batches/${id}`);
+      await loadBatches();
+    } catch (err) {
+      if (err instanceof ApiError) setFailure(err);
+    }
+  };
+
   const onCreate = handleSubmit(async (values) => {
     setFormError(null);
     setCreating(true);
@@ -160,7 +171,7 @@ function BatchesContent() {
       </div>
 
       {loading ? (
-        <div className="py-12 text-center text-sm text-ink-soft">Loading batches...</div>
+        <ListSkeleton label="Loading batches..." />
       ) : filtered.length === 0 ? (
         <EmptyState icon={Boxes} title="No batches">
           Add your first product batch.
@@ -182,6 +193,11 @@ function BatchesContent() {
                     <span className="text-xs text-ink-soft">Expires: {formatDateTime(batch.expiryDate)}</span>
                   )}
                 </div>
+                {canCreate && batch.initialQuantity === batch.remainingQuantity && (
+                  <Button size="sm" variant="danger" onClick={() => void removeBatch(batch.id, batch.batchNumber)}>
+                    <Trash2 className="mr-1 size-3" /> Delete
+                  </Button>
+                )}
               </div>
             </div>
           ))}
@@ -189,8 +205,8 @@ function BatchesContent() {
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
-          <div className="w-full max-w-md rounded-sm border border-rail-strong bg-surface shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
                 <SheetTitle>Add Batch</SheetTitle>

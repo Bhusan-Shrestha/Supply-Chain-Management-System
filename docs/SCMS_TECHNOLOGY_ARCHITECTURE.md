@@ -20,7 +20,7 @@ A modular monolith is not a single giant controller. Keep clear domain boundarie
 | ORM | Raw SQL with `pg` pool (parameterized queries; no ORM abstraction) |
 | Primary database | One PostgreSQL database for transactional business data |
 | Document database | MongoDB for chat/message history and selected document-oriented communication data |
-| Background jobs | Worker process from the same codebase for email, exports, cleanup and notifications |
+| Reports | Excel files with exceljs, PDF files with pdfmake; built at request time and stored in MinIO |
 | Email | Nodemailer provider interface; Mailpit locally |
 | Security | Argon2id, `jsonwebtoken` JWT (HS256) |
 | API contracts | OpenAPI 3.0.3 spec (`docs/openapi.json`) aligned with Zod schemas |
@@ -48,7 +48,7 @@ This is the target architecture. The current backend still uses `bcryptjs` for p
 - One frontend application.
 - PostgreSQL is authoritative for transactional business records.
 - MongoDB is for chat/message history and selected document-oriented communication data, not core order/stock/payment truth.
-- Background jobs run from the same codebase using a worker entry point/process, not separate business microservices.
+- There is no separate worker process. Reports are small, so they are built inside the request. If reports grow, add a queue then.
 - Reverse proxy, TLS and deployment topology are documented separately.
 
 ## 5. Required backend folder structure
@@ -64,7 +64,7 @@ backend/
 │   ├── models/             Data access layer (raw SQL queries per domain)
 │   ├── controllers/        Request handlers (business logic, delegates to models)
 │   ├── routes/             Express routers (thin, delegate to controllers)
-│   ├── services/           Business logic services (outbox, export)
+│   ├── services/           Business logic services (report generation)
 │   ├── socket/             Socket.IO server
 │   ├── utils/              Crypto, JWT, logger, camel-case helpers
 │   ├── app.ts              App builder with all module routes
@@ -95,10 +95,10 @@ Possible modules: `auth`, `organizations`, `users-and-access`, `catalog`, `inven
 | Module | Responsibility |
 |---|---|
 | auth | Credentials, login, refresh-token families, lockout, verification/reset |
-| organizations | Profiles, approvals, suspension/reactivation |
+| organizations | Profiles. An organization is verified when it registers; there is no platform approval step |
 | users-and-access | Users, permission catalog, grants, effective permissions and tenant context |
 | catalog | Categories, products, SKUs, units, pricing, discounts, batches, lineage, reviews and search |
-| inventory | Warehouses, locations, balances, immutable ledger, reservations, FEFO, reorder/expiry, BOM and production |
+| inventory | Balances per product, immutable ledger, reservations, FEFO, expiry, BOM and production (no warehouses) |
 | orders | Carts, order creation, lifecycle/state machine, status history and orchestration |
 | shipments | Shipment creation, assignment, dispatch, delivery, tracking and receipt |
 | communication | Chat, notifications, email |
@@ -126,7 +126,7 @@ Use for chat/message history and explicitly document-oriented communication data
 ## 9. Order workflow inside the monolith
 
 1. Create: validate trade eligibility, products and server-calculated price; persist Pending order and immutable price snapshot.
-2. Approve: validate seller permission, optional approval policy and credit limit.
+2. Approve: validate seller permission (the seller approves or rejects).
 3. Process: verify required advance and reserve stock atomically.
 4. Reserve: inventory module locks balance rows in stable ID order, applies FEFO unless batches were selected, and writes reservations.
 5. On success, transition to Processing and create shipment in the same transaction where practical.
@@ -136,14 +136,12 @@ Use for chat/message history and explicitly document-oriented communication data
 
 Rejection/cancellation releases reservations. Each transition validates state, actor permission and required reason; status history and audit data are persisted atomically.
 
-## 10. Background jobs and reliable events
+## 10. Side effects and reports
 
-Start with a worker process from the same backend codebase for email, exports, cleanup and notifications. For important post-commit work:
-- Write an outbox row in the same PostgreSQL transaction as the business change.
-- Worker claims and processes pending rows.
-- Jobs are idempotent and track retry/completion state.
-- Use bounded retries and a failed-job/dead-letter strategy.
-- Never publish before the business transaction commits.
+- Order status changes are saved with their history in one PostgreSQL transaction. Order events are also written to MongoDB (best effort, a failure is logged and does not undo the order).
+- Email (verification, password reset) is sent in the request. A failed send is logged and never blocks sign-up.
+- Reports (orders, inventory) are built in the request with exceljs (Excel) or pdfmake (PDF), stored in MinIO and downloaded through `GET /api/v1/exports/:id/download`, which checks the caller's organization.
+- Order creation uses an idempotency key scoped to the user, and order numbers come from a database sequence.
 
 ## 11. API, errors and observability
 
@@ -161,4 +159,4 @@ Unit tests cover trade rules, permissions, order state machine, pricing, convers
 
 ## 13. Architecture guardrails
 
-Prevent monolith coupling through module ownership and service interfaces. Keep transactions short. Use outbox/idempotency for reliable post-commit work. Keep app instances stateless where possible. Extract a module only when independent scaling, team ownership or deployment needs are demonstrated.
+Prevent monolith coupling through module ownership and service interfaces. Keep transactions short. Use a transaction/idempotency for reliable post-commit work. Keep app instances stateless where possible. Extract a module only when independent scaling, team ownership or deployment needs are demonstrated.

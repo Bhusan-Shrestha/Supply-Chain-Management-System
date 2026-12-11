@@ -3,7 +3,6 @@ import { isoDateTimeSchema, uuidSchema } from './primitives';
 import { cleanText } from './text';
 
 export const STOCK_MOVEMENT_TYPES = ['IN', 'OUT', 'ADJUSTMENT', 'TRANSFER'] as const;
-export type StockMovementType = (typeof STOCK_MOVEMENT_TYPES)[number];
 
 export const stockMovementSchema = z.strictObject({
   id: uuidSchema,
@@ -45,21 +44,6 @@ export const recordStockMovementSchema = z.strictObject({
   reference: cleanText(100, 0).optional(),
   reason: cleanText(200, 2),
 });
-export type RecordStockMovementInput = z.infer<typeof recordStockMovementSchema>;
-
-export const fefoAllocateSchema = z.strictObject({
-  productId: uuidSchema,
-  quantity: z.number().int().positive('Quantity must be greater than zero'),
-});
-export type FefoAllocateInput = z.infer<typeof fefoAllocateSchema>;
-
-export const fefoAllocationLineSchema = z.strictObject({
-  batchId: uuidSchema,
-  batchNumber: z.string(),
-  expiryDate: isoDateTimeSchema.nullable().optional(),
-  quantity: z.number().int().positive(),
-});
-export type FefoAllocationLine = z.infer<typeof fefoAllocationLineSchema>;
 
 export const reservationSchema = z.strictObject({
   id: uuidSchema,
@@ -82,13 +66,11 @@ export const createReservationSchema = z.strictObject({
     .regex(/^\d+(\.\d{1,2})?$/, 'Enter a valid decimal price')
     .optional(),
 });
-export type CreateReservationInput = z.infer<typeof createReservationSchema>;
 
 export const bomLineSchema = z.strictObject({
   componentProductId: uuidSchema,
   quantity: z.number().int().positive(),
 });
-export type BomLine = z.infer<typeof bomLineSchema>;
 
 export const bomSchema = z.strictObject({
   id: uuidSchema,
@@ -106,7 +88,6 @@ export const createBomSchema = z.strictObject({
   version: z.string().trim().min(1).max(30),
   lines: z.array(bomLineSchema).min(1).max(40),
 });
-export type CreateBomInput = z.infer<typeof createBomSchema>;
 
 export const productionRunSchema = z.strictObject({
   id: uuidSchema,
@@ -118,24 +99,3 @@ export const productionRunSchema = z.strictObject({
   createdAt: isoDateTimeSchema,
 });
 export type ProductionRun = z.infer<typeof productionRunSchema>;
-
-export const runProductionSchema = z.strictObject({
-  bomId: uuidSchema,
-  outputQuantity: z.number().int().positive(),
-  wastage: z.number().int().min(0).default(0),
-});
-export type RunProductionInput = z.infer<typeof runProductionSchema>;
-
-export const nearExpiryAlertSchema = z.strictObject({
-  id: uuidSchema,
-  organizationId: uuidSchema,
-  batchId: uuidSchema,
-  productId: uuidSchema,
-  batchNumber: z.string(),
-  expiryDate: isoDateTimeSchema,
-  quantity: z.number().int().min(0),
-  daysUntilExpiry: z.number().int(),
-  resolved: z.boolean().default(false),
-  createdAt: isoDateTimeSchema,
-});
-export type NearExpiryAlert = z.infer<typeof nearExpiryAlertSchema>;

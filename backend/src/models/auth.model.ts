@@ -2,7 +2,7 @@
 
 import { pool } from '../db/postgres.js';
 import { randomUUID } from 'node:crypto';
-import { camelizeKeys, camelizeRows } from '../utils/camel.js';
+import { camelizeKeys } from '../utils/camel.js';
 import { sha256 } from '../utils/crypto.js';
 import type { DbUser, DbSession } from '../types/db.types.js';
 
@@ -73,30 +73,8 @@ export const authModel = {
     );
   },
 
-  /** Lock a user account. */
-  async lockUser(userId: string, lockedUntil: Date | null = null): Promise<void> {
-    await pool.query(
-      `UPDATE users SET locked = true, locked_until = $1 WHERE id = $2`,
-      [lockedUntil ?? null, userId],
-    );
-  },
 
-  /** Unlock a user account. */
-  async unlockUser(userId: string): Promise<void> {
-    await pool.query(`UPDATE users SET locked = false, locked_until = NULL WHERE id = $1`, [userId]);
-  },
 
-  /** Deactivate/reactivate a user. */
-  async setUserActive(userId: string, active: boolean): Promise<void> {
-    await pool.query(
-      `WITH changed_user AS (
-         UPDATE users SET active = $1 WHERE id = $2 RETURNING id
-       )
-       UPDATE sessions SET revoked = true
-       WHERE $1 = false AND user_id IN (SELECT id FROM changed_user) AND revoked = false`,
-      [active, userId],
-    );
-  },
 
   /** Create a session. */
   async createSession(userId: string, rememberMe: boolean): Promise<string> {
@@ -116,6 +94,32 @@ export const authModel = {
       `UPDATE sessions SET refresh_token_hash = $1 WHERE id = $2`,
       [tokenHash, sessionId],
     );
+  },
+
+  /**
+   * Swap the stored refresh-token hash only if it still equals `oldHash`. Returns false when
+   * someone else already rotated it. The previous hash is kept for a short grace window.
+   */
+  async rotateRefreshToken(sessionId: string, oldHash: string, newToken: string): Promise<boolean> {
+    const result = await pool.query(
+      `UPDATE sessions
+          SET previous_refresh_token_hash = refresh_token_hash,
+              rotated_at = NOW(),
+              refresh_token_hash = $3
+        WHERE id = $1 AND refresh_token_hash = $2 AND revoked = false`,
+      [sessionId, oldHash, sha256(newToken)],
+    );
+    return (result.rowCount ?? 0) > 0;
+  },
+
+  /** True when this hash was the session's previous token and was rotated within the last 10 seconds. */
+  async wasRecentlyRotated(sessionId: string, hash: string): Promise<boolean> {
+    const result = await pool.query(
+      `SELECT 1 FROM sessions
+        WHERE id = $1 AND previous_refresh_token_hash = $2 AND rotated_at > NOW() - interval '10 seconds'`,
+      [sessionId, hash],
+    );
+    return (result.rowCount ?? 0) > 0;
   },
 
   /** Revoke all sessions for a user (refresh token family revocation on reuse detection). */
@@ -147,13 +151,6 @@ export const authModel = {
     return result.rows[0]?.permissions ?? [];
   },
 
-  /** Set user permissions. */
-  async setPermissions(userId: string, permissions: string[]): Promise<void> {
-    await pool.query(
-      `UPDATE users SET permissions = $1, updated_at = NOW() WHERE id = $2`,
-      [JSON.stringify(permissions), userId],
-    );
-  },
 
   /** Create an organization user. */
   async createOrgUser(id: string, orgId: string, name: string, email: string, passwordHash: string, permissions: string[], kind: 'manufacturer' | 'wholesaler' | 'retailer', verified = false, phone: string | null = null): Promise<void> {
@@ -193,34 +190,7 @@ export const authModel = {
     );
   },
 
-  /** Clear password reset token after successful reset. */
-  async clearResetToken(userId: string): Promise<void> {
-    await pool.query(
-      `UPDATE users SET reset_token_hash = NULL, reset_token_expires_at = NULL WHERE id = $1`,
-      [userId],
-    );
-  },
 
-  /** List users in an organization. */
-  async listUsers(orgId: string | null, _userKind: string): Promise<{ items: DbUser[] }> {
-    let queryStr = `
-      SELECT u.id, u.name, u.email, u.phone, u.kind, u.organization_id, u.verified,
-             u.locked, u.active, u.created_at, u.updated_at, u.permissions,
-             o.type AS organization_type
-      FROM users u
-      LEFT JOIN organizations o ON u.organization_id = o.id
-      WHERE 1=1
-    `;
-    const params: unknown[] = [];
-    if (orgId) {
-      queryStr += ` AND u.organization_id = $${params.length + 1}`;
-      params.push(orgId);
-    }
-    queryStr += ` ORDER BY u.created_at DESC`;
-    const result = await pool.query(queryStr, params);
-    const rows = camelizeRows(result.rows) as DbUser[];
-    return { items: rows };
-  },
 
   /** Update a user's name, email, phone, kind, organization. */
   async updateUser(userId: string, updates: { name?: string; email?: string; phone?: string; kind?: string; organizationId: string }): Promise<void> {

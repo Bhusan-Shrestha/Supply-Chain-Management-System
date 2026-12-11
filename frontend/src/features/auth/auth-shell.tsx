@@ -17,7 +17,7 @@ const STOPS = [
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
     <div className="relative grid h-dvh overflow-hidden lg:grid-cols-[5fr_6fr]">
-      <aside className="hidden min-h-0 flex-col bg-spruce p-8 text-spruce-ink lg:flex 2xl:p-12">
+      <aside className="hidden min-h-0 flex-col border-r border-spruce-rail bg-spruce p-8 text-spruce-ink lg:flex 2xl:p-12">
         <Logo />
         <div className="my-auto max-w-md py-8 2xl:py-12">
           <h2 className="font-display text-4xl xl:text-5xl 2xl:text-6xl">

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { Package, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -70,6 +71,16 @@ function BomsContent() {
   const [finishedProductId, setFinishedProductId] = useState('');
   const [version, setVersion] = useState('');
   const [lines, setLines] = useState<DraftLine[]>([{ componentProductId: '', quantity: '1' }]);
+
+  const removeBom = async (id: string) => {
+    if (!window.confirm('Delete this bill of materials?')) return;
+    try {
+      await api.delete(`/boms/${id}`);
+      await loadData();
+    } catch (err) {
+      setFailure(err instanceof ApiError ? err : new ApiError({ status: 0, code: 'unknown', title: 'Unable to delete the BOM' }));
+    }
+  };
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -265,7 +276,7 @@ function BomsContent() {
       )}
 
       {loading ? (
-        <div className="py-12 text-center text-sm text-ink-soft">Loading bills of materials...</div>
+        <ListSkeleton label="Loading bills of materials..." />
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={Package}
@@ -287,6 +298,7 @@ function BomsContent() {
                   <th className="px-5 py-3.5">Components</th>
                   <th className="px-5 py-3.5">Status</th>
                   <th className="px-5 py-3.5">Created</th>
+                  <th className="px-5 py-3.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-rail">
@@ -330,6 +342,11 @@ function BomsContent() {
                     <td className="whitespace-nowrap px-5 py-4 text-xs text-ink-soft">
                       {formatDateTime(bom.createdAt)}
                     </td>
+                    <td className="whitespace-nowrap px-5 py-4 text-right">
+                      <Button size="sm" variant="danger" onClick={() => void removeBom(bom.id)}>
+                        <Trash2 className="size-3.5" aria-hidden /> Delete
+                      </Button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -340,7 +357,7 @@ function BomsContent() {
 
       {formOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) closeForm();

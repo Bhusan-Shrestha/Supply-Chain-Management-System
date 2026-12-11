@@ -1,30 +1,9 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import { pool } from '../db/postgres.js';
-import { camelizeKeys, camelizeRows } from '../utils/camel.js';
+import { camelizeRows } from '../utils/camel.js';
 
 export const dashboardModel = {
-  /** List dashboards for org. */
-  async listDashboards(orgId: string | null) {
-    const result = await pool.query(
-      `SELECT * FROM dashboards WHERE organization_id = $1 ORDER BY created_at DESC`,
-      [orgId],
-    );
-    return camelizeRows(result.rows);
-  },
-
-  /** Create a dashboard snapshot. */
-  async createDashboard(id: string, orgId: string | null, input: Record<string, unknown>) {
-    await pool.query(
-      `INSERT INTO dashboards (id, organization_id, period, start_date, end_date, total_orders,
-        total_revenue, total_profit, total_customers, total_products, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())`,
-      [id, orgId, input.period, input.startDate, input.endDate, input.totalOrders,
-        input.totalRevenue, input.totalProfit, input.totalCustomers, input.totalProducts],
-    );
-    return { id, period: input.period, startDate: input.startDate, endDate: input.endDate };
-  },
-
   /** Organization dashboard: aggregated metrics for a single org. */
   async getOrganizationDashboard(orgId: string | null) {
     if (!orgId) return null;
@@ -191,44 +170,15 @@ export const dashboardModel = {
     };
   },
 
-  /** List exports for org. */
-  async listExports(orgId: string | null) {
-    const result = await pool.query(`SELECT * FROM exports WHERE organization_id = $1 ORDER BY created_at DESC`, [orgId]);
-    return camelizeRows(result.rows);
-  },
-
-  /** Create an export job. */
-  async createExport(id: string, orgId: string | null, input: Record<string, unknown>) {
-    await pool.query(
-      `INSERT INTO exports (id, organization_id, type, report_type, status, created_at)
-       VALUES ($1, $2, $3, $4, 'pending', NOW())`,
-      [id, orgId, input.type, input.reportType],
-    );
-    return { id, type: input.type, reportType: input.reportType, status: 'pending' };
-  },
-
-  /** Get one export job by id. */
-  async getExportById(id: string) {
-    const result = await pool.query(`SELECT * FROM exports WHERE id = $1`, [id]);
-    return result.rows.length ? camelizeKeys(result.rows[0]) : null;
-  },
-
-  /** Update export job status and result. */
-  async updateExport(id: string, updates: Record<string, unknown>) {
-    const fields: string[] = [];
-    const params: unknown[] = [];
-    let i = 2;
-    for (const [key, value] of Object.entries(updates)) {
-      fields.push(`${key} = $${i++}`);
-      params.push(value);
-    }
-    params.push(id);
-    await pool.query(`UPDATE exports SET ${fields.join(', ')} WHERE id = $${i}`, params);
-  },
-
   /** List reviews. */
-  async listReviews() {
-    const result = await pool.query(`SELECT * FROM reviews ORDER BY created_at DESC`);
+  async listReviews(orgId: string | null) {
+    // Reviews written by this organization, or about its products.
+    const result = await pool.query(
+      `SELECT r.* FROM reviews r JOIN products p ON p.id = r.product_id
+       WHERE r.organization_id IS NOT DISTINCT FROM $1 OR p.organization_id IS NOT DISTINCT FROM $1
+       ORDER BY r.created_at DESC`,
+      [orgId],
+    );
     const rows = camelizeRows(result.rows);
     return { data: rows, items: rows, meta: { total: rows.length, page: 1, limit: rows.length } };
   },
@@ -245,11 +195,18 @@ export const dashboardModel = {
 
   /** Reply to a review. */
   async replyReview(id: string, reviewId: string, orgId: string | null, comment: string, userId: string, userEmail: string) {
-    await pool.query(
+    // Only the owner of the reviewed product may reply.
+    const result = await pool.query(
       `INSERT INTO review_replies (id, review_id, organization_id, reviewer_id, reviewer_name, comment, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
+       SELECT $1, r.id, $3, $4, $5, $6, NOW()
+       FROM reviews r JOIN products p ON p.id = r.product_id
+       WHERE r.id = $2 AND p.organization_id = $3
+       RETURNING id`,
       [id, reviewId, orgId, userId, userEmail, comment],
     );
+    if (result.rowCount === 0) {
+      throw Object.assign(new Error('Review not found'), { statusCode: 404, isOperational: true });
+    }
     return { id, reviewId, comment };
   },
 };

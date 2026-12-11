@@ -74,222 +74,34 @@ scms/
 └── docker-compose.yml       # Local development services
 ```
 
-## API Endpoints
+## API
 
-### Authentication
-- `POST /api/v1/auth/login` - Sign in; returns an access token
-- `POST /api/v1/auth/refresh` - Refresh access token using refresh token
-- `POST /api/v1/auth/logout` - Logout
-- `POST /api/v1/auth/verify-email` - Verify email
-- `POST /api/v1/auth/request-verify-email` - Request verification email
-- `POST /api/v1/auth/forgot-password` - Request password reset
-- `POST /api/v1/auth/reset-password` - Reset password
-- `POST /api/v1/auth/register/organization` - Register organization
+103 endpoints, all used by the web app. The full list with the permission each needs is in [docs/endpoints.md](./docs/endpoints.md) (generated from the route files), and the OpenAPI summary is in `docs/openapi.json`.
 
-### Organizations
-- `GET /api/v1/organizations` - List organizations (own org only)
-- `GET /api/v1/organizations/:id` - Get organization details
-- `PUT /api/v1/organizations/:id` - Update organization
-- `POST /api/v1/organizations/register` - Register organization (pending approval)
-- `POST /api/v1/organizations/:id/decision` - Approve/reject own organization
-- `POST /api/v1/organizations/:id/suspend` - Suspend own organization
-- `POST /api/v1/organizations/:id/reactivate` - Reactivate own organization
+Main areas: sign in and sessions, organizations and profile, catalog (products, item types, categories, batches, price tiers), inventory and stock reservations, orders (cart, status flow, claims, returns), shipments, production and bills of materials, notifications, reports (PDF and Excel exports), audit log, reference data and addresses.
 
-### Trade Rules
-- `GET /api/v1/trade-rules` - List trade rules
-- `POST /api/v1/trade-rules` - Create trade rule
-- `PATCH /api/v1/trade-rules/:id` - Enable or disable a trade rule (`{ "allowed": boolean }`)
-- `GET /api/v1/trade-rules/check` - Check if trade is allowed between org types
+Rules worth knowing:
+- Who may sell to whom is fixed (manufacturer to manufacturer or wholesaler, wholesaler to wholesaler or retailer). There is no API to change it; `GET /api/v1/trade-rules` only lists it.
+- Manufacture date is required on every product. Expiry date is required only for item types that expire (Food, Medicine ...). Item types live in the database; each organization can add its own.
+- Creating a batch also receives its quantity into stock. Receiving an order moves stock from the seller to the buyer.
+- Notifications are removed automatically after 90 days.
 
-### Inventory
-- `GET /api/v1/warehouses` - List warehouses
-- `POST /api/v1/warehouses` - Create warehouse
-- `GET /api/v1/warehouses/:id` - Get warehouse details
-- `GET /api/v1/stock/balances` - List stock balances
-- `POST /api/v1/stock/movements` - Record stock movement
-- `GET /api/v1/stock/transfers` - List recorded stock transfers
-- `POST /api/v1/stock/transfers` - Transfer stock between warehouses
-- `POST /api/v1/stock/allocate/fefo` - FEFO allocation
-- `POST /api/v1/stock/reservations` - Create stock reservation
-- `GET /api/v1/stock/reservations` - List reservations
-- `POST /api/v1/stock/reservations/:id/release` - Release reservation
-- `GET /api/v1/stock/near-expiry` - List near-expiry batches
-- `GET /api/v1/inventory` - Organization inventory summary
+## Demo data and checks
 
-### Orders
-- `GET /api/v1/orders` - List orders
-- `GET /api/v1/orders/seller` - List orders by seller
-- `GET /api/v1/orders/buyer` - List orders by buyer
-- `POST /api/v1/orders` - Create order
-- `GET /api/v1/orders/:id` - Get order
-- `GET /api/v1/orders/:id/tracking` - Get order tracking details
-- `POST /api/v1/orders/:id/reopen` - Reopen order
-- `POST /api/v1/orders/:id/approve` - Approve order
-- `POST /api/v1/orders/:id/reject` - Reject order
-- `POST /api/v1/orders/:id/cancel` - Cancel order
-- `POST /api/v1/orders/:id/process` - Process order
-- `POST /api/v1/orders/:id/ship` - Ship order
-- `POST /api/v1/orders/:id/receive` - Receive order
-- `POST /api/v1/orders/:id/complete` - Complete order
+Both scripts talk to the running app through HTTP only (nothing runs inside the backend):
 
-### Cart
-- `GET /api/v1/cart` - Get cart
-- `POST /api/v1/cart` - Create cart
-- `POST /api/v1/cart/lines` - Add cart line
-- `DELETE /api/v1/cart/lines/:productId` - Remove cart line
-- `DELETE /api/v1/cart` - Clear cart
+```bash
+# Fill the app with a realistic supply chain: products, BOMs, production, price tiers,
+# orders in every status, shipments, a claim, a return, a review and reports.
+# Safe to run again (products are found by SKU, orders use fixed idempotency keys).
+node scripts/seed-demo.mjs          # or: pnpm seed:demo
 
-### Users (organization only)
-- `GET /api/v1/users` - List users in organization
-- `GET /api/v1/users/:id` - Get user details
-- `PUT /api/v1/users/:id` - Update user
-- `POST /api/v1/users/:id/deactivate` - Deactivate user
-- `POST /api/v1/users/:id/activate` - Activate user
-- `POST /api/v1/users/:id/permissions` - Set user permissions
+# Check the running stack end to end: every API area, tenant boundaries, exports and page URLs.
+node scripts/smoke-test.mjs
+```
 
-### Me (current user)
-- `GET /api/v1/me` - Get current user profile
-- `PUT /api/v1/me` - Update current user profile
-- `POST /api/v1/me/password` - Change password
-
-### Products & Catalog
-- `GET /api/v1/products` - List products
-- `POST /api/v1/products` - Create product
-- `GET /api/v1/products/:id` - Get product details
-- `PUT /api/v1/products/:id` - Update product
-- `DELETE /api/v1/products/:id` - Delete product
-- `GET /api/v1/categories` - List categories
-- `POST /api/v1/categories` - Create category
-- `GET /api/v1/price-tiers` - List price tiers
-- `POST /api/v1/price-tiers` - Create price tier
-- `POST /api/v1/price-quote` - Server-calculated price quote
-- `GET /api/v1/batches` - List batches
-- `POST /api/v1/batches` - Create batch
-- `GET /api/v1/batches/:id/trace` - Trace batch lineage
-- `GET /api/v1/products/:productId/images` - List product images
-- `POST /api/v1/products/:productId/images` - Upload product image
-- `DELETE /api/v1/products/images/:imageId` - Delete product image
-- `POST /api/v1/products/images/:imageId/primary` - Set primary image
-
-### Shipments
-- `GET /api/v1/shipments` - List shipments
-- `POST /api/v1/shipments` - Create shipment
-- `GET /api/v1/shipments/:id` - Get shipment details
-- `POST /api/v1/shipments/:id/assign` - Assign shipment
-- `POST /api/v1/shipments/:id/dispatch` - Dispatch shipment
-- `POST /api/v1/shipments/:id/deliver` - Deliver shipment
-- `POST /api/v1/shipments/:id/return` - Return shipment
-
-### Claims & Returns
-- `GET /api/v1/claims` - List claims
-- `GET /api/v1/claims/:id` - Get claim details
-- `POST /api/v1/claims` - Create claim
-- `POST /api/v1/claims/:id/decide` - Decide claim
-- `GET /api/v1/returns` - List returns
-- `GET /api/v1/returns/:id` - Get return details
-- `POST /api/v1/returns` - Create return
-- `POST /api/v1/returns/:id/decide` - Decide return
-- `POST /api/v1/returns/:id/request-pickup` - Request pickup
-- `POST /api/v1/returns/:id/complete-pickup` - Complete pickup
-- `POST /api/v1/returns/:id/return-stock` - Return stock
-- `POST /api/v1/returns/:id/issue-credit-note` - Issue credit note
-
-### Credit Notes
-- `GET /api/v1/credit-notes` - List credit notes
-- `GET /api/v1/credit-notes/:id` - Get credit note details
-- `POST /api/v1/credit-notes` - Create credit note
-
-### Reference Data (Nepal)
-- `GET /api/v1/reference/provinces` - List provinces
-- `GET /api/v1/reference/districts` - List districts
-- `GET /api/v1/reference/local-levels` - List local levels
-- `GET /api/v1/reference/marketplace` - List marketplace products
-
-### Addresses
-- `GET /api/v1/addresses` - List addresses
-- `POST /api/v1/addresses` - Create address
-- `GET /api/v1/addresses/:id` - Get address details
-- `PUT /api/v1/addresses/:id` - Update address
-- `DELETE /api/v1/addresses/:id` - Delete address
-
-### Discounts
-- `GET /api/v1/discounts` - List discounts
-- `GET /api/v1/discounts/:id` - Get discount details
-- `POST /api/v1/discounts` - Create discount
-- `PUT /api/v1/discounts/:id` - Update discount
-- `DELETE /api/v1/discounts/:id` - Delete discount
-
-### BOMs & Production
-- `GET /api/v1/boms` - List BOMs
-- `GET /api/v1/boms/:id` - Get BOM details
-- `POST /api/v1/boms` - Create BOM
-- `PUT /api/v1/boms/:id` - Update BOM
-- `DELETE /api/v1/boms/:id` - Delete BOM
-- `GET /api/v1/production` - List production runs
-- `GET /api/v1/production/:id` - Get production run details
-- `POST /api/v1/production` - Run production
-
-### Approvals
-- `GET /api/v1/approval-rules` - List approval rules
-- `POST /api/v1/approval-rules` - Create approval rule
-- `GET /api/v1/approval-requests` - List approval requests
-- `GET /api/v1/approval-requests/:id` - Get approval request details
-- `POST /api/v1/approval-requests` - Create approval request
-- `POST /api/v1/approval-requests/:id/decision` - Decide approval request
-
-### File Uploads
-- `POST /api/v1/files/upload/prepare` - Prepare upload (get presigned URL)
-- `POST /api/v1/files/upload/:id/confirm` - Confirm upload
-- `GET /api/v1/files/:id/url` - Get download URL
-- `DELETE /api/v1/files/:id` - Delete file
-
-### Notifications
-- `GET /api/v1/notifications` - List notifications
-- `POST /api/v1/notifications` - Create notification
-- `POST /api/v1/notifications/:id/read` - Mark as read
-
-### Dashboards & Exports
-- `GET /api/v1/dashboards` - List dashboard snapshots
-- `POST /api/v1/dashboards` - Create dashboard snapshot
-- `GET /api/v1/dashboards/organization` - Organization dashboard metrics
-- `GET /api/v1/exports` - List export jobs
-- `POST /api/v1/exports` - Create export job
-- `GET /api/v1/exports/:id` - Get export job details
-- `POST /api/v1/exports/:id/process` - Process export job
-
-### Reviews
-- `GET /api/v1/reviews` - List reviews
-- `POST /api/v1/reviews` - Create review
-- `POST /api/v1/reviews/:id/reply` - Reply to review
-
-### Audit
-- `GET /api/v1/audit-events` - List audit events
-- `GET /api/v1/audit-events/:id` - Get audit event details
-- `POST /api/v1/audit-events` - Create audit event
-- `GET /api/v1/audit-events/stats` - Audit statistics
-
-### Maintenance
-- `POST /api/v1/maintenance/email/process` - Process email jobs
-- `GET /api/v1/maintenance/email/failed` - List failed email jobs
-- `POST /api/v1/maintenance/email/failed/:id/retry` - Retry failed job
-- `POST /api/v1/maintenance/cleanup/notifications` - Cleanup old notifications
-- `POST /api/v1/maintenance/cleanup/audit-events` - Cleanup old audit events
-- `POST /api/v1/maintenance/outbox/process` - Process outbox events
-
-### Tracking
-- `GET /api/v1/tracking/search` - Search order/batch by number or code
-
-### Health & Metrics (public)
-- `GET /health` - Health check
-- `GET /health/live` - Liveness check
-- `GET /health/ready` - Readiness check
-- `GET /metrics` - Prometheus metrics
-- `GET /api/v1/health` - API health check
-- `GET /api/v1/health/live` - API liveness check
-- `GET /api/v1/health/ready` - API readiness check
-- `GET /api/v1/metrics` - API metrics
-
-See `docs/endpoints.md` for the complete API reference with permissions.
+Options: `SEED_BASE_URL` (default `http://localhost:3000`) and `SEED_PASSWORD` (the demo users' password, default `Demo-Pass-123!`). Demo logins: `manufacturer@scms.test`, `wholesaler@scms.test`, `retailer@scms.test`.
+The login endpoint allows 10 tries a minute per IP, so wait a minute between repeated smoke runs.
 
 ## Testing
 

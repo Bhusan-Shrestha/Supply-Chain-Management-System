@@ -12,8 +12,8 @@ Set `SEED_DEMO_USERS=true` only for local development. Do not use shared demo cr
 
 | Email | Role | Kind | Organization | Organization Type | Can Access |
 |-------|------|------|--------------|-------------------|------------|
-| `manufacturer@scms.test` | Organization Admin | `org_admin` | Himalayan Foods Pvt. Ltd. | manufacturer | Products, inventory, orders, shipments, payments, returns, credit notes, chat |
-| `wholesaler@scms.test` | Organization Admin | `org_admin` | Kathmandu Wholesale Hub | wholesaler | Products, inventory, orders, shipments, payments, returns, credit notes, chat |
+| `manufacturer@scms.test` | Organization Admin | `org_admin` | Himalayan Foods Pvt. Ltd. | manufacturer | Products, inventory, orders, shipments, payments, returns, chat |
+| `wholesaler@scms.test` | Organization Admin | `org_admin` | Kathmandu Wholesale Hub | wholesaler | Products, inventory, orders, shipments, payments, returns, chat |
 | `retailer@scms.test` | Organization Admin | `org_admin` | Valley Retail Mart | retailer | Products, inventory, orders, payments, chat, dashboard |
 
 ## Sign in locally
@@ -43,7 +43,7 @@ Real accounts must be created through the registration flow:
 
 1. Organization registration: http://localhost:3000/register/organization
 
-After registration and approval, use:
+After registration and email verification, use:
 - Email: The email used during registration
 - Password: The password set during registration
 
@@ -89,7 +89,6 @@ The items below are historical manual-test results, not a live check of the curr
 ### Return Flow
 - Retailer requests return
 - Manufacturer approves/rejects return
-- Credit note issued for approved returns
 
 ### Cross-Organization Isolation
 - Manufacturer cannot read wholesaler's orders
@@ -99,3 +98,15 @@ The items below are historical manual-test results, not a live check of the curr
 ### Audit
 - Organization admin can view audit log for own org
 - All state changes create audit events
+
+## Demo accounts (development only)
+
+With `SEED_DEMO_USERS=true` in `backend/.env`, the backend creates three organizations and one admin each. The password is the `DEMO_USER_PASSWORD` you set.
+
+| Role | Email |
+|---|---|
+| Manufacturer admin | manufacturer@scms.test |
+| Wholesaler admin | wholesaler@scms.test |
+| Retailer admin | retailer@scms.test |
+
+Then run `node scripts/seed-demo.mjs` (set `SEED_PASSWORD` to the same password) to fill the app with demo data.

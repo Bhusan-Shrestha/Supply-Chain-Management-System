@@ -47,6 +47,8 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
   const token = authHeader.slice(7);
   try {
     const payload: any = jwt.verifyToken(token);
+    // Refresh, email-verification and password-reset tokens carry a `type`. Only access tokens do not.
+    if (payload.payload.type) throw new Error('Not an access token');
     req.user = {
       id: payload.payload.sub ?? '',
       email: payload.payload.email ?? '',
@@ -87,24 +89,6 @@ export function requirePermission(...permissions: string[]) {
     const hasPermission = permissions.some((p) => userPermissions.includes(p));
     if (!hasPermission) {
       const err: any = new Error('Insufficient permissions');
-      err.statusCode = 403;
-      err.isOperational = true;
-      return next(err);
-    }
-    next();
-  };
-}
-
-export function requireRole(...roles: string[]) {
-  return (req: Request, _res: Response, next: NextFunction): void => {
-    if (!req.user) {
-      const err: any = new Error('Authentication required');
-      err.statusCode = 401;
-      err.isOperational = true;
-      return next(err);
-    }
-    if (!roles.includes(req.user.kind)) {
-      const err: any = new Error('Insufficient role');
       err.statusCode = 403;
       err.isOperational = true;
       return next(err);

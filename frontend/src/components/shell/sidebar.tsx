@@ -62,7 +62,7 @@ export function Sidebar({ user, onNavigate }: { user: SessionUser; onNavigate?: 
   const groups = visibleNav(user);
 
   return (
-    <div className="flex h-full flex-col bg-spruce text-spruce-ink">
+    <div className="flex h-full flex-col border-r border-spruce-rail bg-spruce text-spruce-ink">
       <div className="px-5 pb-4 pt-6">
         <Logo />
       </div>
@@ -89,7 +89,7 @@ export function Sidebar({ user, onNavigate }: { user: SessionUser; onNavigate?: 
                 <li key={item.id}>
                   <Item
                     item={item}
-                    active={item.href !== null && pathname === item.href}
+                    active={item.href !== null && (pathname === item.href || pathname.startsWith(`${item.href}/`))}
                     onNavigate={onNavigate}
                   />
                 </li>

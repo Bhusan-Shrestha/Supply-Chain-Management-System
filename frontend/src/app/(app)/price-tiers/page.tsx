@@ -4,10 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
-import { ArrowRight, Percent, Plus, Search, X } from 'lucide-react';
+import { Edit2, Percent, Plus, Search, Trash2, X } from 'lucide-react';
 import { createPriceTierSchema, type PriceTier } from '@scms/schemas';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -55,13 +56,16 @@ function PriceTiersContent() {
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const canCreate = useCan('product.create');
+  const canUpdate = useCan('product.update');
+  const canDelete = useCan('product.delete');
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const form = useForm<FormInput>({
     resolver: zodResolver(createPriceTierSchema),
     defaultValues: {
       productId: '',
       minQuantity: 1,
-      unitPrice: '100.00',
+      unitPrice: '100',
       active: true,
     },
     mode: 'onTouched',
@@ -124,8 +128,10 @@ function PriceTiersContent() {
   const onAddPriceTier = handleSubmit(async (values) => {
     setFormError(null);
     try {
-      await api.post('/price-tiers', values);
+      if (editingId) await api.put(`/price-tiers/${editingId}`, { minQuantity: values.minQuantity, unitPrice: values.unitPrice, active: values.active });
+      else await api.post('/price-tiers', values);
       reset();
+      setEditingId(null);
       setModalOpen(false);
       await loadPriceTiers();
     } catch (err) {
@@ -134,6 +140,23 @@ function PriceTiersContent() {
     }
   });
 
+  const startEdit = (pt: PriceTier) => {
+    setEditingId(pt.id);
+    setFormError(null);
+    reset({ productId: pt.productId, minQuantity: pt.minQuantity, unitPrice: pt.unitPrice, active: pt.active });
+    setModalOpen(true);
+  };
+
+  const remove = async (pt: PriceTier) => {
+    if (!window.confirm(`Delete the ${pt.minQuantity}+ price tier for ${productName(pt.productId)}?`)) return;
+    try {
+      await api.delete(`/price-tiers/${pt.id}`);
+      await loadPriceTiers();
+    } catch (err) {
+      if (err instanceof ApiError) setFailure(err);
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -141,7 +164,7 @@ function PriceTiersContent() {
         description="Volume-based pricing tiers for products. Larger quantities can qualify for lower per-unit rates."
         actions={
           canCreate ? (
-            <Button onClick={() => setModalOpen(true)}>
+            <Button onClick={() => { setEditingId(null); reset({ productId: '', minQuantity: 1, unitPrice: '100', active: true }); setFormError(null); setModalOpen(true); }}>
               <Plus className="mr-1.5 size-4" /> Add price tier
             </Button>
           ) : undefined
@@ -169,7 +192,7 @@ function PriceTiersContent() {
       </div>
 
       {loading ? (
-        <div className="py-12 text-center text-sm text-ink-soft">Loading price tiers...</div>
+        <ListSkeleton label="Loading price tiers..." />
       ) : filteredPriceTiers.length === 0 ? (
         <EmptyState
           icon={Percent}
@@ -193,6 +216,7 @@ function PriceTiersContent() {
                   <th className="px-5 py-3.5 text-right">Unit Price</th>
                   <th className="px-5 py-3.5">State</th>
                   <th className="px-5 py-3.5">Created</th>
+                  <th className="px-5 py-3.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-rail">
@@ -216,6 +240,20 @@ function PriceTiersContent() {
                     <td className="whitespace-nowrap px-5 py-3.5 text-xs text-ink-soft">
                       {new Date(pt.createdAt).toLocaleDateString()}
                     </td>
+                    <td className="whitespace-nowrap px-5 py-3.5 text-right">
+                      <div className="flex justify-end gap-2">
+                        {canUpdate && (
+                          <Button size="sm" variant="secondary" onClick={() => startEdit(pt)}>
+                            <Edit2 className="mr-1 size-3" /> Edit
+                          </Button>
+                        )}
+                        {canDelete && (
+                          <Button size="sm" variant="danger" onClick={() => void remove(pt)}>
+                            <Trash2 className="mr-1 size-3" /> Delete
+                          </Button>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -225,18 +263,18 @@ function PriceTiersContent() {
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
-          <div className="w-full max-w-lg rounded-sm border border-rail-strong bg-surface shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
+          <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
-                <SheetTitle>Add Price Tier</SheetTitle>
+                <SheetTitle>{editingId ? 'Edit price tier' : 'Add Price Tier'}</SheetTitle>
                 <p className="mt-1 text-xs text-ink-soft">
                   Set a discounted unit price that applies when order quantity meets or exceeds this threshold.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={() => { setModalOpen(false); setEditingId(null); }}
                 className="rounded-sm p-1.5 text-ink-soft hover:bg-sunken hover:text-ink"
                 aria-label="Close modal"
               >
@@ -253,6 +291,7 @@ function PriceTiersContent() {
                       <select
                         {...c}
                         {...register('productId')}
+                        disabled={editingId !== null}
                         className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
                       >
                         <option value="">Choose a product</option>
@@ -298,7 +337,7 @@ function PriceTiersContent() {
                     Cancel
                   </Button>
                   <Button type="submit" loading={isSubmitting}>
-                    {isSubmitting ? 'Saving...' : 'Create tier'}
+                    {isSubmitting ? 'Saving...' : editingId ? 'Save changes' : 'Create tier'}
                   </Button>
                 </SheetFooter>
               </form>

@@ -62,7 +62,7 @@ Tracking has two parts that work differently. Order tracking follows one order t
 
 ### Where the Tracking page is opened from
 
-Every order row for the buyer and the seller has a Track button that opens the page for that order. A search box on the same page takes an order number, a batch number or a scanned QR code and opens the matching view. The delivery person opens it from their list of assigned deliveries.
+The Tracking page lists your orders. A drop-down chooses which to see (still on the way, all, buying, selling) and a search box finds an order by number, company or product. Picking one shows its progress, shipment, items and history.
 
 ### Order tracking view
 
@@ -99,7 +99,7 @@ Buttons for steps that are not allowed are not shown, and the server rejects the
 
 ### Product tracking view
 
-This view answers the question "where did this batch come from and where is it now?". It opens from a batch number, a product page or a QR code on the product.
+This view answers the question "where did this batch come from and where is it now?". It opens from a batch number or a product page on the product.
 
 The top shows the product name, the batch number, the category, the producing manufacturer, the production date and the expiry date.
 
@@ -131,7 +131,6 @@ PATCH /shipments/:id/status updates the shipment step and is limited to the assi
 
 GET /batches/:batchNo/trace returns the batch details and chain of custody, filtered by the caller's role.
 
-GET /tracking/search?q= finds an order or batch from a number or scanned code.
 
 ### Edge cases to handle
 
@@ -154,7 +153,6 @@ The codebase implements the full trade rule specification. All gaps from the ori
 | No transition rules | **Fixed.** `transitionStatus` enforces the allowed path and validates actor, permission, and organization scope. |
 | Buyer's inventory credited at Confirmed | **Fixed.** Inventory is credited at **Received** status, linked to the source batch. |
 | Quantities not checked for positive | **Fixed.** Order line quantities must be positive integers (1 to 1,000,000). |
-| Any user can read any order's tracking history | **Fixed.** `getTracking` and `trackingSearch` are scoped to the caller's organization and role. |
 | No separate Tracking page | **Fixed.** Tracking endpoints exist: `GET /orders/:id/tracking`, `GET /orders/:id/tracking/search`, batch trace endpoints. |
 | Pricing set by vendor for all tiers | **Fixed.** `priceOrderLines` derives server-calculated prices from the seller's active catalog. |
 | One batch number per product | **Fixed.** Batches are tracked separately via the `batches` table and `stock movements` reference batch numbers. |
@@ -186,13 +184,30 @@ The trade rules are implemented and enforced. To move from a development stack t
 ### 4. Data integrity
 - **Foreign keys and constraints:** All tables have foreign keys and check constraints. Enforce `ON DELETE CASCADE` where appropriate.
 - **Transactions:** Multi-module operations use PostgreSQL transactions with advisory locks for migrations.
-- **Outbox pattern:** The outbox table and worker provide reliable post-commit event processing (email jobs, notifications).
+- **Transactions:** Order creation, stock reservation, status changes and stock movement on receipt each run in one PostgreSQL transaction.
 - **Idempotency:** Order creation uses idempotency keys to prevent duplicate orders on retry.
 
 ### 5. Trade rule enhancements (future)
 - **Volume discounts:** Tier-based pricing per seller organization.
-- **Credit limits:** Per-buyer credit limits enforced at order approval.
+- **Credit limits:** Per-buyer credit limits (not built).
 - **Partial deliveries:** Support for partial shipment and receipt with discrepancy tracking (already implemented).
-- **Returns and credit notes:** Return workflow with credit note issuance (already implemented).
+- **Returns:** Return workflow with seller decision (already implemented).
 - **FEFO allocation:** First-expired-first-out stock allocation (already implemented).
 - **Batch traceability:** Full chain-of-custody tracking for batches (already implemented).
+
+
+## Fixed trade rules
+
+The allowed pairs are fixed in the database and cannot be edited from the app or the API:
+
+| Seller | May sell to |
+|---|---|
+| Manufacturer | Manufacturer, Wholesaler |
+| Wholesaler | Wholesaler, Retailer |
+| Retailer | nobody (no selling on to other retailers) |
+
+The marketplace only shows suppliers the signed-in organization is allowed to buy from, and the order API refuses any other pair with `trade_not_allowed`.
+
+## Stock when an order is received
+
+When the buyer marks an order Received, the seller's stock is reduced and the buyer gets the same units on its own copy of the product (same SKU, created automatically the first time). Reserved units are consumed, so the seller's `on_hand` and `reserved` both go down by the received quantity.

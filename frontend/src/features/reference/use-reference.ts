@@ -18,17 +18,3 @@ export function useDistricts(province: Province | '') {
     staleTime: Infinity,
   });
 }
-
-export function useLocalLevels(districtId: string | undefined) {
-  return useQuery({
-    queryKey: ['reference', 'local-levels', districtId],
-    queryFn: ({ signal }) => {
-      const url = districtId
-        ? `/reference/local-levels?districtId=${encodeURIComponent(districtId)}`
-        : '/reference/local-levels';
-      return publicApi.get(url, localLevelListSchema, { signal });
-    },
-    enabled: districtId !== undefined,
-    staleTime: Infinity,
-  });
-}

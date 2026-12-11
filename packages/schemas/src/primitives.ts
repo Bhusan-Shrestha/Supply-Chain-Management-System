@@ -31,36 +31,9 @@ export const orgNameSchema = cleanText(120, 2).refine(
 );
 
 export const skuSchema = z.string().trim().toUpperCase().regex(RX.sku, 'Invalid SKU');
-export const batchNoSchema = z
-  .string()
-  .trim()
-  .toUpperCase()
-  .regex(RX.batchNo, 'Invalid batch number');
-export const locationCodeSchema = z
-  .string()
-  .trim()
-  .toUpperCase()
-  .regex(RX.locationCode, 'Invalid location code');
-export const unitCodeSchema = z.string().trim().regex(RX.unitCode, 'Invalid unit code');
 export const idempotencyKeySchema = z.string().regex(RX.idempotencyKey);
 
-/** Money travels as a decimal string and is parsed with a decimal library, never as a float. */
-export const moneySchema = z
-  .string()
-  .trim()
-  .regex(RX.money, 'Enter an amount with up to 2 decimals')
-  .refine((v) => Number(v) > 0, 'Amount must be above zero');
-
 export const quantitySchema = z.number().int().min(1).max(1_000_000);
-
-/** 0 to 100 with at most 2 decimals. */
-export const percentSchema = z
-  .number()
-  .min(0)
-  .max(100)
-  .refine((v) => Math.round(v * 100) / 100 === v, 'At most 2 decimals');
-
-export const ratingSchema = z.number().int().min(1).max(5);
 
 export const isoDateTimeSchema = z.iso.datetime();
 

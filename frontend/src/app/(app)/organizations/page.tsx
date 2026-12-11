@@ -8,6 +8,7 @@ import { Building, Edit, MapPin, Save, Search, X } from 'lucide-react';
 import { ORG_TYPES, PROVINCES, type Address } from '@scms/schemas';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -20,7 +21,7 @@ import { useDistricts } from '@/features/reference/use-reference';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
-import { useCan } from '@/providers/auth';
+import { useCan, useUser } from '@/providers/auth';
 
 const organizationsResponseSchema = z.object({
   data: z.array(
@@ -129,6 +130,7 @@ function OrganizationsContent() {
   const [formError, setFormError] = useState<string | null>(null);
   const [editingOrgId, setEditingOrgId] = useState<string | null>(null);
   const canManage = useCan('org.update');
+  const me = useUser();
 
   const orgForm = useForm<EditOrgInput>({
     resolver: zodResolver(editOrgSchema),
@@ -265,7 +267,7 @@ function OrganizationsContent() {
       )}
 
       {loading ? (
-        <div className="py-12 text-center text-sm text-ink-soft">Loading organizations...</div>
+        <ListSkeleton label="Loading organizations..." />
       ) : filtered.length === 0 ? (
         <EmptyState icon={Building} title={search ? 'No matching organizations' : 'No organizations'}>
           {search ? 'Try adjusting your search.' : 'No organization profile is available.'}
@@ -286,11 +288,13 @@ function OrganizationsContent() {
                     {TYPE_LABEL[org.type] ?? org.type} · Added {formatDateTime(org.createdAt)}
                   </p>
                 </div>
-                {canManage && (
-                  <Button size="sm" variant="secondary" onClick={() => startEdit(org)}>
-                    <Edit className="size-3.5" aria-hidden /> Edit details
-                  </Button>
-                )}
+                <div className="flex flex-wrap gap-2">
+                  {canManage && org.id === me.organization?.id && (
+                    <Button size="sm" variant="secondary" onClick={() => startEdit(org)}>
+                      <Edit className="size-3.5" aria-hidden /> Edit details
+                    </Button>
+                  )}
+                </div>
               </div>
 
               <div className="grid gap-6 p-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -312,8 +316,8 @@ function OrganizationsContent() {
       )}
 
       {canManage && editingOrgId && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 backdrop-blur-[1px] sm:items-center">
-          <div className="w-full max-w-2xl rounded-sm border border-rail-strong bg-surface shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
+          <div className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
                 <SheetTitle>Edit organization</SheetTitle>

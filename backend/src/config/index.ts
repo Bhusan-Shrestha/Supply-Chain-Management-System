@@ -4,6 +4,8 @@ import { z } from 'zod';
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  // Number of reverse proxies in front of the app. Needed for the real client IP (rate limits).
+  TRUST_PROXY: z.coerce.number().int().min(0).default(1),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   SEED_DEMO_USERS: z.enum(['true', 'false']).default('false'),
   DEMO_USER_PASSWORD: z.preprocess(
@@ -20,14 +22,11 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32).optional(),
   JWT_ISSUER: z.string().default('scms-auth'),
   JWT_AUDIENCE: z.string().default('scms'),
-  APP_NAME: z.string().default('SCMS'),
-  APP_URL: z.string().url().default('http://localhost:4000'),
-  APP_SECRET: z.string().default('change_this_secret_in_production'),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
   MAIL_HOST: z.string().optional(),
   MAIL_PORT: z.coerce.number().optional(),
   FROM_EMAIL: z.string().email().optional(),
-  FRONTEND_URL: z.string().url().optional(),
+  FRONTEND_URL: z.string().url().default('http://localhost:3000'),
   MINIO_ENDPOINT: z.string().default('localhost'),
   MINIO_PORT: z.coerce.number().int().default(9000),
   MINIO_ROOT_USER: z.string().default('minioadmin'),
@@ -54,6 +53,18 @@ if (config.NODE_ENV === 'production') {
   }
   if (config.JWT_SECRET && knownWeakSecrets.includes(config.JWT_SECRET)) {
     throw new Error('JWT_SECRET must not be a known weak or default value in production');
+  }
+}
+
+if (config.NODE_ENV === 'production') {
+  // Never fall back to the public development passwords in production.
+  for (const key of ['PGPASSWORD', 'MINIO_ROOT_PASSWORD'] as const) {
+    if (!process.env[key] && !(key === 'PGPASSWORD' && process.env.DATABASE_URL)) {
+      throw new Error(`${key} must be set explicitly in production`);
+    }
+  }
+  if (config.MINIO_ROOT_PASSWORD === 'minioadmin123' || config.PGPASSWORD === 'postgres') {
+    throw new Error('Default database or storage passwords are not allowed in production');
   }
 }
 

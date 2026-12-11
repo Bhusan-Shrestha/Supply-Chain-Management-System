@@ -7,12 +7,12 @@ import {
   AlertTriangle,
   ArrowRight,
   ArrowUpRight,
-  Bell,
   Boxes,
   CalendarClock,
   ClipboardList,
   Package,
   Plus,
+  RefreshCw,
   ShoppingCart,
   Store,
   TrendingDown,
@@ -131,18 +131,19 @@ function KpiCard({
   tone?: Tone;
 }) {
   return (
-    <Card className="flex flex-col gap-3">
-      <CardHeader className="pb-2">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <CardDescription className="text-xs font-medium uppercase tracking-wider text-ink-soft">
-              {title}
-            </CardDescription>
-            <div className="mt-2 font-display text-3xl font-semibold text-ink">{value}</div>
-          </div>
-          <div className={`flex size-9 shrink-0 items-center justify-center rounded-sm ${TONE_CLASS[tone]}`}>
+    <Card className="flex min-w-0 flex-col gap-2">
+      <CardHeader className="pb-0">
+        <div className="flex items-center justify-between gap-2">
+          <CardDescription className="min-w-0 truncate text-xs font-medium uppercase tracking-wider text-ink-soft">
+            {title}
+          </CardDescription>
+          <div className={`flex size-8 shrink-0 items-center justify-center rounded-sm ${TONE_CLASS[tone]}`}>
             {icon}
           </div>
+        </div>
+        {/* Own row, so the figure can never run under the icon; it shrinks on narrow cards. */}
+        <div className="mt-2 whitespace-nowrap font-display text-[clamp(1.3rem,1.9vw,1.85rem)] font-semibold leading-tight text-ink">
+          {value}
         </div>
       </CardHeader>
       <CardContent className="pt-0 text-xs text-ink-soft">{delta}</CardContent>
@@ -214,12 +215,14 @@ export default function DashboardPage() {
               </Link>
             </Button>
             <Button
-              variant="ghost"
-              size="sm"
+              variant="secondary"
               onClick={() => void loadDashboard()}
-              aria-label="Refresh dashboard"
+              disabled={loading}
+              aria-label="Refresh dashboard numbers"
+              title="Refresh the numbers on this page"
             >
-              <Bell className="size-4" aria-hidden />
+              <RefreshCw className={`size-4 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden />
+              <span className="hidden sm:inline">Refresh</span>
             </Button>
           </div>
         }
@@ -238,7 +241,7 @@ export default function DashboardPage() {
         ) : (
           <>
             <KpiCard
-              title="Revenue this month"
+              title="Monthly revenue"
               value={formatNpr(dashboard.revenue.currentMonth)}
               delta={
                 <span className="inline-flex items-center gap-1">
@@ -265,7 +268,7 @@ export default function DashboardPage() {
               value={formatNpr(dashboard.stock.stockValue)}
               delta={`${dashboard.stock.totalAvailable.toLocaleString()} units available of ${dashboard.stock.totalStock.toLocaleString()} on hand`}
               icon={<Boxes className="size-4" aria-hidden />}
-              tone={dashboard.stock.stockValue === '0.00' ? 'warn' : 'ok'}
+              tone={Number(dashboard.stock.stockValue) === 0 ? 'warn' : 'ok'}
             />
             <KpiCard
               title="Products"

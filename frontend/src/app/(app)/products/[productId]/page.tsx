@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { ArrowLeft, Image as ImageIcon, Plus, Star, Trash2, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -163,7 +164,7 @@ function ProductDetailContent() {
     }
   };
 
-  if (loading) return <div className="py-12 text-center text-sm text-ink-soft">Loading product...</div>;
+  if (loading) return <ListSkeleton label="Loading product..." />;
 
   if (failure || !product) {
     return (
@@ -319,8 +320,8 @@ function ProductDetailContent() {
       </div>
 
       {showUpload && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-ink/40 p-4 backdrop-blur-[1px]">
-          <div className="w-full max-w-md rounded-sm border border-rail-strong bg-surface shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
                 <SheetTitle>Add product image</SheetTitle>

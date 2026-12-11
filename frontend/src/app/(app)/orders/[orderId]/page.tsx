@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { ArrowLeft, CheckCircle2, Clock3, FileText, RefreshCw, Truck } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
@@ -14,6 +15,7 @@ import { RequirePermission } from '@/features/auth/guards';
 import { api } from '@/lib/api';
 import { formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
+import { useUser } from '@/providers/auth';
 
 const orderSchema = z.object({
   id: z.string(),
@@ -95,6 +97,7 @@ const TYPE_LABEL: Record<string, string> = {
 
 function OrderDetailContent() {
   const { orderId } = useParams<{ orderId: string }>();
+  const me = useUser();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -118,7 +121,7 @@ function OrderDetailContent() {
   }, [loadOrder]);
 
   const transition = async (
-    action: 'approve' | 'reject' | 'cancel' | 'process' | 'receive' | 'complete' | 'reopen',
+    action: 'approve' | 'reject' | 'cancel' | 'process' | 'ship' | 'receive' | 'complete' | 'reopen',
     body?: unknown,
   ) => {
     setWorking(action);
@@ -134,7 +137,7 @@ function OrderDetailContent() {
     }
   };
 
-  if (loading) return <div className="py-12 text-center text-sm text-ink-soft">Loading order...</div>;
+  if (loading) return <ListSkeleton label="Loading order..." />;
   if (errorMsg || !order) return <Alert tone="danger">{errorMsg || 'Failed to load order'}</Alert>;
 
   const currentStepIndex = STATUS_STEPS.indexOf(order.status as (typeof STATUS_STEPS)[number]);
@@ -306,91 +309,49 @@ function OrderDetailContent() {
           <Sheet className="p-6">
             <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-ink-soft">Actions</h2>
             <div className="space-y-2">
-              {order.status === 'Pending' && (
-                <>
-                  <Button
-                    className="w-full"
-                    onClick={() => void transition('approve')}
-                    loading={working === 'approve'}
-                    disabled={working !== null}
-                  >
-                    Approve order
+              {(() => {
+                const isSeller = order.sellerOrganizationId === me.organization?.id;
+                const isBuyer = order.buyerOrganizationId === me.organization?.id;
+                const busy = working !== null;
+                const act = (action: Parameters<typeof transition>[0], label: string, variant: 'primary' | 'secondary' = 'primary') => (
+                  <Button key={action} className="w-full" variant={variant} onClick={() => void transition(action)} loading={working === action} disabled={busy}>
+                    {label}
                   </Button>
-                  <Button
-                    variant="secondary"
-                    className="w-full"
-                    onClick={() => void transition('cancel')}
-                    loading={working === 'cancel'}
-                    disabled={working !== null}
-                  >
-                    Cancel order
-                  </Button>
-                </>
-              )}
-              {(order.status === 'Pending' ||
-                order.status === 'Approved' ||
-                order.status === 'Processing') && (
-                <Button
-                  variant="secondary"
-                  className="w-full"
-                  onClick={() => void transition('reject')}
-                  loading={working === 'reject'}
-                  disabled={working !== null}
-                >
-                  Reject order
-                </Button>
-              )}
-              {order.status === 'Approved' && (
-                <Button
-                  className="w-full"
-                  onClick={() => void transition('process')}
-                  loading={working === 'process'}
-                  disabled={working !== null}
-                >
-                  Start processing
-                </Button>
-              )}
-              {order.status === 'Shipped' && (
-                <Button
-                  className="w-full"
-                  onClick={() => void transition('receive')}
-                  loading={working === 'receive'}
-                  disabled={working !== null}
-                >
-                  Receive order
-                </Button>
-              )}
-              {order.status === 'Received' && (
-                <Button
-                  className="w-full"
-                  onClick={() => void transition('complete')}
-                  loading={working === 'complete'}
-                  disabled={working !== null}
-                >
-                  Complete order
-                </Button>
-              )}
-              {order.status === 'Cancelled' && (
-                <Button
-                  variant="secondary"
-                  className="w-full"
-                  onClick={() => void transition('reopen')}
-                  loading={working === 'reopen'}
-                  disabled={working !== null}
-                >
-                  Reopen order
-                </Button>
-              )}
-              {order.status === 'Completed' && (
-                <p className="flex items-center gap-2 text-sm text-ok">
-                  <CheckCircle2 className="size-4" aria-hidden /> This order is complete.
-                </p>
-              )}
-              {isCancelled && order.status !== 'Cancelled' && (
-                <p className="flex items-center gap-2 text-sm text-danger">
-                  <Clock3 className="size-4" aria-hidden /> This order was rejected.
-                </p>
-              )}
+                );
+                const hint = (text: string) => <p className="text-sm text-ink-soft">{text}</p>;
+                const buyerName = order.buyerOrganizationName ?? 'The buyer';
+                const sellerName = order.sellerOrganizationName ?? 'the supplier';
+                switch (order.status) {
+                  case 'Pending':
+                    return isSeller
+                      ? <>{hint(`${buyerName} wants these goods. Accept the order to start, or reject it.`)}{act('approve', 'Accept order')}{act('reject', 'Reject order', 'secondary')}</>
+                      : <>{hint(`Waiting for ${sellerName} to accept your order.`)}{isBuyer && act('cancel', 'Cancel order', 'secondary')}</>;
+                  case 'Approved':
+                    return isSeller
+                      ? <>{hint('Accepted. Start packing when you are ready.')}{act('process', 'Start processing')}{act('reject', 'Reject order', 'secondary')}</>
+                      : <>{hint(`${sellerName} accepted your order and will pack it soon.`)}{isBuyer && act('cancel', 'Cancel order', 'secondary')}</>;
+                  case 'Processing':
+                    return isSeller
+                      ? <>{hint('Pack the goods, then mark the order as shipped. Create a shipment on the Shipments page to add a carrier and tracking number.')}{act('ship', 'Mark as shipped')}{act('reject', 'Reject order', 'secondary')}</>
+                      : <>{hint(`${sellerName} is packing your order.`)}{isBuyer && act('cancel', 'Cancel order', 'secondary')}</>;
+                  case 'Shipped':
+                    return isBuyer
+                      ? <>{hint('Your goods are on the way. Confirm when they arrive: the stock is added to your inventory.')}{act('receive', 'Confirm goods received')}</>
+                      : hint(`Shipped. ${buyerName} will confirm when the goods arrive.`);
+                  case 'Received':
+                    return isSeller
+                      ? <>{hint('The buyer received the goods. Close the order.')}{act('complete', 'Complete order')}</>
+                      : hint('You received the goods. The supplier will close the order.');
+                  case 'Cancelled':
+                    return isBuyer
+                      ? <>{hint('You cancelled this order. You can reopen it if the stock is still available.')}{act('reopen', 'Reopen order', 'secondary')}</>
+                      : hint('The buyer cancelled this order.');
+                  case 'Completed':
+                    return <p className="flex items-center gap-2 text-sm text-ok"><CheckCircle2 className="size-4" aria-hidden /> This order is complete.</p>;
+                  default:
+                    return <p className="flex items-center gap-2 text-sm text-danger"><Clock3 className="size-4" aria-hidden /> This order was rejected.</p>;
+                }
+              })()}
             </div>
           </Sheet>
 

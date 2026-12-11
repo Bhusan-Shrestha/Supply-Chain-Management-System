@@ -6,6 +6,10 @@ import { getMongo } from '../db/mongo.js';
 import { randomUUID } from 'node:crypto';
 import { camelizeKeys, camelizeRows } from '../utils/camel.js';
 import { logger } from '../utils/logger.js';
+import { notifyOrg, orderStatusNote } from '../services/notify.service.js';
+
+/** Nepal standard VAT. */
+const VAT_RATE_PERCENT = 13;
 
 type PricedOrderLine = {
   productId: string;
@@ -64,6 +68,27 @@ async function reserveOrderLines(
       [line.quantity, line.productId],
     );
   }
+}
+
+/** Find the buyer's own copy of a seller's product (same SKU), or create it. */
+async function ensureBuyerProduct(client: PoolClient, sellerProductId: string, buyerOrgId: string): Promise<string> {
+  const existing = await client.query<{ id: string }>(
+    `SELECT b.id FROM products s
+     JOIN products b ON b.organization_id = $2 AND b.sku = s.sku
+     WHERE s.id = $1`,
+    [sellerProductId, buyerOrgId],
+  );
+  if (existing.rows[0]) return existing.rows[0].id;
+  const created = await client.query<{ id: string }>(
+    `INSERT INTO products (id, organization_id, category_id, sku, name, description, unit, price,
+        vat_applicable, moq, active, item_type, manufacturing_date, expiry_date)
+     SELECT $3, $2, category_id, sku, name, description, unit, price,
+        vat_applicable, 1, true, item_type, manufacturing_date, expiry_date
+     FROM products WHERE id = $1
+     RETURNING id`,
+    [sellerProductId, buyerOrgId, randomUUID()],
+  );
+  return created.rows[0]!.id;
 }
 
 export const orderModel = {
@@ -133,6 +158,7 @@ export const orderModel = {
 
     const queryStr = `
       SELECT o.*,
+        creator.name AS created_by_name,
         seller.name AS seller_organization_name,
         buyer.name AS buyer_organization_name,
         COALESCE((
@@ -145,8 +171,16 @@ export const orderModel = {
             'discrepancyQuantity', l.discrepancy_quantity, 'discrepancyReason', l.discrepancy_reason
           ) ORDER BY l.created_at)
           FROM order_lines l WHERE l.order_id = o.id
-        ), '[]'::json) AS lines
+        ), '[]'::json) AS lines,
+        COALESCE((
+          SELECT json_agg(json_build_object(
+            'id', h.id, 'fromStatus', h.from_status, 'toStatus', h.to_status, 'actor', h.actor,
+            'actorName', h.actor_name, 'reason', h.reason, 'createdAt', h.created_at
+          ) ORDER BY h.created_at)
+          FROM order_status_history h WHERE h.order_id = o.id
+        ), '[]'::json) AS status_history
       FROM orders o
+      LEFT JOIN users creator ON creator.id = o.created_by
       LEFT JOIN organizations seller ON seller.id = o.seller_organization_id
       LEFT JOIN organizations buyer ON buyer.id = o.buyer_organization_id
       ${where}
@@ -155,51 +189,7 @@ export const orderModel = {
     return result.rows.length ? camelizeKeys(result.rows[0]) : null;
   },
 
-  /** Create order lines. */
-  async createOrderLines(orderId: string, lines: Array<Record<string, unknown>>) {
-    for (const line of lines) {
-      await pool.query(
-        `INSERT INTO order_lines (id, order_id, product_id, sku, name, unit, quantity, unit_price,
-          line_subtotal, vat_applicable, vat_amount, line_total)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-        [randomUUID(), orderId, line.productId, line.sku, line.name, line.unit,
-          line.quantity, line.unitPrice, line.lineSubtotal, line.vatApplicable,
-          line.vatAmount, line.lineTotal],
-      );
-    }
-  },
 
-  /** Reserve stock for a newly created Pending order.
-   * Locks stock at the seller's organization so two buyers cannot take the same units. */
-  async reserveOrderStock(orderId: string, sellerOrgId: string) {
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-
-      const lines = await client.query<{ product_id: string; quantity: number; unit_price: string }>(
-        `SELECT product_id, quantity, unit_price FROM order_lines WHERE order_id = $1 ORDER BY product_id`,
-        [orderId],
-      );
-
-      await reserveOrderLines(
-        client,
-        orderId,
-        sellerOrgId,
-        lines.rows.map((line) => ({
-          productId: line.product_id,
-          quantity: Number(line.quantity),
-          unitPrice: line.unit_price,
-        })),
-      );
-
-      await client.query('COMMIT');
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
-  },
 
   /** Create an order, its lines, its stock reservations and its first history
    * row in one transaction. If any step fails (for example not enough stock),
@@ -337,6 +327,17 @@ export const orderModel = {
         }
       }
 
+      // A cancelled order gave its stock back. Reopening must take it again, or fail if it is gone.
+      if (status === 'Pending' && fromStatus === 'Cancelled') {
+        const reopenLines = await client.query<{ product_id: string; quantity: number; unit_price: string }>(
+          `SELECT product_id, quantity, unit_price FROM order_lines WHERE order_id = $1`,
+          [id],
+        );
+        await reserveOrderLines(client, id, currentOrder.seller_organization_id, reopenLines.rows.map((line) => ({
+          productId: line.product_id, quantity: Number(line.quantity), unitPrice: line.unit_price,
+        })));
+      }
+
       const updateResult = await client.query(
         `UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2 AND status = $3`,
         [status, id, fromStatus],
@@ -469,10 +470,11 @@ export const orderModel = {
                 [reservation.id],
               );
 
+              // Seller gives the units up: they leave on_hand and the reservation.
               await client.query(
                 `UPDATE stock_balances
-                 SET reserved = reserved - $1, updated_at = NOW()
-                 WHERE product_id = $2 AND reserved >= $1`,
+                 SET reserved = reserved - $1, on_hand = on_hand - $1, updated_at = NOW()
+                 WHERE product_id = $2 AND reserved >= $1 AND on_hand >= $1`,
                 [receiveFromThis, reservation.product_id],
               );
 
@@ -482,20 +484,22 @@ export const orderModel = {
                 [randomUUID(), sellerOrgId, reservation.product_id, receiveFromThis, id, 'Order received by buyer - stock consumed from seller'],
               );
 
+              // Buyer receives them on its own copy of the product.
+              const buyerProductId = await ensureBuyerProduct(client, reservation.product_id, buyerOrgId);
               await client.query(
                 `INSERT INTO stock_movements (id, organization_id, product_id, type, quantity, reference, reason)
                  VALUES ($1, $2, $3, 'IN', $4, $5, $6)`,
-                [randomUUID(), buyerOrgId, reservation.product_id, receiveFromThis, id, 'Order received by buyer - stock added to buyer inventory'],
+                [randomUUID(), buyerOrgId, buyerProductId, receiveFromThis, id, 'Order received by buyer - stock added to buyer inventory'],
               );
-
-              await client.query(`
-                INSERT INTO stock_balances (product_id, on_hand, reserved, available, updated_at)
-                VALUES ($1, $2, 0, $2, NOW())
-                ON CONFLICT (product_id)
-                DO UPDATE SET on_hand = stock_balances.on_hand + $2,
-                                available = stock_balances.on_hand + $2 - stock_balances.reserved,
-                                updated_at = NOW()
-              `, [reservation.product_id, receiveFromThis]);
+              await client.query(
+                `INSERT INTO stock_balances (product_id, on_hand, reserved, available, updated_at)
+                 VALUES ($1, $2, 0, $2, NOW())
+                 ON CONFLICT (product_id)
+                 DO UPDATE SET on_hand = stock_balances.on_hand + $2,
+                               available = stock_balances.available + $2,
+                               updated_at = NOW()`,
+                [buyerProductId, receiveFromThis],
+              );
 
               remainingToReceive -= receiveFromThis;
             }
@@ -555,23 +559,13 @@ export const orderModel = {
       logger.warn({ err: mongoErr, orderId: id }, 'Failed to write order event to MongoDB');
     }
 
-    try {
-      const outboxPayload = {
-        orderId: id,
-        orderNumber: currentOrder!.order_number,
-        status,
-        actor,
-        actorId,
-        actorName,
-        reason,
-      };
-      await pool.query(
-        `INSERT INTO outbox (aggregate_type, aggregate_id, event_type, payload)
-         VALUES ('order', $1, 'order.status.changed', $2)`,
-        [id, JSON.stringify(outboxPayload)],
-      );
-    } catch (outboxErr) {
-      logger.warn({ err: outboxErr, orderId: id }, 'Failed to write outbox event');
+    // Tell the other side. The acting organization is one party, so the other one is told.
+    const note = orderStatusNote(status, currentOrder!.order_number, reason);
+    if (note) {
+      const other = orgId === currentOrder!.seller_organization_id
+        ? currentOrder!.buyer_organization_id
+        : currentOrder!.seller_organization_id;
+      await notifyOrg(other, { ...note, link: `/orders/${id}` });
     }
 
     return { id, status };
@@ -607,6 +601,13 @@ export const orderModel = {
         ), '[]'::json) AS lines,
         COALESCE((
           SELECT json_agg(json_build_object(
+            'id', h.id, 'fromStatus', h.from_status, 'toStatus', h.to_status, 'actor', h.actor,
+            'actorName', h.actor_name, 'reason', h.reason, 'createdAt', h.created_at
+          ) ORDER BY h.created_at)
+          FROM order_status_history h WHERE h.order_id = o.id
+        ), '[]'::json) AS status_history,
+        COALESCE((
+          SELECT json_agg(json_build_object(
             'id', s.id, 'status', s.status, 'trackingNumber', s.tracking_number,
             'carrier', s.carrier, 'assignedAt', s.assigned_at, 'dispatchedAt', s.dispatched_at,
             'deliveredAt', s.delivered_at, 'expectedDate', s.expected_date
@@ -622,36 +623,30 @@ export const orderModel = {
     return result.rows.length ? camelizeKeys(result.rows[0]) : null;
   },
 
-  /** Search orders by number or scanned code. */
-  async trackingSearch(q: string, _userKind: string, orgId: string | null, userId: string) {
-    const params: unknown[] = [`%${q}%`];
-    const conditions: string[] = ['o.order_number ILIKE $1'];
-    if (orgId) {
-      conditions.push(`(o.organization_id = $2 OR o.seller_organization_id = $2 OR o.buyer_organization_id = $2 OR o.created_by = $2)`);
-      params.push(orgId);
-    } else {
-      conditions.push(`o.created_by = $2`);
-      params.push(userId);
-    }
-    const where = ` WHERE ${conditions.join(' AND ')}`;
+  /** Next human-readable order number, from a database sequence so it can never collide. */
+  async nextOrderNumber() {
+    const result = await pool.query<{ n: string }>(`SELECT nextval('order_number_seq') AS n`);
+    return `ORD-${result.rows[0]!.n.padStart(6, '0')}`;
+  },
 
-    const queryStr = `
-      SELECT o.id, o.order_number, o.status, o.total, o.created_at,
-        seller.name AS seller_name, buyer.name AS buyer_name
-      FROM orders o
-      LEFT JOIN organizations seller ON seller.id = o.seller_organization_id
-      LEFT JOIN organizations buyer ON buyer.id = o.buyer_organization_id
-      ${where}
-      ORDER BY o.created_at DESC
-      LIMIT 20
-    `;
-    const result = await pool.query(queryStr, params);
-    return camelizeRows(result.rows);
+  /** Throw 404 unless the user's organization (or the user) is a party to this order. */
+  async assertOrderParty(orderId: string, orgId: string | null, userId: string) {
+    const result = await pool.query(
+      `SELECT 1 FROM orders o
+       WHERE o.id = $1 AND (
+         ($2::uuid IS NOT NULL AND (o.seller_organization_id = $2 OR o.buyer_organization_id = $2))
+         OR o.created_by = $3)`,
+      [orderId, orgId, userId],
+    );
+    if (result.rowCount === 0) throw Object.assign(new Error('Order not found'), { statusCode: 404, isOperational: true });
   },
 
   /** Find order by idempotency key. */
-  async findByIdempotencyKey(key: string) {
-    const result = await pool.query(`SELECT * FROM orders WHERE idempotency_key = $1`, [key]);
+  async findByIdempotencyKey(key: string, userId: string) {
+    const result = await pool.query(
+      `SELECT * FROM orders WHERE idempotency_key = $1 AND created_by = $2`,
+      [key, userId],
+    );
     return result.rows.length ? camelizeKeys(result.rows[0]) : null;
   },
 
@@ -668,7 +663,7 @@ export const orderModel = {
     }
   },
 
-  /** Price order lines using seller's catalog. */
+  /** Price order lines using seller's catalog. Money is added up in integer paisa, never floats. */
   async priceOrderLines(sellerOrgId: string, lines: Array<{ productId: string; quantity: number }>) {
     const productIds = lines.map((l) => l.productId);
     const quantities = lines.map((l) => l.quantity);
@@ -684,38 +679,52 @@ export const orderModel = {
                 p.price
               ) as unit_price
        FROM products p
-       JOIN LATERAL (SELECT quantity FROM unnest($2::uuid[], $3::int[]) WITH ORDINALITY AS t(productId, quantity, ord) WHERE t.productId = p.id) l ON true
+       JOIN LATERAL (SELECT quantity FROM unnest($2::uuid[], $3::int[]) WITH ORDINALITY AS t(productId, quantity, ord) WHERE t.productId = p.id LIMIT 1) l ON true
        WHERE p.id = ANY($1) AND p.organization_id = $4 AND p.active = true`,
       // $1 feeds ANY(), $2/$3 feed unnest(uuid[], int[]), $4 scopes the seller catalog.
       [productIds, productIds, quantities, sellerOrgId],
     );
 
+    // Every requested product must be sold by this seller and be active.
+    const found = new Set(result.rows.map((row) => row.id as string));
+    const missing = productIds.filter((id) => !found.has(id));
+    if (missing.length > 0) {
+      throw Object.assign(new Error(`Product not available from this seller: ${missing.join(', ')}`), {
+        statusCode: 400, isOperational: true, code: 'invalid_product',
+      });
+    }
+
+    const toPaisa = (value: string) => Math.round(Number(value) * 100);
+    const fromPaisa = (paisa: number) => (paisa / 100).toFixed(2);
+
+    let subtotalPaisa = 0;
+    let vatPaisa = 0;
     const pricedLines = result.rows.map((row) => {
-      const line = lines.find((l) => l.productId === row.id);
-      const quantity = line?.quantity ?? 0;
-      const unitPrice = row.unit_price;
-      const lineSubtotal = (Number(unitPrice) * quantity).toFixed(2);
-      const vatAmount = row.vat_applicable ? (Number(lineSubtotal) * 0.13).toFixed(2) : '0.00';
-      const lineTotal = (Number(lineSubtotal) + Number(vatAmount)).toFixed(2);
+      const quantity = lines.find((l) => l.productId === row.id)?.quantity ?? 0;
+      const linePaisa = toPaisa(row.unit_price as string) * quantity;
+      const vat = row.vat_applicable ? Math.round((linePaisa * VAT_RATE_PERCENT) / 100) : 0;
+      subtotalPaisa += linePaisa;
+      vatPaisa += vat;
       return {
-        productId: row.id,
-        sku: row.sku,
-        name: row.name,
-        unit: row.unit,
+        productId: row.id as string,
+        sku: row.sku as string,
+        name: row.name as string,
+        unit: row.unit as string,
         quantity,
-        unitPrice,
-        lineSubtotal,
-        vatApplicable: row.vat_applicable,
-        vatAmount,
-        lineTotal,
+        unitPrice: row.unit_price as string,
+        lineSubtotal: fromPaisa(linePaisa),
+        vatApplicable: row.vat_applicable as boolean,
+        vatAmount: fromPaisa(vat),
+        lineTotal: fromPaisa(linePaisa + vat),
       };
     });
 
-    const subtotal = pricedLines.reduce((sum, l) => sum + Number(l.lineSubtotal), 0).toFixed(2);
-    const vatAmount = pricedLines.reduce((sum, l) => sum + Number(l.vatAmount), 0).toFixed(2);
-    const total = (Number(subtotal) + Number(vatAmount)).toFixed(2);
-
-    return { lines: pricedLines, subtotal, vatAmount, total };
+    return {
+      lines: pricedLines,
+      subtotal: fromPaisa(subtotalPaisa),
+      vatAmount: fromPaisa(vatPaisa),
+      total: fromPaisa(subtotalPaisa + vatPaisa),
+    };
   },
 
   /** Reopen a cancelled order. */
@@ -723,57 +732,49 @@ export const orderModel = {
     return this.transitionStatus(id, 'Pending', 'Cancelled', actor, actorId, actorName, reason ?? 'Customer request', orgId);
   },
 
-  /** Cart methods */
+  /** Cart methods. A cart belongs to one organization, and every change is scoped to it. */
   async getCart(orgId: string | null) {
-    const result = await pool.query(`SELECT * FROM carts WHERE organization_id = $1`, [orgId]);
+    const result = await pool.query(`SELECT * FROM carts WHERE organization_id IS NOT DISTINCT FROM $1`, [orgId]);
     return result.rows.length ? camelizeKeys(result.rows[0]) : { id: null, lines: [], updatedAt: null };
   },
 
   async createCart(id: string, orgId: string | null, lines: Array<{ productId: string; quantity: number }>) {
-    await pool.query(
+    // An organization has one cart: replacing it keeps the existing cart id, so return that one.
+    const result = await pool.query<{ id: string }>(
       `INSERT INTO carts (id, organization_id, lines) VALUES ($1, $2, $3)
-       ON CONFLICT (organization_id) DO UPDATE SET lines = EXCLUDED.lines, updated_at = NOW()`,
+       ON CONFLICT (organization_id) DO UPDATE SET lines = EXCLUDED.lines, updated_at = NOW()
+       RETURNING id`,
       [id, orgId, JSON.stringify(lines)],
     );
-    return { id, organizationId: orgId, lines, updatedAt: new Date() };
+    return { id: result.rows[0]?.id ?? id, organizationId: orgId, lines, updatedAt: new Date() };
   },
 
-  async updateCartLine(cartId: string, productId: string, quantity: number) {
-    const cart = await this.getCart(null);
+  /** Set a line's quantity, or add the line when the product is not in the cart yet. */
+  async updateCartLine(orgId: string | null, cartId: string, productId: string, quantity: number) {
+    const cart = await this.getCart(orgId);
     if (!cart.id || cart.id !== cartId) {
       throw Object.assign(new Error('Cart not found'), { statusCode: 404, isOperational: true });
     }
-    const updatedLines = cart.lines.map((line: any) =>
-      line.productId === productId ? { ...line, quantity } : line
-    );
-    await pool.query(`UPDATE carts SET lines = $1, updated_at = NOW() WHERE id = $2`, [JSON.stringify(updatedLines), cartId]);
+    const lines: Array<{ productId: string; quantity: number }> = cart.lines ?? [];
+    const updatedLines = lines.some((line) => line.productId === productId)
+      ? lines.map((line) => (line.productId === productId ? { ...line, quantity } : line))
+      : [...lines, { productId, quantity }];
+    await pool.query(`UPDATE carts SET lines = $1, updated_at = NOW() WHERE id = $2 AND organization_id IS NOT DISTINCT FROM $3`, [JSON.stringify(updatedLines), cartId, orgId]);
     return { id: cartId, lines: updatedLines, updatedAt: new Date() };
   },
 
-  async removeCartLine(cartId: string, productId: string) {
-    const cart = await this.getCart(null);
+  async removeCartLine(orgId: string | null, cartId: string, productId: string) {
+    const cart = await this.getCart(orgId);
     if (!cart.id || cart.id !== cartId) {
       throw Object.assign(new Error('Cart not found'), { statusCode: 404, isOperational: true });
     }
-    const updatedLines = cart.lines.filter((line: any) => line.productId !== productId);
-    await pool.query(`UPDATE carts SET lines = $1, updated_at = NOW() WHERE id = $2`, [JSON.stringify(updatedLines), cartId]);
+    const updatedLines = (cart.lines ?? []).filter((line: any) => line.productId !== productId);
+    await pool.query(`UPDATE carts SET lines = $1, updated_at = NOW() WHERE id = $2 AND organization_id IS NOT DISTINCT FROM $3`, [JSON.stringify(updatedLines), cartId, orgId]);
     return { id: cartId, lines: updatedLines, updatedAt: new Date() };
   },
 
-  async clearCart(cartId: string) {
-    await pool.query(`UPDATE carts SET lines = '[]', updated_at = NOW() WHERE id = $1`, [cartId]);
-    return { id: cartId, lines: [], updatedAt: new Date() };
-  },
 
-  /** List orders by seller. */
-  async listOrdersBySeller(_userKind: string, orgId: string | null, userId: string, status: string | undefined, limit: number, offset: number) {
-    return this.listOrders(_userKind, orgId, userId, status, limit, offset);
-  },
 
-  /** List orders by buyer. */
-  async listOrdersByBuyer(_userKind: string, orgId: string | null, userId: string, status: string | undefined, limit: number, offset: number) {
-    return this.listOrders(_userKind, orgId, userId, status, limit, offset);
-  },
 
   /** Claims methods */
   async createClaim(id: string, orderId: string, orgId: string | null, input: Record<string, unknown>) {
@@ -798,20 +799,5 @@ export const orderModel = {
       [id, orderId, orgId, input.reason],
     );
     return { id, orderId, status: 'pending', reason: input.reason, createdAt: new Date() };
-  },
-
-  /** Credit notes methods */
-  async createCreditNote(id: string, orderId: string, orgId: string | null, input: Record<string, unknown>) {
-    await pool.query(
-      `INSERT INTO credit_notes (id, order_id, organization_id, amount, reason, created_at)
-       VALUES ($1, $2, $3, $4, $5, NOW())`,
-      [id, orderId, orgId, input.amount, input.reason],
-    );
-    return { id, orderId, amount: input.amount, reason: input.reason, createdAt: new Date() };
-  },
-
-  async listCreditNotesByOrder(orderId: string) {
-    const result = await pool.query(`SELECT * FROM credit_notes WHERE order_id = $1 ORDER BY created_at DESC`, [orderId]);
-    return camelizeRows(result.rows);
   },
 };

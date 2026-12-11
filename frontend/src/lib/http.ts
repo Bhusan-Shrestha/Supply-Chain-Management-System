@@ -1,5 +1,4 @@
 import type { z } from 'zod';
-import { env } from './env';
 import { ApiError, apiErrorFromResponse, networkError } from './problem';
 
 export interface RequestOptions {
@@ -25,12 +24,6 @@ export async function rawRequest<T = undefined>(
   opts: RequestOptions = {},
   schema?: z.ZodType<T>,
 ): Promise<T> {
-  if (env.mockAuth && path.startsWith('/auth/')) {
-    const { mockAuthRequest } = await import('./mock-auth');
-    const data = await mockAuthRequest(path, opts);
-    return schema ? parse(schema, data) : (undefined as T);
-  }
-
   const headers: Record<string, string> = { Accept: 'application/json', ...opts.headers };
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (opts.token) headers['Authorization'] = `Bearer ${opts.token}`;

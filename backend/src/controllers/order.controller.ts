@@ -5,15 +5,17 @@ import { randomUUID } from 'node:crypto';
 import { orderModel } from '../models/order.model.js';
 import { pool } from '../db/postgres.js';
 import { z } from 'zod';
+import { parsePagination } from '../utils/pagination.js';
+import { notifyOrg } from '../services/notify.service.js';
+import { rupees } from '../utils/money.js';
 
 const crypto = { randomUUID };
 
-type OrganizationRow = { id: string; type: string; verified: boolean };
+type OrganizationRow = { id: string; name: string; type: string; verified: boolean };
 
 export const orderController = {
   async list(req: Request, res: Response) {
-    const limit = Math.min(Number(req.query.limit ?? 50), 100);
-    const offset = Number(req.query.offset ?? 0);
+    const { limit, offset } = parsePagination(req.query);
     const status = req.query.status as string | undefined;
     const user = req.user;
     const result = await orderModel.listOrders(
@@ -40,13 +42,6 @@ export const orderController = {
     res.json(tracking);
   },
 
-  async trackingSearch(req: Request, res: Response) {
-    const user = req.user;
-    const { q } = z.object({ q: z.string().min(1).max(100) }).parse(req.query);
-    const results = await orderModel.trackingSearch(q, user.kind, user.organizationId ?? null, user.id);
-    res.json(results);
-  },
-
   async create(req: Request, res: Response) {
     const user = req.user;
     const {
@@ -56,11 +51,14 @@ export const orderController = {
       buyerOrganizationId: z.string().uuid().nullable().optional(),
       lines: z.array(z.strictObject({
         productId: z.string().uuid(), quantity: z.number().int().min(1).max(1_000_000),
-      })).min(1).max(100),
+      })).min(1).max(100).refine(
+        (items) => new Set(items.map((item) => item.productId)).size === items.length,
+        'Each product can appear only once',
+      ),
       idempotencyKey: z.string().min(1).max(128),
     }).parse(req.body);
 
-    const existing = await orderModel.findByIdempotencyKey(idempotencyKey);
+    const existing = await orderModel.findByIdempotencyKey(idempotencyKey, user.id);
     if (existing) return res.json(existing);
 
     const buyerOrgId = user.organizationId ?? null;
@@ -76,7 +74,7 @@ export const orderController = {
     }
 
     const organizations = await pool.query<OrganizationRow>(
-      `SELECT id, type, verified FROM organizations WHERE id = ANY($1::uuid[])`,
+      `SELECT id, name, type, verified FROM organizations WHERE id = ANY($1::uuid[])`,
       [buyerOrgId ? [sellerOrganizationId, buyerOrgId] : [sellerOrganizationId]],
     );
     const sellerOrg = organizations.rows.find((organization) => organization.id === sellerOrganizationId);
@@ -100,10 +98,11 @@ export const orderController = {
     const pricedOrder = await orderModel.priceOrderLines(sellerOrganizationId, lines);
 
     const id = crypto.randomUUID();
-    const orderNumber = `ORD-${Date.now().toString(36).toUpperCase()}`;
+    const orderNumber = await orderModel.nextOrderNumber();
     const orgId = buyerOrgId ?? sellerOrganizationId;
 
-    await orderModel.createOrderWithStock(
+    try {
+      await orderModel.createOrderWithStock(
       {
         id, orderNumber, orgId, createdBy: user.id,
         sellerOrgId: sellerOrganizationId, sellerOrgType: sellerOrganizationType,
@@ -113,7 +112,25 @@ export const orderController = {
       },
       pricedOrder.lines,
       { actorId: user.id, actorName: user.email },
-    );
+      );
+    } catch (err) {
+      // Two requests with the same idempotency key raced: return the order the first one made.
+      if ((err as { code?: string }).code === '23505') {
+        const winner = await orderModel.findByIdempotencyKey(idempotencyKey, user.id);
+        if (winner) return res.json(winner);
+        throw Object.assign(new Error('This idempotency key is already used by someone else. Use a new key.'), {
+          statusCode: 409, isOperational: true, code: 'idempotency_key_in_use',
+        });
+      }
+      throw err;
+    }
+
+    // The seller is told at once, so they can look at it, accept or reject it, and start the supply chain.
+    await notifyOrg(sellerOrganizationId, {
+      title: `New order ${orderNumber}`,
+      message: `${buyerOrg?.name ?? 'A buyer'} ordered ${pricedOrder.lines.length} product${pricedOrder.lines.length === 1 ? '' : 's'} worth Rs ${rupees(pricedOrder.total)}. Review it and accept or reject.`,
+      link: `/orders/${id}`,
+    });
 
     res.status(201).json({ id, orderNumber, status: 'Pending', total: pricedOrder.total });
   },
@@ -201,7 +218,7 @@ export const orderController = {
     const user = req.user;
     const { reason } = z.object({ reason: z.string().optional() }).parse(req.body);
     await orderModel.reopen(
-      req.params.id as string, 'seller', user.id, user.email, reason ?? null, user.organizationId ?? null,
+      req.params.id as string, 'buyer', user.id, user.email, reason ?? null, user.organizationId ?? null,
     );
     res.json({ id: req.params.id, status: 'Pending' });
   },
@@ -226,44 +243,23 @@ export const orderController = {
     const { cartId, productId, quantity } = z.object({
       cartId: z.string().uuid(), productId: z.string().uuid(), quantity: z.number().int().positive(),
     }).parse(req.body);
-    const updated = await orderModel.updateCartLine(cartId, productId, quantity);
+    const updated = await orderModel.updateCartLine(req.user?.organizationId ?? null, cartId, productId, quantity);
     res.json(updated);
   },
 
   async removeCartLine(req: Request, res: Response) {
-    const cartId = req.params.cartId as string;
-    await orderModel.removeCartLine(cartId, req.params.productId as string);
+    const cart = await orderModel.getCart(req.user?.organizationId ?? null);
+    if (!cart.id) throw Object.assign(new Error('Cart not found'), { statusCode: 404, isOperational: true });
+    await orderModel.removeCartLine(req.user?.organizationId ?? null, cart.id as string, req.params.productId as string);
     res.status(204).end();
   },
 
-  async clearCart(req: Request, res: Response) {
-    const cartId = req.params.cartId as string;
-    await orderModel.clearCart(cartId);
-    res.status(204).end();
-  },
 
-  async listBySeller(req: Request, res: Response) {
-    const limit = Math.min(Number(req.query.limit ?? 50), 100);
-    const offset = Number(req.query.offset ?? 0);
-    const user = req.user;
-    const result = await orderModel.listOrdersBySeller(
-      user.kind, user.organizationId ?? null, user.id, req.query.status as string | undefined, limit, offset,
-    );
-    res.json(result);
-  },
 
-  async listByBuyer(req: Request, res: Response) {
-    const limit = Math.min(Number(req.query.limit ?? 50), 100);
-    const offset = Number(req.query.offset ?? 0);
-    const user = req.user;
-    const result = await orderModel.listOrdersByBuyer(
-      user.kind, user.organizationId ?? null, user.id, req.query.status as string | undefined, limit, offset,
-    );
-    res.json(result);
-  },
 
   async createClaim(req: Request, res: Response) {
     const { id: orderId } = z.object({ id: z.string().uuid() }).parse(req.params);
+    await orderModel.assertOrderParty(orderId, req.user?.organizationId ?? null, req.user.id);
     const { reason, amount } = z.object({
       reason: z.string().min(2).max(1000),
       amount: z.string().regex(/^\d+\.\d{2}$/).optional(),
@@ -276,34 +272,18 @@ export const orderController = {
 
   async listClaims(req: Request, res: Response) {
     const { id: orderId } = z.object({ id: z.string().uuid() }).parse(req.params);
+    await orderModel.assertOrderParty(orderId, req.user?.organizationId ?? null, req.user.id);
     const claims = await orderModel.listClaimsByOrder(orderId);
     res.json(claims);
   },
 
   async createReturnFromOrder(req: Request, res: Response) {
     const { id: orderId } = z.object({ id: z.string().uuid() }).parse(req.params);
+    await orderModel.assertOrderParty(orderId, req.user?.organizationId ?? null, req.user.id);
     const { reason } = z.object({ reason: z.string().min(2).max(1000) }).parse(req.body);
     const user = req.user;
     const orgId = user.organizationId ?? null;
     const ret = await orderModel.createReturn(randomUUID(), orderId, orgId, { reason });
     res.status(201).json(ret);
-  },
-
-  async createCreditNoteFromOrder(req: Request, res: Response) {
-    const { id: orderId } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const { amount, reason } = z.object({
-      amount: z.string().regex(/^\d+\.\d{2}$/),
-      reason: z.string().min(2).max(1000),
-    }).parse(req.body);
-    const user = req.user;
-    const orgId = user.organizationId ?? null;
-    const cn = await orderModel.createCreditNote(randomUUID(), orderId, orgId, { amount, reason });
-    res.status(201).json(cn);
-  },
-
-  async listCreditNotesByOrder(req: Request, res: Response) {
-    const { id: orderId } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const notes = await orderModel.listCreditNotesByOrder(orderId);
-    res.json(notes);
   },
 };

@@ -30,7 +30,7 @@ describe('shipmentModel access scope', () => {
     expect(result).toBeNull();
     expect(mockQuery.mock.calls[0][0]).toContain("o.status = 'Processing'");
     expect(mockQuery.mock.calls[0][0]).toContain('o.seller_organization_id = $3');
-    expect(mockQuery.mock.calls[0][1]).toEqual(['shipment-1', 'order-1', 'org-1', 'user-1']);
+    expect(mockQuery.mock.calls[0][1]).toEqual(['shipment-1', 'order-1', 'org-1']);
   });
 
   it('only advances a shipment when both its owner and current state match', async () => {
@@ -42,7 +42,9 @@ describe('shipmentModel access scope', () => {
 
     expect(result).toBeNull();
     expect(mockQuery.mock.calls[0][0]).toContain("s.status = 'assigned'");
-    expect(mockQuery.mock.calls[0][0]).toContain('o.buyer_organization_id = $3');
-    expect(mockQuery.mock.calls[0][1]).toEqual(['TRACK-1', 'shipment-1', 'org-1', 'user-1']);
+    // Only the seller may dispatch.
+    expect(mockQuery.mock.calls[0][0]).toContain('o.seller_organization_id = $3');
+    expect(mockQuery.mock.calls[0][0]).not.toContain('buyer_organization_id');
+    expect(mockQuery.mock.calls[0][1]).toEqual(['TRACK-1', 'shipment-1', 'org-1']);
   });
 });

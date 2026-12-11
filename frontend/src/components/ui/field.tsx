@@ -6,6 +6,8 @@ export interface FieldControlProps {
   id: string;
   'aria-describedby'?: string;
   'aria-invalid'?: true;
+  /** Set unless the field is optional. FormGuard shows the red message under an empty required control. */
+  required?: true;
 }
 
 /**
@@ -32,6 +34,7 @@ export function Field({
   const errorId = `${id}-error`;
   const describedBy = [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(' ');
   const control: FieldControlProps = { id };
+  if (!optional && !/optional/i.test(label)) control.required = true;
   if (describedBy) control['aria-describedby'] = describedBy;
   if (error) control['aria-invalid'] = true;
 
@@ -65,7 +68,7 @@ export function Field({
 }
 
 export const controlClasses = cn(
-  'h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink',
+  'h-11 w-full rounded-sm border border-rail-strong bg-surface px-3 text-base text-ink sm:h-10 sm:text-sm',
   'placeholder:text-ink-faint hover:border-ink-faint',
   'aria-[invalid=true]:border-danger disabled:cursor-not-allowed disabled:bg-sunken disabled:opacity-60',
 );

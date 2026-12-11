@@ -17,10 +17,6 @@ export function TableBody({ className, ...props }: ComponentProps<'tbody'>) {
   return <tbody className={cn(className)} {...props} />;
 }
 
-export function TableFooter({ className, ...props }: ComponentProps<'tfoot'>) {
-  return <tfoot className={cn(className)} {...props} />;
-}
-
 export function TableRow({ className, ...props }: ComponentProps<'tr'>) {
   return (
     <tr
@@ -51,11 +47,5 @@ export function TableCell({ className, ...props }: ComponentProps<'td'>) {
       className={cn('p-4 align-middle text-ink', className)}
       {...props}
     />
-  );
-}
-
-export function TableCaption({ className, ...props }: ComponentProps<'caption'>) {
-  return (
-    <caption className={cn('mt-4 text-sm text-ink-soft', className)} {...props} />
   );
 }

@@ -1,7 +1,7 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import { pool } from '../db/postgres.js';
-import { camelizeKeys, camelizeRows } from '../utils/camel.js';
+import { camelizeRows } from '../utils/camel.js';
 
 export const auditModel = {
   /** List audit events with search, filters, and cursor pagination. */
@@ -46,22 +46,18 @@ export const auditModel = {
       params.push(opts.cursor);
     }
 
+    const limit = opts.limit ?? 100;
     queryStr += ` ORDER BY created_at DESC LIMIT $${params.length + 1}`;
-    params.push(opts.limit ?? 100);
+    params.push(limit + 1);
 
     const result = await pool.query(queryStr, params);
-    const hasMore = result.rows.length > (opts.limit ?? 100);
+    const hasMore = result.rows.length > limit;
     const rows = hasMore ? result.rows.slice(0, -1) : result.rows;
     const nextCursor = rows.length > 0 ? rows[rows.length - 1].created_at : undefined;
 
     return { data: camelizeRows(rows), items: camelizeRows(rows), meta: { total: rows.length, hasMore, nextCursor } };
   },
 
-  /** Get one audit event by id. */
-  async getById(id: string) {
-    const result = await pool.query(`SELECT * FROM audit_events WHERE id = $1`, [id]);
-    return result.rows.length ? camelizeKeys(result.rows[0]) : null;
-  },
 
   /** Create an audit event. */
   async create(id: string, input: {
@@ -79,37 +75,5 @@ export const auditModel = {
     return { id, action: input.action, resourceType: input.resourceType, createdAt: new Date() };
   },
 
-  /** Get audit summary statistics. */
-  async getStats(orgId: string | null, _userKind: string) {
-    let where = 'WHERE 1=1';
-    const params: unknown[] = [];
-    if (orgId) {
-      where += ` AND organization_id = $${params.length + 1}`;
-      params.push(orgId);
-    }
-
-    const [byAction, byResourceType, byDate] = await Promise.all([
-      pool.query(
-        `SELECT action, COUNT(*) as count FROM audit_events ${where} GROUP BY action ORDER BY count DESC LIMIT 20`,
-        params,
-      ),
-      pool.query(
-        `SELECT resource_type, COUNT(*) as count FROM audit_events ${where} GROUP BY resource_type ORDER BY count DESC LIMIT 20`,
-        params,
-      ),
-      pool.query(
-        `SELECT DATE(created_at) as date, COUNT(*) as count FROM audit_events ${where}
-         AND created_at >= NOW() - interval '30 days'
-         GROUP BY DATE(created_at) ORDER BY date ASC`,
-        params,
-      ),
-    ]);
-
-    return {
-      byAction: camelizeRows(byAction.rows),
-      byResourceType: camelizeRows(byResourceType.rows),
-      byDate: camelizeRows(byDate.rows),
-    };
-  },
 };
 

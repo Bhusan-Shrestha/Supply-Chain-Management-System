@@ -4,7 +4,7 @@ import { cn } from '@/lib/cn';
 /** A flat white sheet on the paper background, like a document on a desk. */
 export function Sheet({ className, ...props }: ComponentProps<'section'>) {
   return (
-    <section className={cn('rounded-sm border border-rail bg-surface', className)} {...props} />
+    <section className={cn('rounded-md border border-rail bg-surface shadow-[var(--shadow-card)]', className)} {...props} />
   );
 }
 
@@ -14,10 +14,6 @@ export function SheetHeader({ className, ...props }: ComponentProps<'header'>) {
 
 export function SheetTitle({ className, ...props }: ComponentProps<'h2'>) {
   return <h2 className={cn('font-display text-xl', className)} {...props} />;
-}
-
-export function SheetDescription({ className, ...props }: ComponentProps<'p'>) {
-  return <p className={cn('mt-1 text-sm text-ink-soft', className)} {...props} />;
 }
 
 export function SheetBody({ className, ...props }: ComponentProps<'div'>) {
