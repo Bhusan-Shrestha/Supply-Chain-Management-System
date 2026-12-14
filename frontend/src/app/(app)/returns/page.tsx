@@ -19,6 +19,7 @@ import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
 import { useOrderOptions } from '@/features/reference/use-options';
+import { useLiveRefresh } from '@/providers/live';
 
 const returnsResponseSchema = z.array(
   z.object({
@@ -62,7 +63,6 @@ function ReturnsContent() {
   const { orders: orderOptions, byId: orderById, label: orderLabel } = useOrderOptions();
 
   const loadReturns = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       const returnsList = await api.get(
@@ -77,6 +77,7 @@ function ReturnsContent() {
       setLoading(false);
     }
   }, [search]);
+  useLiveRefresh(loadReturns);
 
   useEffect(() => {
     void loadReturns();

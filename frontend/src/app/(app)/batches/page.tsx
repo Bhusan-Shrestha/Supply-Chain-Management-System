@@ -19,6 +19,7 @@ import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
+import { useLiveRefresh } from '@/providers/live';
 
 const batchesResponseSchema = z.array(
   z.object({
@@ -76,7 +77,6 @@ function BatchesContent() {
   const { errors, isSubmitting } = formState;
 
   const loadBatches = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       const batches = await api.get(
@@ -90,6 +90,7 @@ function BatchesContent() {
       setLoading(false);
     }
   }, []);
+  useLiveRefresh(loadBatches);
 
   useEffect(() => {
     void loadBatches();

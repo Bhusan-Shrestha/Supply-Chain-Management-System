@@ -48,19 +48,18 @@ export async function sendMail(options: MailOptions): Promise<void> {
   logger.info({ event: 'mail.sent', messageId: info.messageId, subject: options.subject }, 'Email sent');
 }
 
-/** Send an email verification link. */
-export async function sendVerifyEmail(to: string, token: string, userName: string): Promise<void> {
-  const verifyUrl = `${config.FRONTEND_URL}/verify-email?token=${encodeURIComponent(token)}`;
+/** Send the 6-digit code that proves an email address. */
+export async function sendVerifyEmail(to: string, code: string, userName: string): Promise<void> {
   await sendMail({
     to,
-    subject: 'Verify your SCMS account',
-    text: `Hi ${userName},\n\nPlease verify your email address by clicking the link below:\n${verifyUrl}\n\nThis link expires in 24 hours.\n\n— SCMS Platform`,
+    subject: 'Your SCMS verification code',
+    text: `Hi ${userName},\n\nYour SCMS verification code is ${code}\n\nIt expires in 1 hour, and a newer code replaces it.\n\n— SCMS Platform`,
     html: `
       <h2>Verify your SCMS account</h2>
       <p>Hi ${escapeHtml(userName)},</p>
-      <p>Please verify your email address by clicking the button below:</p>
-      <p><a href="${verifyUrl}" style="background:#367BF6;color:#fff;padding:10px 20px;text-decoration:none;border-radius:4px;">Verify Email</a></p>
-      <p>This link expires in 24 hours.</p>
+      <p>Your verification code is:</p>
+      <p style="font-size:28px;font-weight:bold;letter-spacing:6px;">${code}</p>
+      <p>It expires in 1 hour, and a newer code replaces it.</p>
       <p>— SCMS Platform</p>
     `,
   });

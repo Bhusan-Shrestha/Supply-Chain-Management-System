@@ -8,28 +8,43 @@ const MARK = 'data-guard-error';
 const isControl = (el: Element): el is Control =>
   el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement;
 
-const isEmpty = (el: Control) =>
-  el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')
-    ? !el.checked
-    : el.value.trim() === '';
+const isEmpty = (el: Control) => {
+  if (el instanceof HTMLInputElement && el.type === 'radio') {
+    // One choice answers the whole group.
+    return !el.form?.querySelector(`input[type="radio"][name="${CSS.escape(el.name)}"]:checked`);
+  }
+  if (el instanceof HTMLInputElement && el.type === 'checkbox') return !el.checked;
+  return el.value.trim() === '';
+};
+
+/** The message goes under the whole radio group, or under the box itself. */
+const anchorOf = (el: Control) =>
+  // Only the box's own wrapper (password, select): a matching ancestor further up would put the message off the form.
+  el.closest('[role="radiogroup"]') ?? (el.parentElement?.classList.contains('relative') ? el.parentElement : el);
+
+/** "Name is required", using the words above the box. */
+function messageFor(el: Control) {
+  const label = el.getAttribute('data-label') ?? el.labels?.[0]?.querySelector('span')?.textContent ?? el.labels?.[0]?.textContent ?? el.getAttribute('aria-label');
+  return label ? `${label.replace(/[\s*:?]+$/, '')} is required` : 'This field is required';
+}
 
 function clear(el: Control) {
   el.removeAttribute('aria-invalid');
-  const anchor = el.closest('.relative') ?? el;
-  const next = anchor.nextElementSibling;
+  const next = anchorOf(el).nextElementSibling;
   if (next?.hasAttribute(MARK)) next.remove();
 }
 
 function show(el: Control) {
-  const anchor = el.closest('.relative') ?? el;
-  if (anchor.nextElementSibling?.hasAttribute(MARK)) return;
+  const anchor = anchorOf(el);
+  el.setAttribute('aria-invalid', 'true');
+  // The form library may already say what is wrong with this field.
+  if (anchor.nextElementSibling?.hasAttribute(MARK) || el.closest('div:has(label)')?.querySelector('[id$="-error"]')) return;
   const message = document.createElement('p');
   message.setAttribute(MARK, '');
   message.setAttribute('role', 'alert');
   message.className = 'mt-1.5 text-xs font-medium text-danger';
-  message.textContent = el instanceof HTMLSelectElement ? 'Choose an option' : 'This field is required';
+  message.textContent = messageFor(el);
   anchor.after(message);
-  el.setAttribute('aria-invalid', 'true');
 }
 
 /**
@@ -68,8 +83,7 @@ export function FormGuard() {
       setTimeout(() => {
         const wrapper = el.closest('div:has(label)');
         if (wrapper?.querySelector('[id$="-error"]')) {
-          const anchor = el.closest('.relative') ?? el;
-          const next = anchor.nextElementSibling;
+          const next = anchorOf(el as Control).nextElementSibling;
           if (next?.hasAttribute(MARK)) next.remove();
         }
       }, 0);

@@ -34,6 +34,7 @@ vi.mock('../models/order.model.js', () => ({
     validateTrade: mockValidateTrade,
     priceOrderLines: mockPriceOrderLines,
     createOrderWithStock: mockCreateOrderWithStock,
+    deliveryAddress: vi.fn().mockResolvedValue({ name: 'Main store' }),
     transitionStatus: mockTransitionStatus,
     reopen: mockReopen,
     getCart: mockGetCart,

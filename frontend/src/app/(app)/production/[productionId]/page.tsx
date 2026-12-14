@@ -17,6 +17,7 @@ import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
 import { useProductOptions } from '@/features/reference/use-options';
+import { useLiveRefresh } from '@/providers/live';
 
 const productionSchema = z.object({
   id: z.string(),
@@ -68,7 +69,6 @@ export default function ProductionDetailPage() {
   const { name: productName } = useProductOptions();
 
   const load = useCallback(async () => {
-    setLoading(true);
     setErrorMsg(null);
     try {
       const prod = await api.get(`/production/${productionId}`, productionSchema);
@@ -85,6 +85,7 @@ export default function ProductionDetailPage() {
       setLoading(false);
     }
   }, [productionId]);
+  useLiveRefresh(load);
 
   useEffect(() => {
     void load();

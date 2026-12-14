@@ -5,10 +5,10 @@ BEGIN;
 CREATE TEMP TABLE demo_org ON COMMIT DROP AS
   SELECT id FROM organizations WHERE pan_vat LIKE 'SCMS-TEST-%';
 
--- Each order gets a day 0..10 ago; everything belonging to it moves by the same amount.
+-- Each order gets a day 0..9 ago; everything belonging to it moves by the same amount.
 CREATE TEMP TABLE shift ON COMMIT DROP AS
   SELECT id AS order_id, order_number,
-    created_at - (date_trunc('day', now()) - (((row_number() OVER (ORDER BY order_number) - 1) % 11) || ' days')::interval
+    created_at - (date_trunc('day', now()) - (((row_number() OVER (ORDER BY order_number) - 1) % 10) || ' days')::interval
                   + interval '1 minute' + (now() - date_trunc('day', now())) * 0.5) AS delta
   FROM orders
   WHERE seller_organization_id IN (SELECT id FROM demo_org) AND buyer_organization_id IN (SELECT id FROM demo_org);

@@ -312,6 +312,16 @@ async function main() {
   for (const session of [manufacturer, wholesaler, retailer]) await session.login();
   log('ok', `signed in: ${manufacturer.user.email}, ${wholesaler.user.email}, ${retailer.user.email}`);
 
+  // Buyers need somewhere to deliver to before they can order.
+  for (const [session, tole, localLevelId, districtId] of [[wholesaler, 'Pulchowk', 'Lalitpur Metropolitan City', 'e5dc6564-c682-4b5e-9e81-5e5316ced31f'], [retailer, 'Durbar Marg', 'Kathmandu Metropolitan City', 'fb6e452b-d868-4bca-9187-78e1367c8782'], [manufacturer, 'New Baneshwor', 'Kathmandu Metropolitan City', 'fb6e452b-d868-4bca-9187-78e1367c8782']]) {
+    if ((await session.get('/addresses')).length === 0) {
+      await tolerant(`address ${tole}`, () => session.post('/addresses', {
+        name: 'Main store', type: 'delivery', panVat: null, mobile: null,
+        address: { province: 'Bagmati', districtId, localLevelId, ward: 5, tole },
+      }));
+    }
+  }
+
   // 1. Item types (stored in the database) and categories.
   await ensureItemType(manufacturer, 'Dairy', true);
   const { data: categories } = await manufacturer.get('/categories');

@@ -21,6 +21,7 @@ import { api } from '@/lib/api';
 import { formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
+import { useLiveRefresh } from '@/providers/live';
 
 const priceTiersResponseSchema = z.array(
   z.object({
@@ -76,7 +77,6 @@ function PriceTiersContent() {
   const { errors, isSubmitting } = formState;
 
   const loadPriceTiers = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       const tiers = await api.get('/price-tiers', priceTiersResponseSchema);
@@ -88,6 +88,7 @@ function PriceTiersContent() {
       setLoading(false);
     }
   }, []);
+  useLiveRefresh(loadPriceTiers);
 
   useEffect(() => {
     void loadPriceTiers();

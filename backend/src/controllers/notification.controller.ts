@@ -46,8 +46,10 @@ export const notificationController = {
 
   async markAllRead(req: Request, res: Response) {
     const db = getMongo();
+    // ?section=orders marks only what belongs to that screen.
+    const section = req.query.section === 'orders' ? /^\/orders\// : req.query.section === 'reviews' ? /^\/reviews/ : null;
     const result = await db.collection('notifications').updateMany(
-      { organizationId: req.user?.organizationId ?? null, read: false },
+      { organizationId: req.user?.organizationId ?? null, read: false, ...(section && { link: section }) },
       { $set: { read: true } },
     );
     res.json({ updated: result.modifiedCount });

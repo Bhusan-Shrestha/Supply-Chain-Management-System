@@ -20,6 +20,7 @@ export const chatProductSchema = z.object({
   itemType: z.string().nullable(),
   manufacturingDate: z.string().nullable(),
   expiryDate: z.string().nullable(),
+  organizationId: z.string(),
   organizationName: z.string(),
   organizationType: z.string(),
   mine: z.boolean().default(false),

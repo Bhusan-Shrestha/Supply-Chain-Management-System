@@ -17,6 +17,7 @@ import { RequirePermission } from '@/features/auth/guards';
 import { api } from '@/lib/api';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
+import { useLiveRefresh } from '@/providers/live';
 
 const categoriesResponseSchema = z.object({
   data: z.array(
@@ -65,7 +66,6 @@ function CategoriesContent() {
   const { errors, isSubmitting } = formState;
 
   const loadCats = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       const res = await api.get(
@@ -80,6 +80,7 @@ function CategoriesContent() {
       setLoading(false);
     }
   }, []);
+  useLiveRefresh(loadCats);
 
   useEffect(() => {
     void loadCats();

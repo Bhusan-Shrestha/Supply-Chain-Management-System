@@ -22,6 +22,7 @@ const PUBLIC_PATHS = new Set([
   '/auth/request-verify-email',
   '/auth/forgot-password',
   '/auth/reset-password',
+  '/auth/reset-password/check',
   '/auth/register/organization',
   '/reference/provinces',
   '/reference/districts',

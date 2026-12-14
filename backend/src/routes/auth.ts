@@ -39,6 +39,7 @@ router.post('/auth/request-verify-email', passwordController.requestVerifyEmail)
 // Password reset
 router.post('/auth/forgot-password', passwordController.forgotPassword);
 router.post('/auth/reset-password', passwordController.resetPassword);
+router.post('/auth/reset-password/check', passwordController.checkResetToken);
 
 export default router;
 

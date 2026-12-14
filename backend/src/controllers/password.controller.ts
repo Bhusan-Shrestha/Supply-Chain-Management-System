@@ -1,55 +1,51 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
-import { createHash } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { pool } from '../db/postgres.js';
 import { authModel } from '../models/auth.model.js';
-import { signEmailVerificationToken, signPasswordResetToken, verifyEmailVerificationToken, verifyPasswordResetToken } from '../utils/jwt.js';
-import { hashPassword } from '../utils/crypto.js';
-import { sendVerifyEmail, sendPasswordReset } from '../utils/mail.js';
+import { signPasswordResetToken, verifyPasswordResetToken } from '../utils/jwt.js';
+import { hashPassword, sha256 } from '../utils/crypto.js';
+import { sendPasswordReset } from '../utils/mail.js';
+import { emailCodeHash, sendEmailCode } from '../services/email-code.service.js';
 import { z } from 'zod';
 
+const deadLink = () => Object.assign(new Error('This reset link has expired or was already used. Ask for a new one.'), {
+  statusCode: 400, isOperational: true, code: 'invalid_reset_token',
+});
+
+/** The account a reset link still belongs to: signed by us, newest, unused and under one hour old. */
+async function userForResetToken(token: string) {
+  let payload: any;
+  try {
+    payload = verifyPasswordResetToken(token);
+  } catch {
+    throw deadLink();
+  }
+  if (payload.payload.type !== 'password_reset') throw deadLink();
+  const user = await authModel.findById(payload.payload.sub);
+  if (!user?.resetTokenExpiresAt || new Date(user.resetTokenExpiresAt) < new Date() || user.resetTokenHash !== sha256(token)) {
+    throw deadLink();
+  }
+  return user;
+}
+
 export const passwordController = {
-  /** Request email verification. Sends a verification link via Mailpit. */
+  /** Email a new verification code. */
   async requestVerifyEmail(req: Request, res: Response) {
     const { email } = z.object({ email: z.string().email() }).parse(req.body);
     const user = await authModel.findByEmail(email);
-    if (!user) {
-      // Don't reveal whether email exists
-      return res.json({ message: 'If the account exists, a verification link has been sent.' });
-    }
-    if (user.verified) {
-      return res.json({ message: 'If the account exists, a verification link has been sent.' });
-    }
-    const token = await signEmailVerificationToken(user.id, user.email);
-    const tokenHash = createHash('sha256').update(token).digest('hex');
-    await authModel.setVerificationToken(user.id, tokenHash);
-    // Email is best-effort: do not fail verification if SMTP is unavailable
-    try {
-      await sendVerifyEmail(user.email, token, user.name);
-    } catch {
-      // Email delivery failure should not block verification
-    }
-    res.json({ message: 'If the account exists, a verification link has been sent.' });
+    if (user && !user.verified) await sendEmailCode(user.id, user.email, user.name);
+    // The same answer either way, so it does not reveal whether the account exists.
+    res.json({ message: 'If the account exists, a verification code has been sent.' });
   },
 
-  /** Verify email with token. */
+  /** Verify an email address with the emailed code. */
   async verifyEmail(req: Request, res: Response) {
-    const { token } = z.object({ token: z.string() }).parse(req.body);
-    let payload: any;
-    try {
-      payload = verifyEmailVerificationToken(token);
-    } catch {
-      throw Object.assign(new Error('Invalid or expired verification token'), { statusCode: 400, isOperational: true, code: 'invalid_verification_token' });
-    }
-    if (payload.payload.type !== 'email_verification') {
-      throw Object.assign(new Error('Invalid token type'), { statusCode: 400, isOperational: true, code: 'invalid_token_type' });
-    }
-    const user = await authModel.findById(payload.payload.sub);
-    if (!user) throw Object.assign(new Error('User not found'), { statusCode: 404, isOperational: true, code: 'user_not_found' });
-    const tokenHash = createHash('sha256').update(token).digest('hex');
-    if (user.verificationTokenHash !== tokenHash) {
-      throw Object.assign(new Error('Invalid verification token'), { statusCode: 400, isOperational: true, code: 'invalid_verification_token' });
+    const { email, code } = z.object({ email: z.string().email(), code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code') }).parse(req.body);
+    const user = await authModel.findByEmail(email);
+    const stored = user ? await authModel.takeVerificationAttempt(user.id) : null;
+    if (!user || !stored || stored !== emailCodeHash(user.id, code)) {
+      throw Object.assign(new Error('That code is wrong or has expired. Ask for a new one, or wait an hour after many tries.'), { statusCode: 400, isOperational: true, code: 'invalid_verification_code' });
     }
     await authModel.clearVerificationToken(user.id);
     res.json({ message: 'Email verified successfully.' });
@@ -67,7 +63,7 @@ export const passwordController = {
       return res.json({ message: 'If the account exists, a reset link has been sent.' });
     }
     const token = await signPasswordResetToken(user.id, user.email);
-    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const tokenHash = sha256(token);
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
     await authModel.setResetToken(user.id, tokenHash, expiresAt);
     // Email is best-effort: do not fail password reset if SMTP is unavailable
@@ -79,35 +75,28 @@ export const passwordController = {
     res.json({ message: 'If the account exists, a reset link has been sent.' });
   },
 
+  /** Lets the reset page say a link is dead before asking for a password. */
+  async checkResetToken(req: Request, res: Response) {
+    const { token } = z.object({ token: z.string() }).parse(req.body);
+    await userForResetToken(token);
+    res.json({ valid: true });
+  },
+
   /** Reset password with token. */
   async resetPassword(req: Request, res: Response) {
     const { token, password } = z.object({
       token: z.string(),
       password: z.string().min(10).max(128),
     }).parse(req.body);
-    let payload: any;
-    try {
-      payload = verifyPasswordResetToken(token);
-    } catch {
-      throw Object.assign(new Error('Invalid or expired reset token'), { statusCode: 400, isOperational: true, code: 'invalid_reset_token' });
-    }
-    if (payload.payload.type !== 'password_reset') {
-      throw Object.assign(new Error('Invalid token type'), { statusCode: 400, isOperational: true, code: 'invalid_token_type' });
-    }
-    const user = await authModel.findById(payload.payload.sub);
-    if (!user) throw Object.assign(new Error('User not found'), { statusCode: 404, isOperational: true, code: 'user_not_found' });
-    if (!user.resetTokenHash || !user.resetTokenExpiresAt) {
-      throw Object.assign(new Error('No active reset token'), { statusCode: 400, isOperational: true, code: 'no_active_reset_token' });
-    }
-    if (new Date(user.resetTokenExpiresAt) < new Date()) {
-      throw Object.assign(new Error('Reset token expired'), { statusCode: 400, isOperational: true, code: 'reset_token_expired' });
-    }
-    const tokenHash = createHash('sha256').update(token).digest('hex');
-    if (user.resetTokenHash !== tokenHash) {
-      throw Object.assign(new Error('Invalid reset token'), { statusCode: 400, isOperational: true, code: 'invalid_reset_token' });
-    }
+    const user = await userForResetToken(token);
     const passwordHash = await hashPassword(password);
-    await pool.query(`UPDATE users SET password_hash = $1, reset_token_hash = NULL, reset_token_expires_at = NULL, failed_attempts = 0, locked_until = NULL WHERE id = $2`, [passwordHash, user.id]);
+    // Matching on the hash too means two requests cannot both use one link.
+    const updated = await pool.query(
+      `UPDATE users SET password_hash = $1, reset_token_hash = NULL, reset_token_expires_at = NULL, failed_attempts = 0, locked_until = NULL
+       WHERE id = $2 AND reset_token_hash = $3`,
+      [passwordHash, user.id, sha256(token)],
+    );
+    if (!updated.rowCount) throw deadLink();
     // Revoke all sessions on password reset
     await authModel.revokeAllSessions(user.id);
     res.json({ message: 'Password reset successfully. Please sign in again.' });

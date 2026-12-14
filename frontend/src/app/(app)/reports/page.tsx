@@ -19,6 +19,7 @@ import { api, downloadFile } from '@/lib/api';
 import { formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
+import { useLiveRefresh } from '@/providers/live';
 
 const summarySchema = z.object({
   counts: z.object({
@@ -96,6 +97,7 @@ function ReportsContent() {
       setLoading(false);
     }
   }, [canView, canExport]);
+  useLiveRefresh(load);
 
   useEffect(() => {
     void load();

@@ -17,6 +17,7 @@ import { formatDateOnly, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
 import { cartSchema, marketplaceSchema, type MarketProduct } from '@/features/cart/schemas';
+import { useLiveRefresh } from '@/providers/live';
 
 export default function MarketplacePage() {
   const canBuy = useCan('order.create');
@@ -39,6 +40,7 @@ export default function MarketplacePage() {
       setLoading(false);
     }
   }, []);
+  useLiveRefresh(load);
 
   useEffect(() => {
     void load();
@@ -64,11 +66,15 @@ export default function MarketplacePage() {
     setFailure(null);
     try {
       const cart = await api.get('/cart', cartSchema);
+      const inCart = cart.lines.find((l) => l.productId === product.id)?.quantity ?? 0;
+      if (inCart + quantity > product.available) {
+        setFailure(`Only ${product.available} ${product.unit} of ${product.name} left${inCart ? `, and ${inCart} are already in your cart` : ''}.`);
+        return;
+      }
       if (!cart.id) {
         await api.post('/cart', { lines: [{ productId: product.id, quantity }] });
       } else {
-        const existing = cart.lines.find((l) => l.productId === product.id)?.quantity ?? 0;
-        await api.post('/cart/lines', { cartId: cart.id, productId: product.id, quantity: existing + quantity });
+        await api.post('/cart/lines', { cartId: cart.id, productId: product.id, quantity: inCart + quantity });
       }
       setNotice(`${quantity} × ${product.name} added to your cart.`);
     } catch (err) {
@@ -149,6 +155,19 @@ export default function MarketplacePage() {
                   <span className="text-lg font-bold text-ink">{formatNpr(product.price)}</span>
                   <span className="text-xs text-ink-soft">/{product.unit}</span>
                 </div>
+                <p className={`mb-1 text-sm font-medium ${product.available < product.moq ? 'text-danger' : 'text-ink'}`}>
+                  {product.available < product.moq ? 'Out of stock' : `${product.available.toLocaleString()} ${product.unit} left`}
+                </p>
+                {product.tiers.length > 0 && (
+                  <ul className="mb-2 space-y-0.5 rounded-sm bg-sunken px-2 py-1.5 text-xs text-ink-soft" aria-label="Volume prices">
+                    {product.tiers.map((t) => (
+                      <li key={t.minQuantity} className="flex justify-between gap-2">
+                        <span>{t.minQuantity}+ {product.unit}</span>
+                        <span className="font-medium text-ink">{formatNpr(t.unitPrice)} each</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <p className="mb-4 text-xs text-ink-faint">
                   Min order {product.moq}
                   {product.expiryDate ? ` · Expires ${formatDateOnly(product.expiryDate)}` : ''}
@@ -156,7 +175,7 @@ export default function MarketplacePage() {
                 <div className="mt-auto">
                   <Button size="sm" variant="secondary" className="mb-2 w-full" asChild>
                     <Link href={`/chat?product=${product.id}`}>
-                      <MessageSquare className="mr-1 size-3.5" /> Share in chat
+                      <MessageSquare className="mr-1 size-3.5" /> Chat
                     </Link>
                   </Button>
                   {canBuy ? (
@@ -164,13 +183,14 @@ export default function MarketplacePage() {
                       <input
                         type="number"
                         min={product.moq}
+                        max={product.available}
                         inputMode="numeric"
                         aria-label={`Quantity of ${product.name}`}
                         value={quantities[product.id] ?? String(product.moq)}
                         onChange={(e) => setQuantities((q) => ({ ...q, [product.id]: e.target.value }))}
                         className="h-9 w-20 rounded-sm border border-rail-strong bg-surface px-2 text-sm text-ink"
                       />
-                      <Button size="sm" className="flex-1" loading={busy === product.id} onClick={() => void addToCart(product)}>
+                      <Button size="sm" className="flex-1" loading={busy === product.id} disabled={product.available < product.moq} onClick={() => void addToCart(product)}>
                         <ShoppingCart className="mr-1 size-3.5" /> Add to cart
                       </Button>
                     </div>

@@ -22,6 +22,7 @@ import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan, useUser } from '@/providers/auth';
+import { useLiveRefresh } from '@/providers/live';
 
 const organizationsResponseSchema = z.object({
   data: z.array(
@@ -146,7 +147,6 @@ function OrganizationsContent() {
   const districts = useDistricts((province as Address['province']) || '');
 
   const loadOrgs = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       const res = await api.get('/organizations', organizationsResponseSchema);
@@ -157,6 +157,7 @@ function OrganizationsContent() {
       setLoading(false);
     }
   }, []);
+  useLiveRefresh(loadOrgs);
 
   useEffect(() => {
     void loadOrgs();

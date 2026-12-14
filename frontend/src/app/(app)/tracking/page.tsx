@@ -4,10 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { z } from 'zod';
-import { Check, ExternalLink, PackageSearch, Search, Truck } from 'lucide-react';
+import { ExternalLink, MessageSquare, PackageSearch, Search, Truck } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { ProductThumb } from '@/components/product-thumb';
 import { OrderActions } from '@/features/orders/order-actions';
+import { OrderProgress } from '@/features/orders/order-progress';
+import { useLiveRefresh } from '@/providers/live';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -20,16 +22,6 @@ import { api } from '@/lib/api';
 import { formatDateTime, formatNpr, timeAgo } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useUser } from '@/providers/auth';
-
-const STEPS = ['Pending', 'Approved', 'Processing', 'Shipped', 'Received', 'Completed'] as const;
-const STEP_HELP: Record<string, string> = {
-  Pending: 'Waiting for the supplier to accept',
-  Approved: 'Accepted by the supplier',
-  Processing: 'Being packed',
-  Shipped: 'On its way',
-  Received: 'Buyer confirmed receipt',
-  Completed: 'Done',
-};
 
 const listSchema = z.object({
   data: z.array(
@@ -100,33 +92,6 @@ type Detail = z.infer<typeof detailSchema>;
 const tone = (status: string) =>
   status === 'Rejected' || status === 'Cancelled' ? 'danger' : status === 'Received' || status === 'Completed' ? 'ok' : status === 'Pending' ? 'neutral' : 'info';
 
-function Progress({ status }: { status: string }) {
-  const failed = status === 'Rejected' || status === 'Cancelled';
-  const index = STEPS.indexOf(status as (typeof STEPS)[number]);
-  if (failed) return <Alert tone="danger">This order was {status.toLowerCase()}. Any reserved stock was released.</Alert>;
-  return (
-    <ol className="grid grid-cols-3 gap-y-4 sm:grid-cols-6" aria-label="Order progress">
-      {STEPS.map((step, i) => {
-        const done = i < index || status === 'Completed';
-        const current = i === index && status !== 'Completed';
-        return (
-          <li key={step} className="flex flex-col items-center gap-1.5 text-center" aria-current={current ? 'step' : undefined}>
-            <span
-              className={`grid size-8 place-items-center rounded-full border-2 text-xs font-semibold ${
-                done ? 'border-signal bg-signal text-signal-ink' : current ? 'border-signal bg-signal-soft text-signal' : 'border-rail-strong text-ink-faint'
-              }`}
-            >
-              {done ? <Check className="size-4" aria-hidden /> : i + 1}
-            </span>
-            <span className={`text-xs font-medium ${done || current ? 'text-ink' : 'text-ink-faint'}`}>{step}</span>
-            {current && <span className="text-[11px] text-ink-soft">{STEP_HELP[step]}</span>}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
 function TrackingContent() {
   const me = useUser();
   const params = useSearchParams();
@@ -170,9 +135,9 @@ function TrackingContent() {
     });
   }, [orders, search, show, mine]);
 
-  const open = useCallback(async (id: string) => {
+  const open = useCallback(async (id: string, quiet = false) => {
     setSelectedId(id);
-    setDetailLoading(true);
+    if (!quiet) setDetailLoading(true);
     setFailure(null);
     try {
       const [order, tracking] = await Promise.all([
@@ -193,6 +158,13 @@ function TrackingContent() {
     // Only load once for the id that came from the address bar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useLiveRefresh(
+    useCallback(() => {
+      void loadOrders();
+      if (selectedId) void open(selectedId, true);
+    }, [loadOrders, open, selectedId]),
+  );
 
   return (
     <div>
@@ -290,7 +262,18 @@ function TrackingContent() {
                 </Button>
               </div>
 
-              <Progress status={detail.status} />
+              <OrderProgress key={detail.id} status={detail.status} />
+
+              {(() => {
+                const other = detail.sellerOrganizationId === mine ? detail.buyerOrganizationId : detail.sellerOrganizationId;
+                return other ? (
+                  <Button size="sm" variant="secondary" asChild>
+                    <Link href={`/chat?org=${other}`}>
+                      <MessageSquare className="mr-1 size-3.5" /> Chat with {detail.sellerOrganizationId === mine ? 'buyer' : 'seller'}
+                    </Link>
+                  </Button>
+                ) : null;
+              })()}
 
               <OrderActions key={detail.id} order={detail} onChanged={async () => { await Promise.all([loadOrders(), open(detail.id)]); }} />
 

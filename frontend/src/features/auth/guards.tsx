@@ -48,15 +48,17 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 export function RedirectIfAuthenticated({ children }: { children: ReactNode }) {
   const { state } = useAuth();
   const router = useRouter();
+  // A reset link must open even where someone is still signed in, for example from the Account page.
+  const open = usePathname() === '/reset-password';
 
   useEffect(() => {
-    if (state.status === 'authenticated') {
+    if (state.status === 'authenticated' && !open) {
       const next = new URLSearchParams(window.location.search).get('next');
       router.replace(safeNextPath(next) as Route);
     }
-  }, [state.status, router]);
+  }, [state.status, router, open]);
 
-  if (state.status === 'authenticated') return null;
+  if (state.status === 'authenticated' && !open) return null;
   return children;
 }
 

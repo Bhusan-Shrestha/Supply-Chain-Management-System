@@ -192,7 +192,7 @@ export const catalogModel = {
   async listCategories(orgId: string | null) {
     const result = await pool.query(
       `SELECT c.id, c.name, c.description, c.active, c.created_at, o.name AS organization_name,
-              (c.organization_id IS NOT NULL AND c.organization_id IS NOT DISTINCT FROM $1) AS mine
+              (c.organization_id IS NULL OR c.organization_id IS NOT DISTINCT FROM $1) AS mine
        FROM categories c LEFT JOIN organizations o ON o.id = c.organization_id ORDER BY c.name`,
       [orgId],
     );
@@ -207,20 +207,20 @@ export const catalogModel = {
     return { id, name, description, active };
   },
 
-  /** Only the organization that created a category can change or remove it. */
+  /** A category can be changed by the organization that made it; one with no owner, by any that manages products. */
   async updateCategory(id: string, orgId: string | null, input: { name?: string; description?: string | null; active?: boolean }) {
     const result = await pool.query(
       `UPDATE categories SET name = COALESCE($3, name),
               description = CASE WHEN $4::boolean THEN $5 ELSE description END,
               active = COALESCE($6, active)
-       WHERE id = $1 AND organization_id = $2 RETURNING id, name, description, active`,
+       WHERE id = $1 AND (organization_id = $2 OR organization_id IS NULL) RETURNING id, name, description, active`,
       [id, orgId, input.name ?? null, input.description !== undefined, input.description ?? null, input.active ?? null],
     );
     return result.rows[0] ? camelizeKeys(result.rows[0]) : null;
   },
 
   async deleteCategory(id: string, orgId: string | null) {
-    const result = await pool.query(`DELETE FROM categories WHERE id = $1 AND organization_id = $2`, [id, orgId]);
+    const result = await pool.query(`DELETE FROM categories WHERE id = $1 AND (organization_id = $2 OR organization_id IS NULL)`, [id, orgId]);
     if (!result.rowCount) return false;
     // Buyers' copies of a product keep the seller's category id, so clear it for everyone.
     await pool.query(`UPDATE products SET category_id = NULL WHERE category_id = $1`, [id]);

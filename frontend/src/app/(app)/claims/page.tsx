@@ -19,6 +19,7 @@ import { formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
 import { useOrderOptions } from '@/features/reference/use-options';
+import { useLiveRefresh } from '@/providers/live';
 
 const claimsResponseSchema = z.array(
   z.object({
@@ -65,7 +66,6 @@ function ClaimsContent() {
   const { orders: orderOptions, byId: orderById, label: orderLabel } = useOrderOptions();
 
   const loadClaims = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       const res = await api.get(`/claims?limit=100${search ? `&search=${encodeURIComponent(search)}` : ''}`, claimsResponseSchema);
@@ -76,6 +76,7 @@ function ClaimsContent() {
       setLoading(false);
     }
   }, [search]);
+  useLiveRefresh(loadClaims);
 
   useEffect(() => {
     void loadClaims();

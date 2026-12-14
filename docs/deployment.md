@@ -12,7 +12,7 @@ Backblaze B2, email on Resend, DNS on Cloudflare. Pick the Singapore region ever
    `0.0.0.0/0` (Render free has no fixed IP), so use a long random password.
 3. **Backblaze B2**: create a **private** bucket, then an application key with Read and Write on it.
 4. **Resend**: verify your domain and create an API key. Without a verified domain, new
-   organizations cannot receive the verification email.
+   organizations cannot receive the verification code.
 5. **Upstash**: create a Redis database and copy the `rediss://` URL into `REDIS_URL`. Optional:
    without it, login limits are counted in memory and reset when Render sleeps.
 6. **Google sign-in** (optional): Google Cloud > Credentials > OAuth client ID, type Web. Add your
@@ -34,6 +34,17 @@ Backblaze B2, email on Resend, DNS on Cloudflare. Pick the Singapore region ever
 | --- | --- |
 | Render | `NODE_ENV=production`, `TRUST_PROXY`, `DATABASE_URL`, `MONGODB_URL`, `JWT_SECRET` (32+ random characters), `JWT_ISSUER`, `JWT_AUDIENCE`, `FRONTEND_URL`, `CORS_ORIGIN`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `FROM_EMAIL`, `REDIS_URL`, `GOOGLE_CLIENT_ID`, `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_PORT`, `OBJECT_STORAGE_USE_SSL`, `OBJECT_STORAGE_REGION`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_ACCESS_KEY`, `OBJECT_STORAGE_SECRET_KEY` |
 | Vercel | `GATEWAY_URL` |
+
+## Releasing a change
+
+```bash
+scripts/deploy.sh            # checks the branch you are on, merges it into main and pushes
+scripts/deploy.sh --seed     # the same, then fills the live site with the demo data
+```
+
+Vercel and Render rebuild from `main`, and Render applies new files in `backend/migrations/` when it
+starts, so there is no SQL to run by hand. To only refresh the demo data:
+`sh scripts/setup-live-demo.sh`.
 
 ## After the first deploy
 

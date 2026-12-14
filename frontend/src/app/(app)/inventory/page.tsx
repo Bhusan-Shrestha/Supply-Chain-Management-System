@@ -26,6 +26,7 @@ import { api } from '@/lib/api';
 import { formatDateOnly, formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
+import { useLiveRefresh } from '@/providers/live';
 
 const balancesSchema = z.array(
   z.object({
@@ -160,7 +161,6 @@ function InventoryContent() {
   });
 
   const loadData = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       const [balRes, prodRes, movRes, resRes, neRes] = await Promise.all([
@@ -188,6 +188,7 @@ function InventoryContent() {
       setLoading(false);
     }
   }, []);
+  useLiveRefresh(loadData);
 
   useEffect(() => {
     void loadData();

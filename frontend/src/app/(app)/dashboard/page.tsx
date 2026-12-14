@@ -31,6 +31,7 @@ import { api } from '@/lib/api';
 import { formatDateOnly, formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useUser } from '@/providers/auth';
+import { useLiveRefresh } from '@/providers/live';
 
 const dashboardOrgSchema = z.object({
   ordersByStatus: z.record(
@@ -91,8 +92,8 @@ const dashboardOrgSchema = z.object({
       productName: z.string(),
     }),
   ),
-  monthlyOrders: z.array(
-    z.object({ month: z.string(), count: z.number(), total: z.string() }),
+  dailyOrders: z.array(
+    z.object({ day: z.string(), count: z.number(), total: z.string() }),
   ),
 });
 
@@ -177,7 +178,6 @@ export default function DashboardPage() {
   const [failure, setFailure] = useState<ApiError | null>(null);
 
   const loadDashboard = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       const data = await api.get('/dashboards/organization', dashboardOrgSchema);
@@ -189,6 +189,7 @@ export default function DashboardPage() {
       setLoading(false);
     }
   }, []);
+  useLiveRefresh(loadDashboard);
 
   useEffect(() => {
     void loadDashboard();
@@ -200,7 +201,7 @@ export default function DashboardPage() {
       ? 'Nothing last month to compare'
       : `${growth >= 0 ? '+' : ''}${growth}% vs last month`;
   const growthTone: Tone = growth === null || growth === undefined ? 'neutral' : growth >= 0 ? 'ok' : 'danger';
-  const maxMonthly = Math.max(1, ...(dashboard?.monthlyOrders.map((month) => month.count) ?? [0]));
+  const maxDaily = Math.max(1, ...(dashboard?.dailyOrders.map((day) => day.count) ?? [0]));
 
   return (
     <>
@@ -293,8 +294,8 @@ export default function DashboardPage() {
           <CardHeader className="pb-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <CardTitle>Orders, last 6 months</CardTitle>
-                <CardDescription>Number of orders recorded each month</CardDescription>
+                <CardTitle>Orders, last 10 days</CardTitle>
+                <CardDescription>Number of orders recorded each day</CardDescription>
               </div>
               <CardLink href="/orders">View orders</CardLink>
             </div>
@@ -306,23 +307,23 @@ export default function DashboardPage() {
                 <SkeletonLine className="w-3/4" />
                 <SkeletonLine className="w-1/2" />
               </div>
-            ) : dashboard.monthlyOrders.length === 0 ? (
+            ) : dashboard.dailyOrders.every((day) => day.count === 0) ? (
               <EmptyState icon={ClipboardList} title="No orders yet">
-                Create an order and its monthly totals will appear here.
+                Orders from the last 10 days will appear here.
               </EmptyState>
             ) : (
-              <div className="flex h-48 items-end gap-4 border-b border-rail pb-1">
-                {dashboard.monthlyOrders.map((month) => (
-                  <div key={`${month.month}-${month.count}`} className="flex flex-1 flex-col items-center gap-2">
-                    <span className="text-xs font-medium text-ink">{month.count}</span>
+              <div className="flex h-48 items-end gap-1 sm:gap-4 border-b border-rail pb-1">
+                {dashboard.dailyOrders.map((day) => (
+                  <div key={day.day} className="flex min-w-0 flex-1 flex-col items-center gap-2">
+                    <span className="text-xs font-medium text-ink">{day.count}</span>
                     <div className="flex h-32 w-full items-end">
                       <div
                         className="mx-auto w-full max-w-14 rounded-t-sm bg-signal"
-                        style={{ height: `${Math.max(6, (month.count / maxMonthly) * 100)}%` }}
-                        title={`${month.count} orders · ${formatNpr(month.total)}`}
+                        style={{ height: day.count ? `${Math.max(6, (day.count / maxDaily) * 100)}%` : 0 }}
+                        title={`${day.count} orders · ${formatNpr(day.total)}`}
                       />
                     </div>
-                    <span className="text-xs text-ink-soft">{month.month}</span>
+                    <span className="h-8 text-center text-xs leading-4 text-ink-soft">{day.day}</span>
                   </div>
                 ))}
               </div>
