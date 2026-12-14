@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
-import { Boxes, Plus, Search, Trash2, X } from 'lucide-react';
+import { Boxes, Edit2, Plus, Search, Trash2, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { ProductThumb } from '@/components/product-thumb';
 import { Alert } from '@/components/ui/alert';
@@ -65,6 +65,8 @@ function BatchesContent() {
   const [modalOpen, setModalOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<Batch | null>(null);
+  const moved = editing !== null && editing.initialQuantity !== editing.remainingQuantity;
   const canCreate = useCan('batch.manage');
 
   const batchForm = useForm<CreateBatchInput>({
@@ -126,17 +128,26 @@ function BatchesContent() {
     }
   };
 
+  const openForm = (batch: Batch | null) => {
+    setEditing(batch);
+    setFormError(null);
+    reset(batch
+      ? { productId: batch.productId, batchNumber: batch.batchNumber, initialQuantity: batch.initialQuantity, expiryDate: batch.expiryDate?.slice(0, 10) ?? '' }
+      : { productId: '', batchNumber: '', initialQuantity: 1, expiryDate: '' });
+    setModalOpen(true);
+  };
+
   const onCreate = handleSubmit(async (values) => {
     setFormError(null);
     setCreating(true);
     try {
-      await api.post('/batches', values);
-      reset();
+      if (editing) await api.put(`/batches/${editing.id}`, { batchNumber: values.batchNumber, expiryDate: values.expiryDate ?? '', initialQuantity: values.initialQuantity });
+      else await api.post('/batches', values);
       setModalOpen(false);
       await loadBatches();
     } catch (err) {
       if (err instanceof ApiError) setFormError(err.userMessage);
-      else setFormError('Unable to create batch');
+      else setFormError('Unable to save the batch');
     } finally {
       setCreating(false);
     }
@@ -149,7 +160,7 @@ function BatchesContent() {
         description="Track product batches with quantities and expiry dates."
         actions={
           canCreate && (
-            <Button onClick={() => setModalOpen(true)}>
+            <Button onClick={() => openForm(null)}>
               <Plus className="mr-1.5 size-4" /> Add batch
             </Button>
           )
@@ -196,6 +207,11 @@ function BatchesContent() {
                     <span className="text-xs text-ink-soft">Expires: {formatDateOnly(batch.expiryDate)}</span>
                   )}
                 </div>
+                {canCreate && (
+                  <Button size="sm" variant="secondary" onClick={() => openForm(batch)}>
+                    <Edit2 className="mr-1 size-3" /> Edit
+                  </Button>
+                )}
                 {canCreate && batch.initialQuantity === batch.remainingQuantity && (
                   <Button size="sm" variant="danger" onClick={() => void removeBatch(batch.id, batch.batchNumber)}>
                     <Trash2 className="mr-1 size-3" /> Delete
@@ -212,8 +228,8 @@ function BatchesContent() {
           <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
-                <SheetTitle>Add Batch</SheetTitle>
-                <p className="mt-1 text-xs text-ink-soft">Register a new product batch.</p>
+                <SheetTitle>{editing ? 'Edit batch' : 'Add batch'}</SheetTitle>
+                <p className="mt-1 text-xs text-ink-soft">{editing ? editing.productName : 'Register a new product batch.'}</p>
               </div>
               <button
                 type="button"
@@ -228,6 +244,7 @@ function BatchesContent() {
             <SheetBody>
               {formError && <Alert tone="danger" className="mb-4">{formError}</Alert>}
               <form onSubmit={onCreate} noValidate className="space-y-4">
+                {!editing && (
                 <Field label="Product" error={errors.productId?.message}>
                   {(c) => (
                     <select
@@ -244,14 +261,15 @@ function BatchesContent() {
                     </select>
                   )}
                 </Field>
+                )}
                 <Field label="Batch number" error={errors.batchNumber?.message}>
                   {(c) => (
                     <Input {...c} {...register('batchNumber')} placeholder="e.g. BATCH-001" required />
                   )}
                 </Field>
-                <Field label="Initial quantity" error={errors.initialQuantity?.message}>
+                <Field label={moved ? 'Initial quantity (some was moved or sold, so it cannot change)' : 'Initial quantity'} error={errors.initialQuantity?.message}>
                   {(c) => (
-                    <Input {...c} {...register('initialQuantity', { valueAsNumber: true })} type="number" min={1} required />
+                    <Input {...c} {...register('initialQuantity', { valueAsNumber: true })} type="number" min={1} required readOnly={moved} />
                   )}
                 </Field>
                 <Field label="Expiry date (optional)">
@@ -264,7 +282,7 @@ function BatchesContent() {
                     Cancel
                   </Button>
                   <Button type="submit" loading={isSubmitting || creating}>
-                    Create batch
+                    {editing ? 'Save changes' : 'Create batch'}
                   </Button>
                 </SheetFooter>
               </form>

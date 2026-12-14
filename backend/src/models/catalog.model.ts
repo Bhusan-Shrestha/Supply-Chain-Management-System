@@ -255,6 +255,63 @@ export const catalogModel = {
     return (result.rowCount ?? 0) > 0;
   },
 
+  /** Number and expiry can always be corrected; the quantity only while none of it has been moved or sold. */
+  async updateBatch(id: string, orgId: string | null, input: { batchNumber: string; expiryDate: string | null; initialQuantity: number }):
+    Promise<'updated' | 'not_found' | 'in_use' | 'bad_expiry'> {
+    const client = await pool.connect();
+    const stop = async <T>(result: T) => { await client.query('ROLLBACK'); return result; };
+    try {
+      await client.query('BEGIN');
+      const found = await client.query<{ product_id: string; initial_quantity: number; current_quantity: number; bad_expiry: boolean | null }>(
+        `SELECT product_id, initial_quantity, current_quantity, $3::date < manufacturing_date AS bad_expiry
+         FROM batches WHERE id = $1 AND organization_id = $2 FOR UPDATE`,
+        [id, orgId, input.expiryDate],
+      );
+      const batch = found.rows[0];
+      if (!batch) return await stop('not_found' as const);
+      if (batch.bad_expiry) return await stop('bad_expiry' as const);
+      const change = input.initialQuantity - batch.initial_quantity;
+      if (change !== 0) {
+        const moved = await client.query(`SELECT 1 FROM stock_movements WHERE batch_id = $1 AND reference NOT LIKE 'BATCH %' LIMIT 1`, [id]);
+        if (batch.initial_quantity !== batch.current_quantity || (moved.rowCount ?? 0) > 0) return await stop('in_use' as const);
+        await client.query(
+          `INSERT INTO stock_balances (product_id, on_hand, reserved, available, updated_at)
+           VALUES ($1, 0, 0, 0, NOW()) ON CONFLICT (product_id) DO NOTHING`,
+          [batch.product_id],
+        );
+        const stock = await client.query(
+          `UPDATE stock_balances SET on_hand = on_hand + $2, available = available + $2, updated_at = NOW()
+           WHERE product_id = $1 AND available + $2 >= 0`,
+          [batch.product_id, change],
+        );
+        if (!stock.rowCount) return await stop('in_use' as const);
+      }
+      await client.query(
+        `UPDATE batches SET batch_number = $2, expiry_date = $3, initial_quantity = $4, current_quantity = current_quantity + $5 WHERE id = $1`,
+        [id, input.batchNumber, input.expiryDate, input.initialQuantity, change],
+      );
+      const movement = await client.query(
+        `UPDATE stock_movements SET quantity = $2, reference = $3 WHERE batch_id = $1 AND reference LIKE 'BATCH %'`,
+        [id, input.initialQuantity, `BATCH ${input.batchNumber}`],
+      );
+      // A batch first recorded with nothing in it has no receipt yet.
+      if (!movement.rowCount) {
+        await client.query(
+          `INSERT INTO stock_movements (id, organization_id, product_id, batch_id, type, quantity, reference, reason)
+           VALUES (gen_random_uuid(), $1, $2, $3, 'IN', $4, $5, 'Batch received')`,
+          [orgId, batch.product_id, id, input.initialQuantity, `BATCH ${input.batchNumber}`],
+        );
+      }
+      await client.query('COMMIT');
+      return 'updated';
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  },
+
   /** A batch can be removed only while none of it has been moved or sold. */
   async deleteBatch(id: string, orgId: string | null): Promise<'deleted' | 'not_found' | 'in_use'> {
     const batch = await pool.query<{ initial_quantity: number; current_quantity: number }>(

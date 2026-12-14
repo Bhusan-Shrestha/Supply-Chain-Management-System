@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
@@ -130,6 +131,11 @@ function ProductsContent() {
   const [newTypeError, setNewTypeError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const router = useRouter();
+  const params = useSearchParams();
+  const wanted = params.get('edit');
+  const wantsNew = params.get('new') !== null;
+  const arrived = useRef(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -253,6 +259,8 @@ function ProductsContent() {
     setFormError(null);
     reset(defaultProductForm());
     clearImages();
+    // Opened from another page to edit or add one product: go back there.
+    if (wanted || wantsNew) router.back();
   };
 
   const editProduct = async (product: ProductRow) => {
@@ -286,6 +294,16 @@ function ProductsContent() {
       setImagesLoading(false);
     }
   };
+
+  // Arriving from My listings: open the form straight away, once.
+  useEffect(() => {
+    if (arrived.current) return;
+    const product = products.find((p) => p.id === wanted);
+    if (!product && !wantsNew) return;
+    arrived.current = true;
+    if (product) void editProduct(product);
+    else openCreate();
+  });
 
   const onPickFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
