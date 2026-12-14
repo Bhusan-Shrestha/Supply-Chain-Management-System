@@ -11,8 +11,7 @@ import { useLive } from '@/providers/live';
 /** The sidebar as a drawer on small screens. Radix handles focus trapping and Escape. */
 export function MobileNav({ user }: { user: SessionUser }) {
   const [open, setOpen] = useState(false);
-  const { orders, chat, reviews } = useLive().badges;
-  const unseen = orders + chat + reviews;
+  const unseen = Object.values(useLive().badges).reduce((sum, n) => sum + n, 0);
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>

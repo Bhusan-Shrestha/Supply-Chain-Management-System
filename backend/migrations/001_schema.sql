@@ -2,7 +2,7 @@
 -- part 1 creates the tables and reference data only when there are none, part 2 adds what is newer.
 -- The API runs it by itself at start. Pasting it into the database's SQL editor (for example Neon)
 -- also works and is safe to repeat.
--- Once this is live, a later change goes in a new file (002_...sql): a file already run is skipped.
+-- It runs at every start, so a later change goes in part 2, written so that repeating it is harmless.
 
 -- ===== Part 1: tables and reference data, for an empty database only =====
 DO $schema$
@@ -863,6 +863,18 @@ ALTER TABLE users
   ADD COLUMN IF NOT EXISTS verification_expires_at timestamptz,
   ADD COLUMN IF NOT EXISTS verification_window_at timestamptz,
   ADD COLUMN IF NOT EXISTS verification_attempts integer NOT NULL DEFAULT 0;
+
+-- A product is on the marketplace only after its owner sends it there from Inventory.
+ALTER TABLE products ADD COLUMN IF NOT EXISTS listed boolean NOT NULL DEFAULT false;
+
+-- One price for each quantity of a product. Old duplicates are left for their owner to remove.
+DO $tiers$
+BEGIN
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_price_tiers_quantity ON price_tiers (product_id, min_quantity);
+EXCEPTION WHEN unique_violation THEN
+  RAISE WARNING 'Two price tiers share a quantity. Delete the extra one on the Price tiers page.';
+END
+$tiers$;
 
 CREATE TABLE IF NOT EXISTS public.schema_migrations (
   filename TEXT PRIMARY KEY,

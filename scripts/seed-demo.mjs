@@ -230,6 +230,16 @@ async function ensureImages(session) {
   }
 }
 
+/** Send finished goods to the marketplace. Raw materials stay off it. */
+async function listForSale(session, definitions) {
+  const skus = new Set(definitions.map((p) => p.sku));
+  const { data } = await session.get('/products?limit=100');
+  for (const item of data.filter((p) => skus.has(p.sku) && !p.listed)) {
+    await session.call('PUT', `/products/${item.id}`, { listed: true });
+    log('new', `on marketplace: ${item.sku} (${session.label})`);
+  }
+}
+
 /** Put stock on the shelf by creating a batch (the API records the stock receipt itself). */
 async function receiveStock(session, productId, sku, quantity, batchNumber) {
   await session.post('/batches', {
@@ -379,6 +389,7 @@ async function main() {
 
   // Photos go on before anything is sold: a buyer's copy takes the pictures the product has when received.
   await ensureImages(manufacturer);
+  await listForSale(manufacturer, FINISHED);
 
   // 3. Wholesaler buys from the manufacturer; receiving creates the wholesaler's own stock.
   await placeOrders(WHOLESALE_ORDERS, wholesaler, manufacturer, mCatalog);
@@ -387,6 +398,7 @@ async function main() {
   const wCatalog = await ensureProducts(wholesaler, WHOLESALER_OWN);
   for (const own of WHOLESALER_OWN) await ensureStock(wholesaler, wCatalog, own.sku, own.sku === 'RICE-25KG' ? 60 : 300, 'OWN');
   await ensureImages(wholesaler); // retailers cannot edit products
+  await listForSale(wholesaler, [...FINISHED, ...WHOLESALER_OWN]);
   const allWholesaler = await wholesaler.get('/products?limit=100');
   const wholesaleBySku = new Map(allWholesaler.data.map((p) => [p.sku, p]));
 

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getMongo } from '../db/mongo.js';
+import { pool } from '../db/postgres.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -25,6 +26,16 @@ export async function notifyOrg(
   } catch (err) {
     logger.warn({ event: 'notification.failed', organizationId, error: String(err) }, 'Could not save notification');
   }
+}
+
+/** Tells the supplier of an order that the buyer did something with it. */
+export async function notifyOrderSeller(orderId: string, note: Parameters<typeof notifyOrg>[1]): Promise<void> {
+  // The claim or return is already saved, so a failed lookup must not turn it into an error.
+  const found = await pool.query<{ seller_organization_id: string; order_number: string }>(
+    'SELECT seller_organization_id, order_number FROM orders WHERE id = $1', [orderId],
+  ).catch((err: unknown) => logger.warn({ event: 'notification.failed', orderId, error: String(err) }, 'Could not look up the seller'));
+  const order = found?.rows[0];
+  if (order) await notifyOrg(order.seller_organization_id, { ...note, message: `Order ${order.order_number}: ${note.message}` });
 }
 
 /** What the other side of an order is told when its status changes. */

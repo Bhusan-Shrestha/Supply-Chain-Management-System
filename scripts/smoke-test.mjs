@@ -198,6 +198,12 @@ async function main() {
   check('the marketplace shows stock left and volume prices', listed.available >= 0 && listed.tiers.length > 0, JSON.stringify(listed));
   const tooMany = await w.post('/orders', { sellerOrganizationId: mOrg, buyerOrganizationId: wOrg, lines: [{ productId: flour.id, quantity: listed.available + 1 }], idempotencyKey: `${key}-s` });
   check('nobody can order more than is left', tooMany.status === 409, String(tooMany.status));
+  check('raw materials are not on the marketplace', !market.some((p) => p.sku === 'WHEAT-50KG'));
+  status(await m.put(`/products/${flour.id}`, { listed: false }), 200, 'the seller takes a product off the marketplace');
+  check('it disappears for buyers', !(await w.get('/reference/marketplace')).json.some((p) => p.id === flour.id));
+  const offShelf = await w.post('/orders', { sellerOrganizationId: mOrg, buyerOrganizationId: wOrg, lines: [{ productId: flour.id, quantity: 1 }], idempotencyKey: `${key}-off` });
+  check('and cannot be ordered', offShelf.status === 400, String(offShelf.status));
+  status(await m.put(`/products/${flour.id}`, { listed: true }), 200, 'and sends it back');
   const tracked = (await w.get(`/orders/${order.json.id}/tracking`)).json;
   check('tracking shows the order history and shipments', Array.isArray(tracked?.statusHistory) && tracked.statusHistory.length >= 1 && Array.isArray(tracked.shipments));
   status(await r.get(`/orders/${order.json.id}`), 404, 'a third company cannot read it');
@@ -392,6 +398,13 @@ async function main() {
   check('a review keeps the name its writer typed', (await w.get('/reviews')).json.data.some((x) => x.reviewerName === 'Smoke Writer'));
   const bought = (await r.get('/orders?limit=100')).json.data.find((o) => o.buyerOrganizationId === r.user.organization.id && ['Shipped', 'Received', 'Completed'].includes(o.status));
   const pickup = await r.post(`/orders/${bought?.id}/returns`, { reason: 'smoke pickup', pickupRequested: true });
+  check('the seller is told about the return', (await w.get('/live')).json.returns > 0);
+  await r.post('/notifications/read-all?section=returns', {});
+  status(await w.post(`/returns/${pickup.json?.id}/decide`, { decision: 'approve' }), 200, 'the seller approves the return');
+  check('the buyer is told the answer', (await r.get('/live')).json.returns > 0);
+  await w.post('/notifications/read-all?section=claims', {});
+  const claim = await r.post(`/orders/${bought?.id}/claims`, { reason: 'smoke claim' });
+  check('the seller is told about a claim', (await w.get('/live')).json.claims > 0, claim.text);
   check('a return keeps the pickup request', (await r.get('/returns')).json.find((x) => x.id === pickup.json?.id)?.pickupRequested === true, pickup.text);
 
   section('Email verification, password changes and account deletion');
