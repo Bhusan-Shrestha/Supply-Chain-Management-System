@@ -29,15 +29,15 @@ afterEach(() => {
 });
 
 describe('orderModel order visibility', () => {
-  it('scopes customer order lists to the authenticated creator', async () => {
+  it('scopes order lists with no organization to the authenticated creator', async () => {
     mockQuery
       .mockResolvedValueOnce({ rows: [{ total: '0' }] }) // COUNT query
       .mockResolvedValueOnce({ rows: [] }); // data query
 
-    await orderModel.listOrders('customer', null, 'customer-1', undefined, 50, 0);
+    await orderModel.listOrders('retailer', null, 'user-1', undefined, 50, 0);
 
     expect(mockQuery.mock.calls[0][0]).toContain('o.created_by = $1');
-    expect(mockQuery.mock.calls[0][1]).toEqual([ 'customer-1', 50, 0 ]);
+    expect(mockQuery.mock.calls[0][1]).toEqual([ 'user-1', 50, 0 ]);
   });
 
   it('does not return an order that belongs to another organization', async () => {
@@ -134,7 +134,7 @@ describe('orderModel.transitionStatus', () => {
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce({ rows: [{
         status: 'Pending', seller_organization_id: 'org-1',
-        buyer_organization_id: 'org-2', created_by: 'customer-1',
+        buyer_organization_id: 'org-2', created_by: 'user-1',
       }] });
 
     await expect(orderModel.transitionStatus(

@@ -153,7 +153,7 @@ describe('shipmentController', () => {
 
   describe('returnShipment', () => {
     it('returns a shipment to sender', async () => {
-      const req = makeReq({ params: { id: TEST_SHIPMENT_ID }, body: { reason: 'Customer refused' } });
+      const req = makeReq({ params: { id: TEST_SHIPMENT_ID }, body: { reason: 'Buyer refused' } });
       const res = makeRes();
       vi.mocked(shipmentModel.returnShipment).mockResolvedValue({ id: TEST_SHIPMENT_ID, status: 'returned' });
 

@@ -64,7 +64,7 @@ export const refreshRateLimiter = rateLimit({
 
 /**
  * Strict registration rate limiter: 5 requests per 1 minute per IP.
- * Applied to organization/customer registration endpoints.
+ * Applied to organization registration endpoints.
  */
 export const registerRateLimiter = rateLimit({
   store: rateLimitStore('rl:register:'),
