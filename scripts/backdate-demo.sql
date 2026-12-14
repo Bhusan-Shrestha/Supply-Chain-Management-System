@@ -44,4 +44,18 @@ UPDATE products p SET created_at = now() - ((n.i % 11) || ' days')::interval,
   expiry_date = current_date + (30 + (n.i * 23) % 340)::int
 FROM n WHERE p.id = n.id;
 
+-- The details around the products: categories, volume prices and recipes, over the same ten days.
+WITH n AS (SELECT id, row_number() OVER (ORDER BY name) AS i FROM categories WHERE organization_id IN (SELECT id FROM demo_org))
+UPDATE categories c SET created_at = now() - ((n.i % 11) || ' days')::interval FROM n WHERE c.id = n.id;
+WITH n AS (SELECT t.id, row_number() OVER (ORDER BY p.sku, t.min_quantity) AS i FROM price_tiers t JOIN products p ON p.id = t.product_id
+  WHERE p.organization_id IN (SELECT id FROM demo_org))
+UPDATE price_tiers t SET created_at = now() - ((n.i % 11) || ' days')::interval FROM n WHERE t.id = n.id;
+WITH n AS (SELECT id, row_number() OVER (ORDER BY id) AS i FROM boms WHERE organization_id IN (SELECT id FROM demo_org))
+UPDATE boms b SET created_at = now() - ((n.i % 11) || ' days')::interval FROM n WHERE b.id = n.id;
+
+-- Stock was last touched by its newest movement.
+UPDATE stock_balances b SET updated_at = m.at
+FROM (SELECT product_id, max(created_at) AS at FROM stock_movements GROUP BY product_id) m, products p
+WHERE b.product_id = m.product_id AND p.id = b.product_id AND p.organization_id IN (SELECT id FROM demo_org);
+
 COMMIT;

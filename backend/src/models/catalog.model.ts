@@ -459,6 +459,9 @@ export const catalogModel = {
       `DELETE FROM product_images WHERE id = $1 AND organization_id IS NOT DISTINCT FROM $2`,
       [imageId, orgId],
     );
+    // A buyer's copy of a product shares the file, so keep it while any row still points at it.
+    const shared = await pool.query('SELECT 1 FROM product_images WHERE object_name = $1 LIMIT 1', [objectName]);
+    if (shared.rowCount) return { id: imageId };
     // Best-effort delete from object storage
     try {
       await deleteObject(objectName);

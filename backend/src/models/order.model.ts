@@ -88,6 +88,12 @@ async function ensureBuyerProduct(client: PoolClient, sellerProductId: string, b
      RETURNING id`,
     [sellerProductId, buyerOrgId, randomUUID()],
   );
+  // The copy keeps the seller's photos. Both rows point at the same stored file.
+  await client.query(
+    `INSERT INTO product_images (product_id, organization_id, object_name, image_url, alt_text, sort_order, is_primary)
+     SELECT $2, $3, object_name, image_url, alt_text, sort_order, is_primary FROM product_images WHERE product_id = $1`,
+    [sellerProductId, created.rows[0]!.id, buyerOrgId],
+  );
   return created.rows[0]!.id;
 }
 
