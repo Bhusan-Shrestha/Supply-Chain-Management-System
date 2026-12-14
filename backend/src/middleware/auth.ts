@@ -106,6 +106,15 @@ export function notFound(req: Request, _res: Response, next: NextFunction): void
   next(err);
 }
 
+const PG_ERRORS: Record<string, { status: number; code: string; message: string }> = {
+  '22P02': { status: 400, code: 'invalid_value', message: 'One of the values is not in the right format' },
+  '22007': { status: 400, code: 'invalid_value', message: 'One of the dates is not valid' },
+  '22008': { status: 400, code: 'invalid_value', message: 'One of the dates is not valid' },
+  '22003': { status: 400, code: 'invalid_value', message: 'One of the numbers is too large' },
+  '23503': { status: 409, code: 'related_record', message: 'This refers to something that no longer exists, or is still in use' },
+  '23505': { status: 409, code: 'already_exists', message: 'That already exists' },
+};
+
 export function errorHandler(
   err: Error & { statusCode?: number; isOperational?: boolean; code?: string; title?: string; detail?: string; issues?: { path?: string; message?: string }[] },
   req: Request,
@@ -130,6 +139,10 @@ export function errorHandler(
     });
     return;
   }
+
+  // Bad input that only the database notices is the caller's fault, not a server crash.
+  const database = err.statusCode === undefined ? PG_ERRORS[err.code ?? ''] : undefined;
+  if (database) err = Object.assign(new Error(database.message), { statusCode: database.status, isOperational: true, code: database.code });
 
   const statusCode = err.statusCode ?? 500;
   const isOperational = err.isOperational ?? false;

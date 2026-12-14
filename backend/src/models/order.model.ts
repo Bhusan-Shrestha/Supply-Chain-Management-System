@@ -325,6 +325,11 @@ export const orderModel = {
            FROM order_lines WHERE order_id = $1`,
           [id],
         );
+        if (lines.rows.some((line) => (receivedQuantities.find((rq) => rq.productId === line.product_id)?.quantity ?? 0) > line.shipped_quantity)) {
+          throw Object.assign(new Error('Received quantity cannot be more than was shipped'), {
+            statusCode: 400, isOperational: true, code: 'over_received',
+          });
+        }
         let hasDiscrepancy = false;
         for (const line of lines.rows) {
           const received = receivedQuantities.find((rq) => rq.productId === line.product_id)?.quantity ?? 0;
@@ -344,7 +349,23 @@ export const orderModel = {
             [randomUUID(), id, fromStatus, 'Shipped', actor, actorId, actorName, 'Partial receipt - discrepancy reported, order remains in Shipped'],
           );
           await client.query('COMMIT');
+          await notifyOrg(currentOrder.seller_organization_id, {
+            title: `Order ${currentOrder.order_number} received short`,
+            message: reason ?? 'The buyer reported missing or damaged goods.',
+            link: `/orders/${id}`,
+          });
           return { id, status: 'Shipped', discrepancy: true };
+        }
+      }
+
+      if (status === 'Cancelled' || status === 'Rejected') {
+        const moving = await client.query(
+          `SELECT 1 FROM shipments WHERE order_id = $1 AND status IN ('dispatched', 'delivered')`, [id],
+        );
+        if (moving.rows.length) {
+          throw Object.assign(new Error('The goods are already on the way, so this order cannot be cancelled'), {
+            statusCode: 409, isOperational: true, code: 'goods_in_transit',
+          });
         }
       }
 
@@ -664,9 +685,15 @@ export const orderModel = {
 
   /** Claims and returns are the buyer's to open; the seller decides them. */
   async assertOrderBuyer(orderId: string, orgId: string | null) {
-    const result = await pool.query(`SELECT 1 FROM orders WHERE id = $1 AND buyer_organization_id = $2`, [orderId, orgId]);
-    if (result.rowCount === 0) {
+    const result = await pool.query<{ status: string }>(`SELECT status FROM orders WHERE id = $1 AND buyer_organization_id = $2`, [orderId, orgId]);
+    const order = result.rows[0];
+    if (!order) {
       throw Object.assign(new Error('Order not found, or you are not its buyer'), { statusCode: 404, isOperational: true });
+    }
+    if (!['Shipped', 'Received', 'Completed'].includes(order.status)) {
+      throw Object.assign(new Error('You can open a claim or return only after the order has been shipped'), {
+        statusCode: 409, isOperational: true, code: 'order_not_shipped',
+      });
     }
   },
 
@@ -698,7 +725,7 @@ export const orderModel = {
     const quantities = lines.map((l) => l.quantity);
 
     const result = await pool.query(
-      `SELECT p.id, p.sku, p.name, p.unit, p.vat_applicable,
+      `SELECT p.id, p.sku, p.name, p.unit, p.vat_applicable, p.moq,
               COALESCE(
                 (SELECT pt.unit_price
                  FROM price_tiers pt
@@ -720,6 +747,13 @@ export const orderModel = {
     if (missing.length > 0) {
       throw Object.assign(new Error(`Product not available from this seller: ${missing.join(', ')}`), {
         statusCode: 400, isOperational: true, code: 'invalid_product',
+      });
+    }
+
+    const small = result.rows.find((row) => (lines.find((l) => l.productId === row.id)?.quantity ?? 0) < Number(row.moq));
+    if (small) {
+      throw Object.assign(new Error(`The minimum order for ${String(small.name)} is ${String(small.moq)} ${String(small.unit)}`), {
+        statusCode: 400, isOperational: true, code: 'below_minimum_quantity',
       });
     }
 
@@ -806,15 +840,6 @@ export const orderModel = {
 
 
   /** Claims methods */
-  async createClaim(id: string, orderId: string, orgId: string | null, input: Record<string, unknown>) {
-    await pool.query(
-      `INSERT INTO claims (id, order_id, organization_id, status, reason, created_at)
-       VALUES ($1, $2, $3, 'pending', $4, NOW())`,
-      [id, orderId, orgId, input.reason],
-    );
-    return { id, orderId, status: 'pending', reason: input.reason, createdAt: new Date() };
-  },
-
   async listClaimsByOrder(orderId: string) {
     const result = await pool.query(`SELECT * FROM claims WHERE order_id = $1 ORDER BY created_at DESC`, [orderId]);
     return camelizeRows(result.rows);

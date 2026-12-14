@@ -20,7 +20,7 @@ function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => P
 const router: Router = Router();
 
 /** Change the signed-in user's password. Requires current password + new password. */
-router.post('/me/password', authenticate, requireAuth, asyncHandler(async (req: any, res: any) => {
+router.post('/me/password', authRateLimiter, authenticate, requireAuth, asyncHandler(async (req: any, res: any) => {
   const { currentPassword, newPassword } = z.object({
     currentPassword: z.string().min(1, 'Enter your current password'),
     newPassword: z.string().min(10, 'New password must be at least 10 characters').max(128),

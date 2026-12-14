@@ -60,6 +60,10 @@ const PRODUCT_SELECT = `
   ) pi ON true
 `;
 
+const duplicateTier = () => Object.assign(new Error('This product already has a price for that quantity. Edit it instead.'), {
+  statusCode: 409, isOperational: true, code: 'duplicate_price_tier',
+});
+
 export const catalogModel = {
   /** List products with optional org scope, search, pagination. */
   async listProducts(_userKind: string, orgId: string | null, search: string, limit: number, offset: number) {
@@ -228,6 +232,14 @@ export const catalogModel = {
   },
 
   async updatePriceTier(id: string, orgId: string | null, input: { minQuantity?: number; unitPrice?: string; active?: boolean }) {
+    if (input.minQuantity !== undefined) {
+      const clash = await pool.query(
+        `SELECT 1 FROM price_tiers WHERE id <> $1 AND min_quantity = $2
+           AND product_id = (SELECT product_id FROM price_tiers WHERE id = $1 AND organization_id = $3)`,
+        [id, input.minQuantity, orgId],
+      );
+      if (clash.rows.length) throw duplicateTier();
+    }
     const result = await pool.query(
       `UPDATE price_tiers SET min_quantity = COALESCE($3, min_quantity), unit_price = COALESCE($4, unit_price),
               active = COALESCE($5, active)
@@ -254,11 +266,15 @@ export const catalogModel = {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      await client.query(
+      const taken = await client.query(
         `UPDATE stock_balances sb SET on_hand = on_hand - $2, available = available - $2, updated_at = NOW()
          FROM batches b WHERE b.id = $1 AND sb.product_id = b.product_id AND sb.available >= $2`,
         [id, row.initial_quantity],
       );
+      if (row.initial_quantity > 0 && taken.rowCount === 0) {
+        await client.query('ROLLBACK');
+        return 'in_use';
+      }
       await client.query(`DELETE FROM stock_movements WHERE batch_id = $1`, [id]);
       await client.query(`DELETE FROM batches WHERE id = $1`, [id]);
       await client.query('COMMIT');
@@ -347,6 +363,11 @@ export const catalogModel = {
 
   /** Create a price tier. */
   async createPriceTier(id: string, orgId: string | null, input: Record<string, unknown>) {
+    const clash = await pool.query(
+      `SELECT 1 FROM price_tiers WHERE organization_id IS NOT DISTINCT FROM $1 AND product_id = $2 AND min_quantity = $3`,
+      [orgId, input.productId, input.minQuantity],
+    );
+    if (clash.rows.length) throw duplicateTier();
     const result = await pool.query(
       `INSERT INTO price_tiers (id, organization_id, product_id, min_quantity, unit_price, active)
        SELECT $1, $2, p.id, $4, $5, true

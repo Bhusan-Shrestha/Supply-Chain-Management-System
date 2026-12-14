@@ -258,9 +258,12 @@ export const productController = {
     const { productId, batchNumber, manufacturingDate, expiryDate, initialQuantity } = z.object({
       productId: z.string().uuid(),
       batchNumber: z.string().min(1).max(50),
-      manufacturingDate: z.string().optional(),
-      expiryDate: z.string().optional(),
+      // A date input left empty arrives as ''.
+      manufacturingDate: z.union([z.literal('').transform(() => undefined), z.string().date()]).optional(),
+      expiryDate: z.union([z.literal('').transform(() => undefined), z.string().date()]).optional(),
       initialQuantity: z.number().int().min(0),
+    }).refine((b) => !b.manufacturingDate || !b.expiryDate || b.expiryDate >= b.manufacturingDate, {
+      message: 'Expiry date cannot be before the manufacturing date', path: ['expiryDate'],
     }).parse(req.body);
     const id = crypto.randomUUID();
     const orgId = req.user?.organizationId ?? null;

@@ -26,6 +26,10 @@ const mockReserveOrderStock = vi.hoisted(() => vi.fn());
 const mockNextOrderNumber = vi.hoisted(() => vi.fn());
 const mockAssertOrderParty = vi.hoisted(() => vi.fn());
 
+vi.mock('../models/claim.model.js', () => ({
+  claimModel: { create: mockCreateClaim },
+}));
+
 vi.mock('../models/order.model.js', () => ({
   orderModel: {
     listOrders: mockListOrders,

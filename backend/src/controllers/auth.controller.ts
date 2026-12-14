@@ -246,7 +246,12 @@ export const authController = {
     await organizationModel.create(orgId, organization.name, organization.type, organization.panVat,
       organization.mobile ?? null, organization.address ?? {});
     // Org admin is not verified until they verify email; not approved until org is approved
-    await authModel.createOrgUser(userId, orgId, admin.name, admin.email, passwordHash, ORGANIZATION_PERMISSIONS, organization.type, Boolean(google), admin.mobile);
+    try {
+      await authModel.createOrgUser(userId, orgId, admin.name, admin.email, passwordHash, ORGANIZATION_PERMISSIONS, organization.type, Boolean(google), admin.mobile);
+    } catch (err) {
+      await organizationModel.remove(orgId);
+      throw err;
+    }
 
     if (google) return void res.status(201).json({ status: 'pending', emailVerificationRequired: false });
 

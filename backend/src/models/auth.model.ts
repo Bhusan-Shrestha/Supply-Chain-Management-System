@@ -58,9 +58,8 @@ export const authModel = {
   async recordFailedAttempt(userId: string): Promise<void> {
     await pool.query(
       `UPDATE users
-         SET failed_attempts = failed_attempts + 1,
-             locked_until = CASE WHEN failed_attempts + 1 >= 5
-               THEN NOW() + interval '15 minutes' ELSE NULL END
+         SET failed_attempts = CASE WHEN locked_until < NOW() THEN 1 ELSE failed_attempts + 1 END,
+             locked_until = CASE WHEN failed_attempts + 1 >= 5 AND (locked_until IS NULL OR locked_until >= NOW()) THEN NOW() + interval '15 minutes' ELSE NULL END
          WHERE id = $1`,
       [userId],
     );

@@ -172,6 +172,27 @@ describe('orderModel.transitionStatus', () => {
     expect(reservationCalls).toHaveLength(0);
   });
 
+  it('does not cancel an order whose goods are already on the way', async () => {
+    mockQuery
+      .mockResolvedValueOnce(undefined) // BEGIN
+      .mockResolvedValueOnce({ rows: [{
+        status: 'Processing', seller_organization_id: 'org-1', buyer_organization_id: 'org-2', created_by: 'u1',
+      }] })
+      .mockResolvedValueOnce({ rows: [{}] }); // a dispatched shipment
+
+    await expect(orderModel.transitionStatus(
+      'order-1', 'Cancelled', 'Processing', 'buyer', 'u2', 'Bob', null, 'org-2',
+    )).rejects.toMatchObject({ statusCode: 409, code: 'goods_in_transit' });
+    expect(mockQuery).toHaveBeenCalledWith('ROLLBACK');
+  });
+
+  it('refuses an order below the minimum order quantity', async () => {
+    mockQuery.mockResolvedValue({ rows: [{ id: 'p1', name: 'Flour', unit: 'kg', moq: 10, unit_price: '5.00', vat_applicable: false }] });
+
+    await expect(orderModel.priceOrderLines('org-1', [{ productId: 'p1', quantity: 9 }]))
+      .rejects.toMatchObject({ statusCode: 400, code: 'below_minimum_quantity' });
+  });
+
   it('releases stock reservations when transitioning to Cancelled', async () => {
     mockQuery
       .mockResolvedValueOnce(undefined) // BEGIN
@@ -179,6 +200,7 @@ describe('orderModel.transitionStatus', () => {
         status: 'Processing', seller_organization_id: 'org-1',
         buyer_organization_id: 'org-2', created_by: 'u1',
       }] }) // current status and party check
+      .mockResolvedValueOnce({ rows: [] }) // no shipment on the way
       .mockResolvedValueOnce({ rowCount: 1 }) // UPDATE
       .mockResolvedValueOnce(undefined) // history insert
       .mockResolvedValueOnce({ rows: [{
