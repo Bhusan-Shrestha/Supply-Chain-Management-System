@@ -2,30 +2,23 @@
 
 ## Overview
 
-SCMS (Supply Chain Management System) is a modular monolith application for managing supply chain operations across organizations. It supports organizations at different tiers (manufacturers, wholesalers, retailers) trading goods along the supply chain with full auditability, inventory tracking, and real-time communication.
+SCMS (Supply Chain Management System) is a modular monolith application for managing supply chain operations across organizations. It supports organizations at different tiers (manufacturers, wholesalers, retailers) trading goods along the supply chain with inventory tracking, order tracking, chat and notifications.
+
+Live: https://scms.bhusanshrestha.com.np
 
 ## Architecture
 
-**Backend:** Express 5 modular monolith with:
-- Raw SQL (pg pool) over PostgreSQL — transactional business data
-- MongoDB — notifications
-
-**Frontend:** Next.js App Router with TypeScript, Tailwind CSS, shadcn/ui, TanStack Query, React Hook Form + Zod.
-
-**Architecture decisions (ADR):**
-- ADR-001: Modular monolith (not microservices)
-- ADR-002: Domain boundaries under `app/modules/` with explicit interfaces
-- ADR-003: PostgreSQL source of truth for transactional data
+Three tiers: a Next.js front end, one Express 5 API, and PostgreSQL (business data) with MongoDB (notifications, order events). Diagram, roles and trade rules: [docs/SCMS_TECHNOLOGY_ARCHITECTURE.md](./docs/SCMS_TECHNOLOGY_ARCHITECTURE.md).
 
 ## Local Development
 
 ### Prerequisites
-- **pnpm v12.18.0**
+- **Node.js 22+** and **pnpm**
 - Docker and Docker Compose (for local development)
 
 ### 1. Install
 
-```powershell
+```bash
 pnpm install
 ```
 
@@ -33,10 +26,10 @@ pnpm install
 
 Copy the example environment files:
 
-```powershell
-Copy-Item .env.example .env
-Copy-Item backend/.env.example backend/.env
-Copy-Item frontend/.env.example frontend/.env
+```bash
+cp .env.example .env
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
 ```
 
 Edit the values as needed for your environment.
@@ -71,15 +64,15 @@ scms/
 ├── backend/                 # Express 5 API and PostgreSQL migrations
 ├── frontend/                # Next.js App Router application
 ├── packages/schemas/        # Shared Zod schemas
-├── docs/                    # Requirements, architecture, API spec, project updates
+├── docs/                    # Architecture, endpoints, accounts, deployment
 └── docker-compose.yml       # Local development services
 ```
 
 ## API
 
-All endpoints are used by the web app. The full list with the permission each needs is in [docs/endpoints.md](./docs/endpoints.md) (generated from the route files), and a partial OpenAPI summary is in `docs/openapi.json`.
+All endpoints are used by the web app. The full list with the permission each needs is in [docs/endpoints.md](./docs/endpoints.md) (generated from the route files).
 
-Main areas: sign in and sessions, organizations and profile, catalog (products, item types, categories, batches, price tiers), inventory and stock reservations, orders (cart, status flow, claims, returns), shipments, production and bills of materials, notifications, reports (PDF and Excel exports), reference data and addresses.
+Main areas: sign in and sessions, organizations and profile, catalog (products, item types, categories, batches, price tiers), inventory and stock reservations, orders (cart, status flow, claims, returns), shipments, production and bills of materials, notifications, chat, reports (PDF and Excel exports), reference data and addresses.
 
 Rules worth knowing:
 - Who may sell to whom is fixed (manufacturer to manufacturer or wholesaler, wholesaler to wholesaler or retailer). There is no API to change it; `GET /api/v1/trade-rules` only lists it.

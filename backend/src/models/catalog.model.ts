@@ -191,9 +191,9 @@ export const catalogModel = {
   /** List categories. */
   async listCategories(orgId: string | null) {
     const result = await pool.query(
-      `SELECT id, name, description, active, created_at,
-              (organization_id IS NOT NULL AND organization_id IS NOT DISTINCT FROM $1) AS mine
-       FROM categories ORDER BY name`,
+      `SELECT c.id, c.name, c.description, c.active, c.created_at, o.name AS organization_name,
+              (c.organization_id IS NOT NULL AND c.organization_id IS NOT DISTINCT FROM $1) AS mine
+       FROM categories c LEFT JOIN organizations o ON o.id = c.organization_id ORDER BY c.name`,
       [orgId],
     );
     const rows = camelizeRows(result.rows);
@@ -220,9 +220,11 @@ export const catalogModel = {
   },
 
   async deleteCategory(id: string, orgId: string | null) {
-    await pool.query(`UPDATE products SET category_id = NULL WHERE category_id = $1 AND organization_id = $2`, [id, orgId]);
     const result = await pool.query(`DELETE FROM categories WHERE id = $1 AND organization_id = $2`, [id, orgId]);
-    return (result.rowCount ?? 0) > 0;
+    if (!result.rowCount) return false;
+    // Buyers' copies of a product keep the seller's category id, so clear it for everyone.
+    await pool.query(`UPDATE products SET category_id = NULL WHERE category_id = $1`, [id]);
+    return true;
   },
 
   async updatePriceTier(id: string, orgId: string | null, input: { minQuantity?: number; unitPrice?: string; active?: boolean }) {

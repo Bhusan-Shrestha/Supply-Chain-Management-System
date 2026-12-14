@@ -9,6 +9,7 @@ import {
   Layers,
   LayoutDashboard,
   MapPin,
+  MessageSquare,
   Package,
   Percent,
   Scale,
@@ -53,6 +54,7 @@ export const NAV: NavGroup[] = [
         href: '/dashboard',
         kinds: ALL_KINDS,
       },
+      { id: 'chat', label: 'Chat', icon: MessageSquare, href: '/chat', kinds: ALL_KINDS },
     ],
   },
   {
