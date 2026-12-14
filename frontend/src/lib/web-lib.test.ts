@@ -1,3 +1,4 @@
+import { pageOf } from '@/components/pager';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { uuidv7, type SessionResponse } from '@scms/schemas';
 import { api } from './api';
@@ -120,6 +121,20 @@ describe('rawRequest', () => {
       status: 429,
       code: 'rate_limited',
     });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it('retries a read that hits a waking server, but never a write', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('<html>Bad gateway</html>', { status: 502 }))
+      .mockResolvedValue(json({ ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { z } = await import('zod');
+    await expect(rawRequest('/x', {}, z.object({ ok: z.boolean() }))).resolves.toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    fetchMock.mockReset().mockResolvedValue(new Response('', { status: 502 }));
+    await expect(rawRequest('/x', { method: 'POST', body: {} })).rejects.toMatchObject({ status: 502 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
   it('rejects a response that does not match the schema', async () => {
@@ -255,7 +270,7 @@ describe('navigation by permission', () => {
   it('always offers the dashboard and the account page, and marks unbuilt screens as soon', () => {
     const groups = visibleNav(user('retailer', []));
     const flat = groups.flatMap((g) => g.items);
-    expect(flat.map((i) => i.label)).toEqual(['Dashboard', 'Account']);
+    expect(flat.map((i) => i.label)).toEqual(['Dashboard', 'Chat', 'Account']);
     const all = visibleNav(user('retailer', ['order.view'], org('retailer'))).flatMap(
       (g) => g.items,
     );
@@ -301,5 +316,14 @@ describe('small helpers', () => {
     expect(formatNpr('abc')).toBe('');
     expect(initials('Sita Kumari Sharma')).toBe('SS');
     expect(initials('  bhushan ')).toBe('B');
+  });
+});
+
+describe('pageOf', () => {
+  it('slices and clamps the page', () => {
+    const items = Array.from({ length: 23 }, (_, i) => i);
+    expect(pageOf(items, 3, 10)).toEqual({ rows: [20, 21, 22], page: 3, pages: 3 });
+    expect(pageOf(items.slice(0, 4), 3, 10).page).toBe(1);
+    expect(pageOf([], 1, 10)).toEqual({ rows: [], page: 1, pages: 1 });
   });
 });

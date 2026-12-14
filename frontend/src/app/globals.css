@@ -259,3 +259,7 @@ main table td:last-child {
     scroll-behavior: auto !important;
   }
 }
+
+html:has(#top) {
+  scroll-behavior: smooth;
+}

@@ -1,7 +1,6 @@
 # SCMS API endpoint reference
 
-Generated from `backend/src/routes`. Every endpoint here is called by the frontend; unused ones were removed.
-API base: `http://localhost:4000` (or `/api/v1` through the frontend at port 3000). "signed in" means a valid access token; a permission means the user must also hold it.
+Generated from `backend/src/routes`. API base: `http://localhost:4000` (or `/api/v1` through the frontend at port 3000). "signed in" means a valid access token; a permission means the user must also hold it.
 
 ## Sign in and accounts
 
@@ -24,6 +23,7 @@ API base: `http://localhost:4000` (or `/api/v1` through the frontend at port 300
 |---|---|---|
 | POST | `/api/v1/me/password` | signed in |
 | PUT | `/api/v1/me` | signed in (changing the email also needs `currentPassword`) |
+| POST | `/api/v1/me/delete` | signed in, confirms the password |
 
 ## Organizations
 
@@ -176,15 +176,26 @@ API base: `http://localhost:4000` (or `/api/v1` through the frontend at port 300
 | GET | `/api/v1/reference/districts` | signed in |
 | GET | `/api/v1/reference/marketplace` | signed in |
 | GET | `/api/v1/addresses` | signed in |
-| POST | `/api/v1/addresses` | signed in |
-| PUT | `/api/v1/addresses/:id` | signed in |
-| DELETE | `/api/v1/addresses/:id` | signed in |
+| POST | `/api/v1/addresses` | `address.manage` |
+| PUT | `/api/v1/addresses/:id` | `address.manage` |
+| DELETE | `/api/v1/addresses/:id` | `address.manage` |
 
 ## Trade rules (read only)
 
 | Method | Path | Who |
 |---|---|---|
 | GET | `/api/v1/trade-rules` | signed in |
+
+## Chat
+
+| Method | Path | Who |
+|---|---|---|
+| GET | `/api/v1/chat/people` | signed in |
+| GET | `/api/v1/chat/conversations` | signed in |
+| GET | `/api/v1/chat/messages/:userId` | signed in |
+| POST | `/api/v1/chat/messages/:userId` | signed in |
+| GET | `/api/v1/chat/products` | signed in |
+| GET | `/api/v1/chat/products/:productId` | signed in |
 
 ## Health
 

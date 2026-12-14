@@ -31,6 +31,7 @@ import bomRoutes from './routes/boms.js';
 import productionRoutes from './routes/production.js';
 import settingsRoutes from './routes/settings.js';
 import fileRoutes from './routes/files.js';
+import chatRoutes from './routes/chat.js';
 
 export async function buildApp(): Promise<express.Application> {
   await connectMongo();
@@ -122,6 +123,7 @@ export async function buildApp(): Promise<express.Application> {
   app.use('/api/v1', bomRoutes);
   app.use('/api/v1', productionRoutes);
   app.use('/api/v1', fileRoutes);
+  app.use('/api/v1', chatRoutes);
 
   app.use(notFound);
   app.use(errorHandler);
