@@ -20,7 +20,7 @@ export type OrderActor = 'seller' | 'buyer' | 'system';
 
 export interface TransitionRule {
   actor: OrderActor;
-  /** Permission the acting user needs. The customer has it implicitly. */
+  /** Permission the acting user needs. */
   permission?: Permission;
 }
 
@@ -92,7 +92,7 @@ export const orderSchema = z.strictObject({
   sellerOrganizationId: uuidSchema,
   sellerOrganizationType: z.enum(['manufacturer', 'wholesaler', 'retailer']),
   buyerOrganizationId: uuidSchema.nullable(),
-  buyerOrganizationType: z.enum(['manufacturer', 'wholesaler', 'retailer', 'customer']).optional(),
+  buyerOrganizationType: z.enum(['manufacturer', 'wholesaler', 'retailer']).optional(),
   status: z.enum(ORDER_STATUSES),
   lines: z.array(orderLineSchema),
   subtotal: z.string().regex(/^\d+\.\d{2}$/),
@@ -145,7 +145,6 @@ export const dashboardSchema = z.strictObject({
   totalOrders: z.number().int().min(0),
   totalRevenue: z.string().regex(/^\d+\.\d{2}$/),
   totalProfit: z.string().regex(/^\d+\.\d{2}$/),
-  totalCustomers: z.number().int().min(0),
   totalProducts: z.number().int().min(0),
   createdAt: isoDateTimeSchema,
 });
@@ -156,7 +155,7 @@ export const exportSchema = z.strictObject({
   id: uuidSchema,
   organizationId: uuidSchema,
   type: z.enum(['pdf', 'excel']),
-  reportType: z.enum(['orders', 'inventory', 'customers', 'payments']),
+  reportType: z.enum(['orders', 'inventory', 'payments']),
   status: z.enum(['pending', 'processing', 'completed', 'failed']),
   downloadUrl: z.string().optional(),
   expiresAt: isoDateTimeSchema.optional(),
@@ -167,7 +166,7 @@ export type Export = z.infer<typeof exportSchema>;
 export const createExportSchema = z.strictObject({
   organizationId: uuidSchema,
   type: z.enum(['pdf', 'excel']),
-  reportType: z.enum(['orders', 'inventory', 'customers', 'payments']),
+  reportType: z.enum(['orders', 'inventory', 'payments']),
 });
 
 /** Notification schema. */

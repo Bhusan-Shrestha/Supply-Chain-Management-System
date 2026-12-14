@@ -280,7 +280,7 @@ describe('small helpers', () => {
       '/\\evil',
       'javascript:alert(1)',
       '/login',
-      '/register/customer',
+      '/register/organization',
       null,
       '',
       'orders',

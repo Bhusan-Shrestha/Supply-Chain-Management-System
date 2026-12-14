@@ -21,7 +21,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
         <Logo />
         <div className="my-auto max-w-md py-8 2xl:py-12">
           <h2 className="font-display text-4xl xl:text-5xl 2xl:text-6xl">
-            Every order, tracked from manufacturer to customer.
+            Every order, tracked from manufacturer to retailer.
           </h2>
           <p className="mt-5 text-lg text-spruce-soft">
             Orders, stock, and shipments for the whole chain, in one place.
