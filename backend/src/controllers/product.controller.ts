@@ -242,6 +242,19 @@ export const productController = {
     res.status(204).end();
   },
 
+  async updateBatch(req: Request, res: Response) {
+    const input = z.object({
+      batchNumber: z.string().trim().min(1).max(50),
+      expiryDate: z.union([z.literal('').transform(() => null), z.string().date()]).nullable(),
+      initialQuantity: z.number().int().positive(),
+    }).parse(req.body);
+    const result = await catalogModel.updateBatch(req.params.id as string, req.user?.organizationId ?? null, input);
+    if (result === 'not_found') throw Object.assign(new Error('Batch not found'), { statusCode: 404, isOperational: true });
+    if (result === 'in_use') throw Object.assign(new Error('Part of this batch was already moved or sold, so its quantity cannot change'), { statusCode: 409, isOperational: true, code: 'batch_in_use' });
+    if (result === 'bad_expiry') throw Object.assign(new Error('Expiry date cannot be before the manufacturing date'), { statusCode: 400, isOperational: true });
+    res.json({ id: req.params.id, ...input });
+  },
+
   async removeBatch(req: Request, res: Response) {
     const result = await catalogModel.deleteBatch(req.params.id as string, req.user?.organizationId ?? null);
     if (result === 'not_found') throw Object.assign(new Error('Batch not found'), { statusCode: 404, isOperational: true });

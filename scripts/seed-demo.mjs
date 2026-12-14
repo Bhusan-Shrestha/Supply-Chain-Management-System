@@ -339,6 +339,12 @@ async function main() {
     if (!categories.some((c) => c.name === name)) await tolerant(`category ${name}`, () => manufacturer.post('/categories', { name, description: `${name} products`, active: true }));
   }
 
+  // A company can edit only its own categories, so the wholesaler gets some too.
+  const { data: own } = await wholesaler.get('/categories');
+  for (const name of ['Household goods', 'Groceries']) {
+    if (!own.some((c) => c.name === name)) await tolerant(`category ${name}`, () => wholesaler.post('/categories', { name, description: `${name} we resell`, active: true }));
+  }
+
   // 2. Manufacturer: raw materials, finished goods, stock, BOMs, production, price tiers.
   const mCatalog = await ensureProducts(manufacturer, [...RAW, ...FINISHED]);
   for (const raw of RAW) await ensureStock(manufacturer, mCatalog, raw.sku, 1000, 'RAW');

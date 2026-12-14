@@ -136,6 +136,14 @@ async function main() {
   status(batch, 201, 'batch created');
   const after = (await m.get('/stock/balances')).json.find((b) => b.productId === wheat.id);
   check('creating a batch adds its stock once', Number(after.onHand) === Number(before.onHand) + 7, `${before.onHand} -> ${after.onHand}`);
+  const edit = { batchNumber: `SMOKE-E-${Date.now()}`, expiryDate: '2028-01-01', initialQuantity: 9 };
+  status(await m.put(`/batches/${batch.json.id}`, edit), 200, 'batch edited');
+  const grown = (await m.get('/stock/balances')).json.find((b) => b.productId === wheat.id);
+  check('editing the quantity moves the stock by the difference', Number(grown.onHand) === Number(before.onHand) + 9, `${before.onHand} -> ${grown.onHand}`);
+  const saved = (await m.get('/batches')).json.find((b) => b.id === batch.json.id);
+  check('the new number, quantity and date are saved', saved.batchNumber === edit.batchNumber && saved.remainingQuantity === 9 && saved.expiryDate?.startsWith('2028-01-01'), JSON.stringify(saved));
+  status(await m.put(`/batches/${batch.json.id}`, { ...edit, expiryDate: '2026-01-01' }), 400, 'an expiry before manufacture is refused on edit');
+  status(await w.put(`/batches/${batch.json.id}`, edit), 404, "another company cannot edit the batch");
   status(await m.del(`/batches/${batch.json.id}`), 204, 'untouched batch can be deleted');
   const back = (await m.get('/stock/balances')).json.find((b) => b.productId === wheat.id);
   check('deleting it takes the stock back', Number(back.onHand) === Number(before.onHand), `${back.onHand}`);

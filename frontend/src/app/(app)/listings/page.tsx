@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Store } from 'lucide-react';
+import { Edit2, Plus, Store } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { ProductThumb } from '@/components/product-thumb';
 import { Alert } from '@/components/ui/alert';
@@ -11,15 +11,18 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Sheet } from '@/components/ui/sheet';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { RequirePermission } from '@/features/auth/guards';
-import { loadSellable, type Sellable } from '@/features/cart/send-to-marketplace';
+import { loadSellable, SendToMarketplace, type Sellable } from '@/features/cart/send-to-marketplace';
 import { api } from '@/lib/api';
 import { formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
+import { useCan } from '@/providers/auth';
 import { useLiveRefresh } from '@/providers/live';
 
 function Listings() {
   const [items, setItems] = useState<Sellable[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const canCreate = useCan('product.create');
 
   const load = useCallback(async () => {
     try {
@@ -48,13 +51,20 @@ function Listings() {
       <PageHeader
         title="My listings"
         description="What you are selling on the marketplace. Stock goes down only when someone buys."
-        actions={<Button variant="secondary" asChild><Link href="/marketplace">Back to marketplace</Link></Button>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setAdding(true)}><Plus className="mr-1.5 size-4" /> Add item</Button>
+            {canCreate && <Button variant="secondary" asChild><Link href="/products?new=1">New product</Link></Button>}
+            <Button variant="secondary" asChild><Link href="/marketplace">Back to marketplace</Link></Button>
+          </div>
+        }
       />
+      {adding && <SendToMarketplace onClose={() => setAdding(false)} onSent={() => { setAdding(false); void load(); }} />}
       {failure && <Alert tone="danger" className="mb-4">{failure}</Alert>}
       {!items ? (
         <ListSkeleton label="Loading your listings…" />
       ) : items.length === 0 ? (
-        <EmptyState icon={Store} title="You are not selling anything yet">Use “Add item” on the marketplace.</EmptyState>
+        <EmptyState icon={Store} title="You are not selling anything yet">Use “Add item” above.</EmptyState>
       ) : (
         <Sheet className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -84,7 +94,12 @@ function Listings() {
                   <td className="px-5 py-3 text-right">{p.reserved.toLocaleString()}</td>
                   <td className="px-5 py-3 text-right font-semibold">{p.available.toLocaleString()}</td>
                   <td className="px-5 py-3 text-right">
-                    <Button size="sm" variant="secondary" onClick={() => void remove(p.id)}>Remove</Button>
+                    <div className="flex justify-end gap-2">
+                      <Button size="sm" variant="secondary" asChild>
+                        <Link href={`/products?edit=${p.id}` as never}><Edit2 className="mr-1 size-3" /> Edit</Link>
+                      </Button>
+                      <Button size="sm" variant="secondary" onClick={() => void remove(p.id)}>Remove</Button>
+                    </div>
                   </td>
                 </tr>
               ))}

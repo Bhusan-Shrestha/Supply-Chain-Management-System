@@ -28,6 +28,7 @@ router.put('/categories/:id', authenticate, requireAuth, requirePermission('prod
 router.delete('/categories/:id', authenticate, requireAuth, requirePermission('product.delete'), asyncHandler(productController.removeCategory.bind(productController)));
 router.put('/price-tiers/:id', authenticate, requireAuth, requirePermission('product.update'), asyncHandler(productController.updatePriceTier.bind(productController)));
 router.delete('/price-tiers/:id', authenticate, requireAuth, requirePermission('product.delete'), asyncHandler(productController.removePriceTier.bind(productController)));
+router.put('/batches/:id', authenticate, requireAuth, requirePermission('batch.manage'), asyncHandler(productController.updateBatch.bind(productController)));
 router.delete('/batches/:id', authenticate, requireAuth, requirePermission('batch.manage'), asyncHandler(productController.removeBatch.bind(productController)));
 
 router.get('/batches', authenticate, requireAuth, requirePermission('product.view'), asyncHandler(productController.listBatches.bind(productController)));
