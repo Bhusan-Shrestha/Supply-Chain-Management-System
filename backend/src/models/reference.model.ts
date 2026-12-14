@@ -20,15 +20,20 @@ export const referenceModel = {
   },
 
 
-  /** Public marketplace products. */
-  async listMarketplace() {
+  /** Products this organization may buy: verified sellers allowed by the trade rules. */
+  async listMarketplace(buyerOrgId: string | null) {
     const result = await pool.query(
       `SELECT p.id, p.sku, p.name, p.unit, p.price, p.moq, p.vat_applicable,
                p.organization_id, p.item_type, p.expiry_date,
                o.name AS organization_name, o.type AS organization_type
-        FROM products p JOIN organizations o ON p.organization_id = o.id
-        WHERE p.active = true AND o.verified = true
+        FROM products p
+        JOIN organizations o ON p.organization_id = o.id
+        JOIN organizations buyer ON buyer.id = $1
+        JOIN trade_rules tr ON tr.seller_organization_type = o.type
+          AND tr.buyer_organization_type = buyer.type AND tr.allowed
+        WHERE p.active = true AND o.verified = true AND o.id <> buyer.id
         ORDER BY p.created_at DESC LIMIT 500`,
+      [buyerOrgId],
     );
     return camelizeRows(result.rows);
   },

@@ -26,6 +26,9 @@ router.post('/auth/login', authController.login);
 router.post('/auth/refresh', authController.refresh);
 router.post('/auth/logout', authController.logout);
 
+router.get('/auth/google', authController.googleConfig);
+router.post('/auth/google', authRateLimiter, authController.googleSignIn);
+
 // Public registration
 router.post('/auth/register/organization', authController.registerOrganization);
 

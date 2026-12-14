@@ -1,0 +1,44 @@
+# Free deployment
+
+Frontend on Vercel, API on Render, Postgres on Neon, MongoDB on Atlas, Redis on Upstash, files on
+Backblaze B2, email on Resend, DNS on Cloudflare. Pick the Singapore region everywhere it is offered.
+
+## Steps
+
+1. **Neon**: create a project, copy the pooled connection string. The backend creates the tables on
+   its first start. To do it yourself instead, paste all of `backend/migrations/001_init.sql` into
+   the Neon SQL Editor and run it once on the empty database.
+2. **MongoDB Atlas**: create an M0 cluster and a database user. Under Network Access allow
+   `0.0.0.0/0` (Render free has no fixed IP), so use a long random password.
+3. **Backblaze B2**: create a **private** bucket, then an application key with Read and Write on it.
+4. **Resend**: verify your domain and create an API key. Without a verified domain, new
+   organizations cannot receive the verification email.
+5. **Upstash**: create a Redis database and copy the `rediss://` URL into `REDIS_URL`. Optional:
+   without it, login limits are counted in memory and reset when Render sleeps.
+6. **Google sign-in** (optional): Google Cloud > Credentials > OAuth client ID, type Web. Add your
+   Vercel address under Authorized JavaScript origins, and put the client ID in `GOOGLE_CLIENT_ID`
+   on Render. No client secret or redirect URI is needed.
+7. **Cloudflare**: DNS for your domain only. Add the records Resend and Vercel ask for.
+8. Fill the `<...>` parts of `backend/.env.render` and `frontend/.env.vercel`. A fresh clone does not
+   have them (they are gitignored): use the variable table below.
+9. **Render**: New > Web Service from this repo. Language Docker, Dockerfile path `backend/Dockerfile`,
+   **leave Root Directory empty** (the build reads files from the repo root), health check path `/health/ready`. Import `backend/.env.render`.
+   Database migrations run by themselves at start.
+10. **Vercel**: import the repo, root directory `frontend` (keep "Include source files outside of the Root Directory" on, the
+   default: the frontend uses `packages/schemas`), import `frontend/.env.vercel`.
+11. Put the final Vercel address into `FRONTEND_URL` and `CORS_ORIGIN` on Render and redeploy.
+
+## Variables
+
+| Where | Variables |
+| --- | --- |
+| Render | `NODE_ENV=production`, `TRUST_PROXY`, `DATABASE_URL`, `MONGODB_URL`, `JWT_SECRET` (32+ random characters), `JWT_ISSUER`, `JWT_AUDIENCE`, `FRONTEND_URL`, `CORS_ORIGIN`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `FROM_EMAIL`, `REDIS_URL`, `GOOGLE_CLIENT_ID`, `MINIO_ENDPOINT`, `MINIO_PORT`, `MINIO_USE_SSL`, `MINIO_REGION`, `MINIO_BUCKET`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` |
+| Vercel | `GATEWAY_URL` |
+
+## After the first deploy
+
+- Render free sleeps after 15 minutes without traffic; the first request then takes about a minute.
+- `TRUST_PROXY` decides which address the rate limits count. Make a few wrong logins and check the
+  `rate_limit_exceeded` log on Render: the `ip` should be yours. If it is a proxy address, raise the
+  number by one. Never set it higher than needed, or visitors can fake their address.
+- Do not set `SEED_DEMO_USERS` in production.

@@ -12,7 +12,6 @@ const UPLOAD_PURPOSES = [
   'registration_document',
   'payment_qr',
   'payment_proof',
-  'chat_attachment',
   'delivery_photo',
   'return_photo',
 ] as const;

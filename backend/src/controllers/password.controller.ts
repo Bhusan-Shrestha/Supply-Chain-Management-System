@@ -19,7 +19,7 @@ export const passwordController = {
       return res.json({ message: 'If the account exists, a verification link has been sent.' });
     }
     if (user.verified) {
-      return res.json({ message: 'Email already verified.' });
+      return res.json({ message: 'If the account exists, a verification link has been sent.' });
     }
     const token = await signEmailVerificationToken(user.id, user.email);
     const tokenHash = createHash('sha256').update(token).digest('hex');
@@ -30,7 +30,7 @@ export const passwordController = {
     } catch {
       // Email delivery failure should not block verification
     }
-    res.json({ message: 'Verification link sent.' });
+    res.json({ message: 'If the account exists, a verification link has been sent.' });
   },
 
   /** Verify email with token. */
@@ -64,7 +64,7 @@ export const passwordController = {
       return res.json({ message: 'If the account exists, a reset link has been sent.' });
     }
     if (!user.verified) {
-      return res.json({ message: 'Please verify your email first.' });
+      return res.json({ message: 'If the account exists, a reset link has been sent.' });
     }
     const token = await signPasswordResetToken(user.id, user.email);
     const tokenHash = createHash('sha256').update(token).digest('hex');
@@ -76,7 +76,7 @@ export const passwordController = {
     } catch {
       // Email delivery failure should not block password reset
     }
-    res.json({ message: 'Password reset link sent.' });
+    res.json({ message: 'If the account exists, a reset link has been sent.' });
   },
 
   /** Reset password with token. */

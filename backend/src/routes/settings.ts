@@ -44,9 +44,10 @@ router.post('/me/password', authenticate, requireAuth, asyncHandler(async (req: 
 
 /** Update the signed-in user's profile (name, email, phone). */
 router.put('/me', authenticate, requireAuth, asyncHandler(async (req: any, res: any) => {
-  const { name, email, phone } = z.object({
+  const { name, email, phone, currentPassword } = z.object({
     name: z.string().min(1).max(120).optional(),
     email: z.string().email().optional(),
+    currentPassword: z.string().max(128).optional(),
     // Phone is a required registration detail, so an empty string is rejected rather
     // than stored as a blank that later renders as "Not added".
     phone: z.string().trim().min(1, 'Enter your phone number').max(30).optional(),
@@ -55,7 +56,22 @@ router.put('/me', authenticate, requireAuth, asyncHandler(async (req: any, res: 
   const user = await authModel.findById(req.user.id);
   if (!user) throw Object.assign(new Error('User not found'), { statusCode: 404, isOperational: true });
 
-  await authModel.updateUser(req.user.id, { name, email, phone: phone ?? undefined, kind: req.user.kind, organizationId: req.user.organizationId! });
+  // Otherwise a stolen session could move the account to another address and reset the password.
+  if (email && email.toLowerCase() !== user.email.toLowerCase()) {
+    const hash = await authModel.getPasswordHash(user.id);
+    if (!currentPassword || !hash || !(await comparePassword(currentPassword, hash))) {
+      throw Object.assign(new Error('Enter your current password to change your email'), { statusCode: 400, isOperational: true, code: 'invalid_current_password' });
+    }
+  }
+
+  try {
+    await authModel.updateUser(req.user.id, { name, email, phone: phone ?? undefined, kind: req.user.kind, organizationId: req.user.organizationId! });
+  } catch (err) {
+    if ((err as { code?: string }).code === '23505') {
+      throw Object.assign(new Error('An account with this email already exists'), { statusCode: 409, isOperational: true, code: 'email_taken' });
+    }
+    throw err;
+  }
   const updated = await authModel.findById(req.user.id);
   if (!updated) throw Object.assign(new Error('User not found'), { statusCode: 404, isOperational: true });
   res.json(toSessionProfile(updated));

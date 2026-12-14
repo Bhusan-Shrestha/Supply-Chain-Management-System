@@ -171,7 +171,6 @@ The trade rules are implemented and enforced. To move from a development stack t
 - **Rate limiting:** Reintroduce rate limiting at the API gateway or ALB level (WAF) for login, registration, and password reset endpoints.
 - **IP restriction:** Reintroduce IP allowlisting/denylisting at the security group or WAF level if needed for enterprise deployments.
 - **2FA / MFA:** Reintroduce TOTP-based two-factor authentication for privileged accounts (org admins).
-- **Audit logging:** All state changes are already audited. Ensure audit logs are retained and shipped to a SIEM.
 - **Session security:** Rotate signing keys periodically, enforce short access token TTL (15 min), and use refresh token rotation (already implemented).
 
 ### 3. Reliability and observability

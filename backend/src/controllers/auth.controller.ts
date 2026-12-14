@@ -1,8 +1,10 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import type { Request, Response } from 'express';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomUUID, randomBytes } from 'node:crypto';
 import { sha256 } from '../utils/crypto.js';
+import { verifyGoogleCredential } from '../utils/google.js';
+import type { DbUser } from '../types/db.types.js';
 import { authModel } from '../models/auth.model.js';
 import { organizationModel } from '../models/organization.model.js';
 import { jwt, signAccessToken, signRefreshToken, signEmailVerificationToken } from '../utils/jwt.js';
@@ -37,6 +39,7 @@ const organizationRegisterSchema = z.object({
     mobile: z.string().min(1).max(30),
     password: z.string().min(10).max(128),
   }),
+  googleCredential: z.string().max(4096).optional(),
 });
 
 function parseCookies(cookieHeader: string | undefined): Record<string, string> {
@@ -49,6 +52,50 @@ function parseCookies(cookieHeader: string | undefined): Record<string, string> 
   }
   return cookies;
 }
+
+async function startSession(res: Response, user: DbUser, rememberMe: boolean) {
+  await authModel.resetFailedAttempts(user.id);
+
+  const permissions = await authModel.getPermissions(user.id);
+  const sessionId = await authModel.createSession(user.id, rememberMe);
+
+  const accessToken = signAccessToken(user.id, user.email, user.kind, user.organizationId, sessionId, permissions);
+  const refreshToken = signRefreshToken(user.id, sessionId);
+
+  // Store the hash of the actual refresh token so reuse can be detected on next rotation.
+  await authModel.updateSessionRefreshToken(sessionId, refreshToken);
+
+  const isSecure = config.NODE_ENV === 'production';
+  res.cookie('scms_refresh', refreshToken, {
+    httpOnly: true,
+    secure: isSecure,
+    sameSite: 'lax',
+    path: '/api/v1',
+    maxAge: rememberMe ? 7 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000,
+  });
+
+  const org = user.organizationId && user.organizationType
+    ? { id: user.organizationId, name: user.organizationName ?? user.organizationType, type: user.organizationType }
+    : null;
+
+  res.json({
+    accessToken,
+    expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+    user: {
+      id: user.id, name: user.name, email: user.email, phone: user.phone ?? null, kind: user.kind,
+      organization: org,
+      permissions,
+    },
+  });
+}
+
+async function googleProfile(credential: string) {
+  if (!config.GOOGLE_CLIENT_ID) throw Object.assign(new Error('Google sign-in is not enabled'), { statusCode: 404, isOperational: true });
+  return verifyGoogleCredential(credential, config.GOOGLE_CLIENT_ID);
+}
+
+/** For accounts that sign in with Google. "Forgot password" sets a real one if they want it. */
+const unusablePassword = () => hashPassword(randomBytes(32).toString('base64url'));
 
 export const authController = {
   async login(req: Request, res: Response) {
@@ -78,43 +125,30 @@ export const authController = {
       err.code = 'email_not_verified';
       throw err;
     }
-    await authModel.resetFailedAttempts(user.id);
+    await startSession(res, user, rememberMe ?? false);
+  },
 
-    const permissions = await authModel.getPermissions(user.id);
-    const sessionId = await authModel.createSession(user.id, rememberMe ?? false);
+  /** The client ID the sign-in button needs; null when Google sign-in is off. */
+  async googleConfig(_req: Request, res: Response) {
+    res.json({ clientId: config.GOOGLE_CLIENT_ID ?? null });
+  },
 
-    const accessToken = signAccessToken(user.id, user.email, user.kind, user.organizationId, sessionId, permissions);
-    const refreshToken = signRefreshToken(user.id, sessionId);
-
-    // Store the hash of the actual refresh token so reuse can be detected on next rotation.
-    await authModel.updateSessionRefreshToken(sessionId, refreshToken);
-
-    const isSecure = config.NODE_ENV === 'production';
-    res.cookie('scms_refresh', refreshToken, {
-      httpOnly: true,
-      secure: isSecure,
-      sameSite: 'lax',
-      path: '/api/v1',
-      maxAge: rememberMe ? 7 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000,
-    });
-
-    const org = user.organizationId && user.organizationType
-      ? { id: user.organizationId, name: user.organizationName ?? user.organizationType, type: user.organizationType }
-      : null;
-
-    res.json({
-      accessToken,
-      expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-      user: {
-        id: user.id, name: user.name, email: user.email, phone: user.phone ?? null, kind: user.kind,
-        organization: org,
-        permissions,
-      },
-    });
+  async googleSignIn(req: Request, res: Response) {
+    const { credential, rememberMe } = z.object({ credential: z.string().min(1).max(4096), rememberMe: z.boolean().optional() }).parse(req.body);
+    const { email } = await googleProfile(credential);
+    const user = await authModel.findByEmail(email);
+    if (!user) throw Object.assign(new Error('No account uses this Google email. Create an account first.'), { statusCode: 404, isOperational: true, code: 'google_no_account' });
+    if (!user.active) throw Object.assign(new Error('Account deactivated'), { statusCode: 401, isOperational: true, code: 'account_deactivated' });
+    if (user.locked || (user.lockedUntil && new Date(user.lockedUntil) > new Date())) {
+      throw Object.assign(new Error('Account locked'), { statusCode: 401, isOperational: true, code: 'account_locked' });
+    }
+    // Someone else could have registered this email and be waiting for its owner: drop their password.
+    if (!user.verified) await authModel.claimUnverified(user.id, await unusablePassword());
+    await startSession(res, user, rememberMe ?? false);
   },
 
   async refresh(req: Request, res: Response) {
-    const token = parseCookies(req.headers.cookie).scms_refresh ?? req.body.refreshToken;
+    const token = parseCookies(req.headers.cookie).scms_refresh ?? req.body?.refreshToken;
     if (!token) throw Object.assign(new Error('Authentication required'), { statusCode: 401, isOperational: true, code: 'authentication_required' });
 
     let payload: any;
@@ -190,7 +224,11 @@ export const authController = {
 
 
   async registerOrganization(req: Request, res: Response) {
-    const { organization, admin } = organizationRegisterSchema.parse(req.body);
+    const { organization, admin, googleCredential } = organizationRegisterSchema.parse(req.body);
+    const google = googleCredential ? await googleProfile(googleCredential) : null;
+    if (google && google.email !== admin.email.toLowerCase()) {
+      throw Object.assign(new Error('Use the email address of the Google account you chose'), { statusCode: 400, isOperational: true, code: 'google_email_mismatch' });
+    }
     if (await organizationModel.panVatTaken(organization.panVat)) {
       const err: any = new Error('An organization with this PAN or VAT number is already registered.');
       err.statusCode = 409; err.isOperational = true; err.code = 'pan_vat_taken';
@@ -203,12 +241,14 @@ export const authController = {
     }
     const orgId = crypto.randomUUID();
     const userId = crypto.randomUUID();
-    const passwordHash = await hashPassword(admin.password);
+    const passwordHash = google ? await unusablePassword() : await hashPassword(admin.password);
 
     await organizationModel.create(orgId, organization.name, organization.type, organization.panVat,
       organization.mobile ?? null, organization.address ?? {});
     // Org admin is not verified until they verify email; not approved until org is approved
-    await authModel.createOrgUser(userId, orgId, admin.name, admin.email, passwordHash, ORGANIZATION_PERMISSIONS, organization.type, false, admin.mobile);
+    await authModel.createOrgUser(userId, orgId, admin.name, admin.email, passwordHash, ORGANIZATION_PERMISSIONS, organization.type, Boolean(google), admin.mobile);
+
+    if (google) return void res.status(201).json({ status: 'pending', emailVerificationRequired: false });
 
     // Generate email verification token for the org admin
     const token = signEmailVerificationToken(userId, admin.email);

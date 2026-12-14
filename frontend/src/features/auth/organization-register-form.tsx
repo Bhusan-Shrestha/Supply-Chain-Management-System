@@ -20,6 +20,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { PasswordInput, PasswordRequirements } from '@/components/ui/password-input';
 import { Select } from '@/components/ui/select';
+import { GoogleButton } from '@/features/auth/google-button';
 import { publicApi } from '@/lib/api';
 import { ORG_TYPE_BLURB, ORG_TYPE_LABEL } from '@/lib/labels';
 import { ApiError } from '@/lib/problem';
@@ -54,6 +55,7 @@ const EMPTY = '' as never;
 
 export function OrganizationRegisterForm() {
   const [failure, setFailure] = useState<ApiError | null>(null);
+  const [googleCredential, setGoogleCredential] = useState<string | null>(null);
   const [done, setDone] = useState<{ email: string; emailDeliveryFailed?: boolean } | null>(null);
 
   const form = useForm<Input, unknown, Output>({
@@ -88,13 +90,27 @@ export function OrganizationRegisterForm() {
   const districtId = watch('organization.address.districtId');
   const districts = useDistricts(province);
 
+  const fillFromGoogle = (credential: string) => {
+    // Only fills the form. The server verifies the token before trusting any of it.
+    const payload = credential.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
+    const { email, name } = JSON.parse(new TextDecoder().decode(bytes)) as { email: string; name?: string };
+    setValue('admin.email', email);
+    if (name) setValue('admin.name', name);
+    // The server ignores this for Google accounts; it only satisfies the form's password rules.
+    const filler = `Gg1!${crypto.randomUUID()}`;
+    setValue('admin.password', filler);
+    setValue('admin.confirmPassword', filler);
+    setGoogleCredential(credential);
+  };
+
   const onSubmit = handleSubmit(
     async ({ organization, admin: { confirmPassword: _repeat, ...admin } }) => {
       setFailure(null);
       try {
         const res = await publicApi.post(
           '/auth/register/organization',
-          { organization, admin },
+          { organization, admin, ...(googleCredential && { googleCredential }) },
           registrationResponseSchema,
         );
         setDone({ email: admin.email, emailDeliveryFailed: res.emailDeliveryFailed });
@@ -124,7 +140,11 @@ export function OrganizationRegisterForm() {
       <div className="max-w-md">
         <CircleCheck className="size-9 text-ok" aria-hidden />
         <h1 className="mt-4 font-display text-4xl">We have your registration</h1>
-        {done.emailDeliveryFailed ? (
+        {googleCredential ? (
+          <p className="mt-3 text-ink-soft">
+            Your account is ready. Sign in with Google as <strong className="text-ink">{done.email}</strong>.
+          </p>
+        ) : done.emailDeliveryFailed ? (
           <>
             <p className="mt-3 text-ink-soft">
               Your organization registration was received, but we could not send the confirmation
@@ -163,6 +183,14 @@ export function OrganizationRegisterForm() {
           {failure.userMessage}
         </Alert>
       )}
+
+      <div className="mt-6">
+        {googleCredential ? (
+          <Alert tone="info">Google account connected. Fill in your organization below.</Alert>
+        ) : (
+          <GoogleButton text="signup_with" onCredential={fillFromGoogle} />
+        )}
+      </div>
 
       <form onSubmit={onSubmit} noValidate className="mt-8 space-y-10">
         <fieldset className="space-y-4">
@@ -399,6 +427,7 @@ export function OrganizationRegisterForm() {
                   type="email"
                   inputMode="email"
                   autoComplete="email"
+                  readOnly={Boolean(googleCredential)}
                   {...register('admin.email')}
                 />
               )}
@@ -415,21 +444,25 @@ export function OrganizationRegisterForm() {
               )}
             </Field>
           </div>
-          <Field label="Password" error={errors.admin?.password?.message}>
-            {(c) => (
-              <PasswordInput {...c} autoComplete="new-password" {...register('admin.password')} />
-            )}
-          </Field>
-          <PasswordRequirements value={watch('admin.password')} />
-          <Field label="Repeat password" error={errors.admin?.confirmPassword?.message}>
-            {(c) => (
-              <PasswordInput
-                {...c}
-                autoComplete="new-password"
-                {...register('admin.confirmPassword')}
-              />
-            )}
-          </Field>
+          {!googleCredential && (
+            <>
+              <Field label="Password" error={errors.admin?.password?.message}>
+                {(c) => (
+                  <PasswordInput {...c} autoComplete="new-password" {...register('admin.password')} />
+                )}
+              </Field>
+              <PasswordRequirements value={watch('admin.password')} />
+              <Field label="Repeat password" error={errors.admin?.confirmPassword?.message}>
+                {(c) => (
+                  <PasswordInput
+                    {...c}
+                    autoComplete="new-password"
+                    {...register('admin.confirmPassword')}
+                  />
+                )}
+              </Field>
+            </>
+          )}
         </fieldset>
 
         <Button type="submit" size="lg" className="w-full sm:w-auto" loading={isSubmitting}>
@@ -441,7 +474,7 @@ export function OrganizationRegisterForm() {
         Already have an account?{' '}
         <Link
           href="/login"
-          className="font-medium text-ink underline underline-offset-4 hover:text-spruce dark:hover:text-signal"
+          className="font-medium text-ink underline underline-offset-4 hover:text-signal"
         >
           Sign in
         </Link>

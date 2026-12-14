@@ -1,7 +1,14 @@
 import 'dotenv/config';
 import { z } from 'zod';
 
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => value === '' ? undefined : value, schema.optional());
+
 const envSchema = z.object({
+  // Unset = login rate limits are counted in memory.
+  REDIS_URL: optional(z.string().url()),
+  // Unset = no Google button.
+  GOOGLE_CLIENT_ID: optional(z.string()),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   // Number of reverse proxies in front of the app. Needed for the real client IP (rate limits).
@@ -25,6 +32,9 @@ const envSchema = z.object({
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
   MAIL_HOST: z.string().optional(),
   MAIL_PORT: z.coerce.number().optional(),
+  // Both set = authenticated SMTP with STARTTLS (e.g. Resend on port 2587). Unset for Mailpit.
+  MAIL_USER: z.string().optional(),
+  MAIL_PASSWORD: z.string().optional(),
   FROM_EMAIL: z.string().email().optional(),
   FRONTEND_URL: z.string().url().default('http://localhost:3000'),
   MINIO_ENDPOINT: z.string().default('localhost'),
@@ -32,6 +42,7 @@ const envSchema = z.object({
   MINIO_ROOT_USER: z.string().default('minioadmin'),
   MINIO_ROOT_PASSWORD: z.string().default('minioadmin123'),
   MINIO_BUCKET: z.string().default('scms-files'),
+  MINIO_REGION: z.string().default('us-east-1'),
   // Boolean("false") is true, so z.coerce.boolean() would turn "false" into true.
   // Parse the two allowed strings explicitly instead.
   MINIO_USE_SSL: z
@@ -58,13 +69,12 @@ if (config.NODE_ENV === 'production') {
 
 if (config.NODE_ENV === 'production') {
   // Never fall back to the public development passwords in production.
-  for (const key of ['PGPASSWORD', 'MINIO_ROOT_PASSWORD'] as const) {
-    if (!process.env[key] && !(key === 'PGPASSWORD' && process.env.DATABASE_URL)) {
-      throw new Error(`${key} must be set explicitly in production`);
-    }
+  // With DATABASE_URL (hosted Postgres) the PG* settings are not used.
+  if (!config.DATABASE_URL && (!process.env.PGPASSWORD || config.PGPASSWORD === 'postgres')) {
+    throw new Error('PGPASSWORD must be set to a non-default value in production');
   }
-  if (config.MINIO_ROOT_PASSWORD === 'minioadmin123' || config.PGPASSWORD === 'postgres') {
-    throw new Error('Default database or storage passwords are not allowed in production');
+  if (!process.env.MINIO_ROOT_PASSWORD || config.MINIO_ROOT_PASSWORD === 'minioadmin123') {
+    throw new Error('MINIO_ROOT_PASSWORD must be set to a non-default value in production');
   }
 }
 

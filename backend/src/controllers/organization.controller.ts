@@ -1,32 +1,8 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import type { Request, Response } from 'express';
-import { randomUUID } from 'node:crypto';
 import { organizationModel } from '../models/organization.model.js';
-import { auditModel } from '../models/audit.model.js';
 import { z } from 'zod';
-
-function auditAction(
-  user: any,
-  req: Request,
-  action: string,
-  resourceType: string,
-  resourceId: string | null,
-  oldValue: string | null,
-  newValue: string | null,
-) {
-  return auditModel.create(randomUUID(), {
-    organizationId: user?.organizationId ?? null,
-    actorId: user?.id,
-    actorName: user?.email ?? 'system',
-    action,
-    resourceType,
-    resourceId,
-    oldValue: oldValue ?? null,
-    newValue: newValue ?? null,
-    ipAddress: req.ip ?? null,
-  });
-}
 
 export const organizationController = {
   async list(req: Request, res: Response) {
@@ -77,15 +53,6 @@ export const organizationController = {
       mobile,
       address,
     });
-    await auditAction(
-      user,
-      req,
-      'org.update',
-      'organization',
-      req.params.id as string,
-      null,
-      JSON.stringify({ name, panVat, mobile }),
-    );
     res.json(updated);
   }
 };

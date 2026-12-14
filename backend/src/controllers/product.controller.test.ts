@@ -68,3 +68,20 @@ describe('productController tenant-scoped catalog reads', () => {
   });
 });
 
+
+describe('productController.getById', () => {
+  it("hides another organization's product", async () => {
+    mockGetProduct.mockResolvedValue({ id: PRODUCT_ID, organizationId: 'someone-else' } as never);
+    await expect(productController.getById(makeReq({ params: { id: PRODUCT_ID } }) as never, makeRes()))
+      .rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe('productController.createProductImage', () => {
+  it('refuses an object uploaded by someone else or for another purpose', async () => {
+    for (const objectName of ['product_image/other-org/a/a.png', `payment_proof/${ORG_ID}/a/a.png`, `product_image/${ORG_ID}/../x`]) {
+      await expect(productController.createProductImage(makeReq({ params: { productId: PRODUCT_ID }, body: { objectName } }) as never, makeRes()))
+        .rejects.toMatchObject({ statusCode: 400, code: 'invalid_object' });
+    }
+  });
+});

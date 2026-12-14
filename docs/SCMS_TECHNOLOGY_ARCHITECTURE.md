@@ -19,7 +19,7 @@ A modular monolith is not a single giant controller. Keep clear domain boundarie
 | Validation | Zod |
 | ORM | Raw SQL with `pg` pool (parameterized queries; no ORM abstraction) |
 | Primary database | One PostgreSQL database for transactional business data |
-| Document database | MongoDB for chat/message history and selected document-oriented communication data |
+| Document database | MongoDB for notifications |
 | Reports | Excel files with exceljs, PDF files with pdfmake; built at request time and stored in MinIO |
 | Email | Nodemailer provider interface; Mailpit locally |
 | Security | Argon2id, `jsonwebtoken` JWT (HS256) |
@@ -47,7 +47,7 @@ This is the target architecture. The current backend still uses `bcryptjs` for p
 - One backend application artifact; multiple identical instances may run horizontally.
 - One frontend application.
 - PostgreSQL is authoritative for transactional business records.
-- MongoDB is for chat/message history and selected document-oriented communication data, not core order/stock/payment truth.
+- MongoDB is for notifications, not core order/stock/payment truth.
 - There is no separate worker process. Reports are small, so they are built inside the request. If reports grow, add a queue then.
 - Reverse proxy, TLS and deployment topology are documented separately.
 
@@ -88,7 +88,7 @@ app/modules/<module>/
 └── tests/
 ```
 
-Possible modules: `auth`, `organizations`, `users-and-access`, `catalog`, `inventory`, `orders`, `payments`, `shipments`, `communication`, `files`, `audit`, `reports`. Add files only when they have a clear responsibility. Controllers stay thin; business rules belong in services/domain logic; database access belongs in repositories.
+Possible modules: `auth`, `organizations`, `users-and-access`, `catalog`, `inventory`, `orders`, `payments`, `shipments`, `communication`, `files`, `reports`. Add files only when they have a clear responsibility. Controllers stay thin; business rules belong in services/domain logic; database access belongs in repositories.
 
 ## 6. Module ownership
 
@@ -101,8 +101,7 @@ Possible modules: `auth`, `organizations`, `users-and-access`, `catalog`, `inven
 | inventory | Balances per product, immutable ledger, reservations, FEFO, expiry, BOM and production (no warehouses) |
 | orders | Carts, order creation, lifecycle/state machine, status history and orchestration |
 | shipments | Shipment creation, assignment, dispatch, delivery, tracking and receipt |
-| communication | Chat, notifications, email |
-| audit | Immutable audit records and search |
+| communication | Notifications, email |
 | dashboard-and-reports | Dashboard queries/read models, exports, invoices and delivery notes |
 
 Each module owns its tables and model methods. Other modules call its public controller interface, not private model methods. Use a single PostgreSQL transaction for operations that must change multiple modules' data atomically.
@@ -121,7 +120,7 @@ Order, inventory, and shipment queries must apply that verified tenant context i
 Use one PostgreSQL database with raw SQL migrations in `migrations/` and clear table/module ownership. Use transactions for atomic business operations. Lock stock rows in stable ID order. Enforce invariants with database constraints and unique indexes. Money is `NUMERIC(14,2)`; store UTC timestamps.
 
 ### MongoDB
-Use for chat/message history and explicitly document-oriented communication data. Do not make it a second source of truth for orders, inventory or payments. Keep authoritative audit records transactionally consistent in PostgreSQL unless an explicitly approved design says otherwise.
+Use for notifications. Do not make it a second source of truth for orders, inventory or payments. Keep authoritative audit records transactionally consistent in PostgreSQL unless an explicitly approved design says otherwise.
 
 ## 9. Order workflow inside the monolith
 
@@ -134,7 +133,7 @@ Use for chat/message history and explicitly document-oriented communication data
 7. Receive: record buyer receipt and `RECEIPT_IN` plus lineage for organization buyers; customer receipts do not create inventory.
 8. Complete: FULL/ADVANCE after full payment; CREDIT on receipt.
 
-Rejection/cancellation releases reservations. Each transition validates state, actor permission and required reason; status history and audit data are persisted atomically.
+Rejection/cancellation releases reservations. Each transition validates state, actor permission and required reason; status history is persisted atomically.
 
 ## 10. Side effects and reports
 
@@ -150,7 +149,7 @@ Rejection/cancellation releases reservations. Each transition validates state, a
 - OpenAPI remains aligned with Zod/API contracts.
 - `pino` structured logs redact passwords, tokens, secrets and sensitive personal data.
 - `prom-client` metrics and health/readiness endpoints.
-- Correlation IDs flow through requests, jobs and audit records.
+- Correlation IDs flow through requests and jobs.
 - Never expose stack traces or internal database errors to clients.
 
 ## 12. Testing

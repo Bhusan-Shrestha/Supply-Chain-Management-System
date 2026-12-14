@@ -90,7 +90,7 @@ export default function ForgotPasswordPage() {
         Remember your password?{' '}
         <Link
           href="/login"
-          className="font-medium text-ink underline underline-offset-4 hover:text-spruce dark:hover:text-signal"
+          className="font-medium text-ink underline underline-offset-4 hover:text-signal"
         >
           Sign in
         </Link>

@@ -8,6 +8,8 @@ API base: `http://localhost:4000` (or `/api/v1` through the frontend at port 300
 | Method | Path | Who |
 |---|---|---|
 | POST | `/api/v1/auth/login` | public |
+| GET | `/api/v1/auth/google` | public |
+| POST | `/api/v1/auth/google` | public |
 | POST | `/api/v1/auth/refresh` | public |
 | POST | `/api/v1/auth/logout` | public |
 | POST | `/api/v1/auth/register/organization` | public |
@@ -21,7 +23,7 @@ API base: `http://localhost:4000` (or `/api/v1` through the frontend at port 300
 | Method | Path | Who |
 |---|---|---|
 | POST | `/api/v1/me/password` | signed in |
-| PUT | `/api/v1/me` | signed in |
+| PUT | `/api/v1/me` | signed in (changing the email also needs `currentPassword`) |
 
 ## Organizations
 
@@ -159,12 +161,6 @@ API base: `http://localhost:4000` (or `/api/v1` through the frontend at port 300
 | GET | `/api/v1/reviews` | signed in |
 | POST | `/api/v1/reviews` | `product.view` |
 | POST | `/api/v1/reviews/:id/reply` | `review.reply` |
-
-## Audit log
-
-| Method | Path | Who |
-|---|---|---|
-| GET | `/api/v1/audit-events` | `audit.view` |
 
 ## Files and images
 

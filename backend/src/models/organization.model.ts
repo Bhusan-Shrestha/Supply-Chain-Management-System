@@ -27,14 +27,17 @@ export const organizationModel = {
     return { data: rows, items: rows, meta: { total: result.rows.length, page: 1, limit: result.rows.length } };
   },
 
-  /** Verified organizations for pickers (orders, shipments, etc.). */
-  async directory(excludeId: string | null) {
+  /** Verified organizations this one may buy from, according to the trade rules. */
+  async directory(buyerOrgId: string | null) {
     const result = await pool.query(
-      `SELECT id, name, type
-       FROM organizations
-       WHERE verified = true AND ($1::uuid IS NULL OR id <> $1)
-       ORDER BY name`,
-      [excludeId],
+      `SELECT s.id, s.name, s.type
+       FROM organizations s
+       JOIN organizations buyer ON buyer.id = $1
+       JOIN trade_rules tr ON tr.seller_organization_type = s.type
+         AND tr.buyer_organization_type = buyer.type AND tr.allowed
+       WHERE s.verified = true AND s.id <> buyer.id
+       ORDER BY s.name`,
+      [buyerOrgId],
     );
     return camelizeRows(result.rows);
   },

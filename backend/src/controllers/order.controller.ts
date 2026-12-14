@@ -198,17 +198,17 @@ export const orderController = {
       })).optional(),
       discrepancyReason: z.string().max(500).optional(),
     }).parse(req.body);
-    await orderModel.transitionStatus(
+    const result = await orderModel.transitionStatus(
       req.params.id as string, 'Received', 'Shipped', 'buyer', user.id, user.email,
       discrepancyReason ?? null, user.organizationId ?? null, receivedQuantities,
     );
-    res.json({ id: req.params.id, status: 'Received' });
+    res.json({ id: req.params.id, status: result?.status ?? 'Received' });
   },
 
   async complete(req: Request, res: Response) {
     const user = req.user;
     await orderModel.transitionStatus(
-      req.params.id as string, 'Completed', 'Received', 'system', user.id, user.email,
+      req.params.id as string, 'Completed', 'Received', 'seller', user.id, user.email,
       null, user.organizationId ?? null,
     );
     res.json({ id: req.params.id, status: 'Completed' });
@@ -259,7 +259,7 @@ export const orderController = {
 
   async createClaim(req: Request, res: Response) {
     const { id: orderId } = z.object({ id: z.string().uuid() }).parse(req.params);
-    await orderModel.assertOrderParty(orderId, req.user?.organizationId ?? null, req.user.id);
+    await orderModel.assertOrderBuyer(orderId, req.user?.organizationId ?? null);
     const { reason, amount } = z.object({
       reason: z.string().min(2).max(1000),
       amount: z.string().regex(/^\d+\.\d{2}$/).optional(),
@@ -279,7 +279,7 @@ export const orderController = {
 
   async createReturnFromOrder(req: Request, res: Response) {
     const { id: orderId } = z.object({ id: z.string().uuid() }).parse(req.params);
-    await orderModel.assertOrderParty(orderId, req.user?.organizationId ?? null, req.user.id);
+    await orderModel.assertOrderBuyer(orderId, req.user?.organizationId ?? null);
     const { reason } = z.object({ reason: z.string().min(2).max(1000) }).parse(req.body);
     const user = req.user;
     const orgId = user.organizationId ?? null;

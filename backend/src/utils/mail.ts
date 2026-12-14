@@ -9,12 +9,17 @@ const escapeHtml = (value: string) =>
 
 function getTransporter(): Transporter {
   if (!transporter) {
+    const auth = config.MAIL_USER && config.MAIL_PASSWORD
+      ? { user: config.MAIL_USER, pass: config.MAIL_PASSWORD }
+      : undefined;
     transporter = nodemailer.createTransport({
       host: config.MAIL_HOST ?? 'localhost',
       port: config.MAIL_PORT ?? 1025,
-      secure: false, // Mailpit uses plain SMTP on port 1025
+      secure: config.MAIL_PORT === 465,
+      // Never send the password over an unencrypted connection. Mailpit has no auth and no TLS.
+      requireTLS: Boolean(auth),
+      auth,
     });
-    logger.info({ event: 'mail.transporter.created', host: config.MAIL_HOST, port: config.MAIL_PORT }, 'Mailpit SMTP transporter created');
   }
   return transporter;
 }
@@ -26,7 +31,7 @@ export interface MailOptions {
   html?: string;
 }
 
-/** Send an email via Mailpit SMTP. */
+/** Send an email over SMTP. */
 export async function sendMail(options: MailOptions): Promise<void> {
   const transport = getTransporter();
   const info = await transport.sendMail({
@@ -36,7 +41,7 @@ export async function sendMail(options: MailOptions): Promise<void> {
     text: options.text,
     html: options.html,
   });
-  logger.info({ event: 'mail.sent', messageId: info.messageId, to: options.to, subject: options.subject }, 'Email sent via Mailpit');
+  logger.info({ event: 'mail.sent', messageId: info.messageId, subject: options.subject }, 'Email sent');
 }
 
 /** Send an email verification link. */

@@ -16,6 +16,7 @@ const STATE_CHANGING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 // Public endpoints that don't require CSRF protection (first requests before having a token)
 // These are relative to the /api/v1 mount point
 const CSRF_EXEMPT_PATHS = new Set([
+  '/auth/google',
   '/auth/login',
   '/auth/refresh',
   '/auth/logout',

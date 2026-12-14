@@ -641,6 +641,14 @@ export const orderModel = {
     if (result.rowCount === 0) throw Object.assign(new Error('Order not found'), { statusCode: 404, isOperational: true });
   },
 
+  /** Claims and returns are the buyer's to open; the seller decides them. */
+  async assertOrderBuyer(orderId: string, orgId: string | null) {
+    const result = await pool.query(`SELECT 1 FROM orders WHERE id = $1 AND buyer_organization_id = $2`, [orderId, orgId]);
+    if (result.rowCount === 0) {
+      throw Object.assign(new Error('Order not found, or you are not its buyer'), { statusCode: 404, isOperational: true });
+    }
+  },
+
   /** Find order by idempotency key. */
   async findByIdempotencyKey(key: string, userId: string) {
     const result = await pool.query(

@@ -45,6 +45,7 @@ WORKDIR /app/backend
 COPY --from=builder /app/backend/node_modules ./node_modules
 
 EXPOSE 4000
+USER node
 
 HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=12 \
   CMD node -e "require('http').get('http://127.0.0.1:'+(process.env.PORT||4000)+'/health/ready', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"

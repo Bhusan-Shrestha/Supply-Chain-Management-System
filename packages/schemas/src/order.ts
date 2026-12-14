@@ -135,22 +135,6 @@ export const createReturnSchema = z.strictObject({
   pickupRequested: z.boolean().default(false),
 });
 
-/** Audit event schema. */
-export const auditEventSchema = z.strictObject({
-  id: uuidSchema,
-  organizationId: uuidSchema,
-  actorId: uuidSchema,
-  actorName: cleanText(120, 2),
-  action: cleanText(100, 2),
-  resourceType: cleanText(100, 2),
-  resourceId: uuidSchema.nullable(),
-  oldValue: cleanText(500, 0).optional(),
-  newValue: cleanText(500, 0).optional(),
-  ipAddress: cleanText(45, 2).optional(),
-  createdAt: isoDateTimeSchema,
-});
-export type AuditEvent = z.infer<typeof auditEventSchema>;
-
 /** Dashboard read model - aggregated data for organization dashboards */
 export const dashboardSchema = z.strictObject({
   id: uuidSchema,

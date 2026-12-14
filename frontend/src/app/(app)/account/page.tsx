@@ -104,13 +104,21 @@ export default function AccountPage() {
       return;
     }
 
+    const emailChanged = parsed.data.email.toLowerCase() !== user.email.toLowerCase();
+    if (emailChanged && !currentPassword) {
+      setErrors({ currentPassword: 'Enter your current password to change your email' });
+      return;
+    }
+
     setSavingProfile(true);
     try {
       await api.put('/me', {
         name: parsed.data.name,
         email: parsed.data.email,
         phone: parsed.data.phone,
+        ...(emailChanged && { currentPassword }),
       });
+      setCurrentPassword('');
       await refresh();
       setSuccess('Your profile has been updated.');
     } catch (err) {
@@ -305,6 +313,19 @@ export default function AccountPage() {
                   )}
                 </Field>
 
+                {email.trim().toLowerCase() !== user.email.toLowerCase() && (
+                  <Field label="Current password" error={errors.currentPassword}>
+                    {(c) => (
+                      <PasswordInput
+                        {...c}
+                        value={currentPassword}
+                        onChange={(e) => setCurrentPassword(e.target.value)}
+                        autoComplete="current-password"
+                      />
+                    )}
+                  </Field>
+                )}
+
                 <div className="flex flex-col-reverse gap-3 border-t border-rail pt-5 sm:flex-row sm:justify-end">
                   <Button type="button" variant="secondary" onClick={resetProfile}>
                     Cancel
@@ -319,7 +340,8 @@ export default function AccountPage() {
                 <div>
                   <h2 className="font-display text-xl text-ink">Change password</h2>
                   <p className="mt-1 text-sm text-ink-soft">
-                    Changing your password signs you out of every device.
+                    Changing your password signs you out of every device. If you signed up with Google,
+                    use “Forgot password” on the sign-in page to set one.
                   </p>
                 </div>
 

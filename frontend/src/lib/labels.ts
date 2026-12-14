@@ -15,7 +15,7 @@ export const ORG_TYPE_LABEL: Record<OrgType, string> = {
 export const ORG_TYPE_BLURB: Record<OrgType, string> = {
   manufacturer: 'Makes products. Sells to wholesalers and to other manufacturers.',
   wholesaler: 'Buys in bulk from manufacturers and wholesalers. Supplies retailers.',
-  retailer: 'Buys from wholesalers. Sells to retailers and consumers.',
+  retailer: 'Buys from wholesalers. Sells to consumers only.',
 };
 
 const VERBS: Record<string, string> = {
@@ -75,7 +75,6 @@ const NOUNS: Record<string, string> = {
   approval: 'approvals',
   dashboard: 'the dashboard',
   report: 'reports',
-  audit: 'the audit log',
   cart: 'the cart',
   address: 'addresses',
   organization: 'organizations',

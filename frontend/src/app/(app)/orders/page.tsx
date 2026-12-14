@@ -301,7 +301,9 @@ function OrdersContent() {
           ['todo', `Needs my action${todoCount ? ` (${todoCount})` : ''}`],
           ['selling', 'I am selling'],
           ['buying', 'I am buying'],
-        ] as const).map(([value, label]) => (
+        ] as const)
+          .filter(([value]) => user.organization?.type !== 'retailer' || (value !== 'selling' && value !== 'buying'))
+          .map(([value, label]) => (
           <Button
             key={value}
             size="sm"
