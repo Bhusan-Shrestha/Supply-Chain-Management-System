@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Search, ShoppingCart } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
+import { ProductThumb } from '@/components/product-thumb';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -122,6 +123,7 @@ export default function MarketplacePage() {
           {filtered.map((product) => {
             return (
               <div key={product.id} className="flex flex-col rounded-sm border border-rail bg-surface p-5">
+                <ProductThumb productId={product.id} className="mb-3 aspect-[4/3] h-auto w-full" />
                 <div className="mb-2 flex items-start justify-between gap-2">
                   <h3 className="text-sm font-semibold text-ink">{product.name}</h3>
                   {product.itemType && <Badge tone="info">{product.itemType}</Badge>}

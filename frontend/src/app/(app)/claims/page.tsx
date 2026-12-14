@@ -13,6 +13,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
+import { RecordDialog } from '@/features/orders/record-dialog';
 import { api } from '@/lib/api';
 import { formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
@@ -55,6 +56,7 @@ function ClaimsContent() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [selected, setSelected] = useState<Claim | null>(null);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const canRequest = useCan('return.request');
@@ -151,9 +153,7 @@ function ClaimsContent() {
       ) : (
         <div className="rounded-sm border border-rail bg-surface divide-y divide-rail">
           {filtered.map((c) => (
-            <div key={c.id} className="p-4">
-              <div className="flex items-start justify-between gap-3 mb-2">
-                <div>
+            <button key={c.id} type="button" onClick={() => setSelected(c)} className="block w-full p-4 text-left transition-colors hover:bg-sunken/40">
                   <div className="flex items-center gap-2">
                     <span className="font-medium text-ink">{orderLabel(c.orderId)}</span>
                     <Badge tone={STATUS_BADGE[c.status] ?? 'neutral'} className="text-xs">
@@ -163,25 +163,32 @@ function ClaimsContent() {
                   <p className="text-sm text-ink-soft">{c.reason}</p>
                   {c.amount && <p className="text-xs text-ink-soft">Amount: {formatNpr(c.amount)}</p>}
                   <p className="text-xs text-ink-soft">Filed {formatDateTime(c.createdAt)}</p>
-                </div>
-                <div className="flex flex-wrap items-end gap-2">
-                  {c.status === 'pending' && canDecide ? (
-                    <div className="flex gap-1">
-                      <Button size="sm" onClick={() => void decide(c.id, 'approve', '')}>
-                        Approve
-                      </Button>
-                      <Button size="sm" variant="danger" onClick={() => void decide(c.id, 'reject', '')}>
-                        Reject
-                      </Button>
-                    </div>
-                  ) : (
-                    <span className="text-xs text-ink-faint">—</span>
-                  )}
-                </div>
-              </div>
-            </div>
+            </button>
           ))}
         </div>
+      )}
+
+      {selected && (
+        <RecordDialog
+          title="Claim"
+          orderId={selected.orderId}
+          onClose={() => setSelected(null)}
+          rows={[
+            ['Order', orderLabel(selected.orderId)],
+            ['Status', <Badge key="status" tone={STATUS_BADGE[selected.status] ?? 'neutral'}>{selected.status}</Badge>],
+            ['Reason', selected.reason],
+            ['Amount', selected.amount ? formatNpr(selected.amount) : '—'],
+            ['Filed', formatDateTime(selected.createdAt)],
+            ['Decided', selected.decidedAt ? formatDateTime(selected.decidedAt) : '—'],
+          ]}
+        >
+          {selected.status === 'pending' && canDecide && (
+            <>
+              <Button size="sm" onClick={() => { void decide(selected.id, 'approve', ''); setSelected(null); }}>Approve</Button>
+              <Button size="sm" variant="danger" onClick={() => { void decide(selected.id, 'reject', ''); setSelected(null); }}>Reject</Button>
+            </>
+          )}
+        </RecordDialog>
       )}
 
       {modalOpen && (

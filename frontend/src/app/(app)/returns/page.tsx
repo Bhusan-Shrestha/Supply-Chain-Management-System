@@ -13,6 +13,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
+import { RecordDialog } from '@/features/orders/record-dialog';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
@@ -52,6 +53,7 @@ function ReturnsContent() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [selected, setSelected] = useState<Return | null>(null);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const canRequest = useCan('return.request');
@@ -176,14 +178,13 @@ function ReturnsContent() {
                   <th className="px-5 py-3.5">Status</th>
                   <th className="px-5 py-3.5">Pickup</th>
                   <th className="px-5 py-3.5">Created</th>
-                  <th className="px-5 py-3.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-rail">
                 {filtered.map((r) => (
-                  <tr key={r.id} className="transition-colors hover:bg-sunken/20">
+                  <tr key={r.id} onClick={() => setSelected(r)} className="cursor-pointer transition-colors hover:bg-sunken/40">
                     <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-bold text-ink">
-                      {r.id}
+                      <button type="button" className="underline-offset-4 hover:underline">{r.id}</button>
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 font-medium text-ink-soft">
                       {orderLabel(r.orderId)}
@@ -198,25 +199,34 @@ function ReturnsContent() {
                     <td className="whitespace-nowrap px-5 py-3.5 text-xs text-ink-soft">
                       {formatDateTime(r.createdAt)}
                     </td>
-                    <td className="whitespace-nowrap px-5 py-3.5 text-right">
-                      {r.status === 'pending' && canDecide ? (
-                        <div className="flex gap-2">
-                          <Button size="sm" onClick={() => void decide(r.id, 'approve', '')}>
-                            Approve
-                          </Button>
-                          <Button size="sm" variant="danger" onClick={() => void decide(r.id, 'reject', '')}>
-                            Reject
-                          </Button>
-                        </div>
-                      ) : (
-                        <span className="text-xs text-ink-faint">—</span>
-                      )}
-                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+      )}
+
+      {selected && (
+        <RecordDialog
+          title="Return"
+          orderId={selected.orderId}
+          onClose={() => setSelected(null)}
+          rows={[
+            ['Order', orderLabel(selected.orderId)],
+            ['Status', <Badge key="status" tone={STATUS_BADGE[selected.status] ?? 'neutral'}>{selected.status}</Badge>],
+            ['Reason', selected.reason],
+            ['Pickup', selected.pickupRequested ? 'Requested' : '—'],
+            ['Created', formatDateTime(selected.createdAt)],
+            ['Return ID', selected.id],
+          ]}
+        >
+          {selected.status === 'pending' && canDecide && (
+            <>
+              <Button size="sm" onClick={() => { void decide(selected.id, 'approve', ''); setSelected(null); }}>Approve</Button>
+              <Button size="sm" variant="danger" onClick={() => { void decide(selected.id, 'reject', ''); setSelected(null); }}>Reject</Button>
+            </>
+          )}
+        </RecordDialog>
       )}
 
       {modalOpen && (

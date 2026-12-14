@@ -46,7 +46,7 @@ export type SessionResponse = z.infer<typeof sessionResponseSchema>;
 
 export const loginResponseSchema = sessionResponseSchema;
 
-/** Fields shared by customer sign-up and the first administrator of an organization. */
+/** Fields of an organization's first administrator. */
 export const accountFields = z.strictObject({
   name: personNameSchema,
   email: emailSchema,

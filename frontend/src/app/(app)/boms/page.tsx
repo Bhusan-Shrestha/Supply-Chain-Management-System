@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
 import { Package, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
+import { ProductThumb } from '@/components/product-thumb';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -305,11 +306,16 @@ function BomsContent() {
                 {filtered.map((bom) => (
                   <tr key={bom.id} className="align-top transition-colors hover:bg-sunken/20">
                     <td className="px-5 py-4">
-                      <div className="font-medium text-ink">
-                        {productById.get(bom.finishedProductId)?.name ?? 'Unknown product'}
-                      </div>
-                      <div className="mt-0.5 font-mono text-xs text-ink-soft">
-                        {productById.get(bom.finishedProductId)?.sku ?? '—'}
+                      <div className="flex items-center gap-3">
+                        <ProductThumb productId={bom.finishedProductId} />
+                        <div>
+                          <div className="font-medium text-ink">
+                            {productById.get(bom.finishedProductId)?.name ?? 'Unknown product'}
+                          </div>
+                          <div className="mt-0.5 font-mono text-xs text-ink-soft">
+                            {productById.get(bom.finishedProductId)?.sku ?? '—'}
+                          </div>
+                        </div>
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-5 py-4 text-ink-soft">{bom.version}</td>
@@ -323,6 +329,7 @@ function BomsContent() {
                               key={`${line.componentProductId}-${index}`}
                               className="inline-flex items-center gap-1.5 rounded-sm bg-sunken px-2 py-1 text-xs text-ink"
                             >
+                              <ProductThumb productId={line.componentProductId} className="size-6" />
                               {productById.get(line.componentProductId)?.name ?? 'Unknown product'}
                               <span className="font-semibold text-ink-soft">× {line.quantity}</span>
                             </span>

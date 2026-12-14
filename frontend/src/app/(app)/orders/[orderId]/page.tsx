@@ -4,8 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { z } from 'zod';
-import { ArrowLeft, CheckCircle2, Clock3, FileText, RefreshCw, Truck } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, FileText, RefreshCw, Truck } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
+import { ProductThumb } from '@/components/product-thumb';
+import { OrderActions } from '@/features/orders/order-actions';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -15,7 +17,6 @@ import { RequirePermission } from '@/features/auth/guards';
 import { api } from '@/lib/api';
 import { formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
-import { useUser } from '@/providers/auth';
 
 const orderSchema = z.object({
   id: z.string(),
@@ -97,12 +98,9 @@ const TYPE_LABEL: Record<string, string> = {
 
 function OrderDetailContent() {
   const { orderId } = useParams<{ orderId: string }>();
-  const me = useUser();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [working, setWorking] = useState<string | null>(null);
-  const [failure, setFailure] = useState<ApiError | null>(null);
 
   const loadOrder = useCallback(async () => {
     try {
@@ -119,23 +117,6 @@ function OrderDetailContent() {
   useEffect(() => {
     void loadOrder();
   }, [loadOrder]);
-
-  const transition = async (
-    action: 'approve' | 'reject' | 'cancel' | 'process' | 'ship' | 'receive' | 'complete' | 'reopen',
-    body?: unknown,
-  ) => {
-    setWorking(action);
-    setFailure(null);
-    try {
-      await api.post(`/orders/${orderId}/${action}`, body ?? {});
-      await loadOrder();
-    } catch (err) {
-      if (err instanceof ApiError) setFailure(err);
-      else setErrorMsg(err instanceof Error ? err.message : `Failed to ${action} order`);
-    } finally {
-      setWorking(null);
-    }
-  };
 
   if (loading) return <ListSkeleton label="Loading order..." />;
   if (errorMsg || !order) return <Alert tone="danger">{errorMsg || 'Failed to load order'}</Alert>;
@@ -161,8 +142,6 @@ function OrderDetailContent() {
           </div>
         }
       />
-
-      {failure && <Alert tone="danger" className="mb-6">{failure.userMessage}</Alert>}
 
       <Sheet className="mb-6 p-5">
         <div className="flex flex-wrap items-center gap-2">
@@ -240,8 +219,13 @@ function OrderDetailContent() {
                   {order.lines.map((line) => (
                     <tr key={line.id} className="transition-colors hover:bg-sunken/20">
                       <td className="px-5 py-3">
-                        <div className="font-medium text-ink">{line.name}</div>
-                        <div className="font-mono text-xs text-ink-soft">{line.sku}</div>
+                        <div className="flex items-center gap-3">
+                          <ProductThumb productId={line.productId} />
+                          <div>
+                            <div className="font-medium text-ink">{line.name}</div>
+                            <div className="font-mono text-xs text-ink-soft">{line.sku}</div>
+                          </div>
+                        </div>
                       </td>
                       <td className="px-5 py-3 text-right text-ink">
                         {line.quantity.toLocaleString()} {line.unit}
@@ -309,49 +293,7 @@ function OrderDetailContent() {
           <Sheet className="p-6">
             <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-ink-soft">Actions</h2>
             <div className="space-y-2">
-              {(() => {
-                const isSeller = order.sellerOrganizationId === me.organization?.id;
-                const isBuyer = order.buyerOrganizationId === me.organization?.id;
-                const busy = working !== null;
-                const act = (action: Parameters<typeof transition>[0], label: string, variant: 'primary' | 'secondary' = 'primary') => (
-                  <Button key={action} className="w-full" variant={variant} onClick={() => void transition(action)} loading={working === action} disabled={busy}>
-                    {label}
-                  </Button>
-                );
-                const hint = (text: string) => <p className="text-sm text-ink-soft">{text}</p>;
-                const buyerName = order.buyerOrganizationName ?? 'The buyer';
-                const sellerName = order.sellerOrganizationName ?? 'the supplier';
-                switch (order.status) {
-                  case 'Pending':
-                    return isSeller
-                      ? <>{hint(`${buyerName} wants these goods. Accept the order to start, or reject it.`)}{act('approve', 'Accept order')}{act('reject', 'Reject order', 'secondary')}</>
-                      : <>{hint(`Waiting for ${sellerName} to accept your order.`)}{isBuyer && act('cancel', 'Cancel order', 'secondary')}</>;
-                  case 'Approved':
-                    return isSeller
-                      ? <>{hint('Accepted. Start packing when you are ready.')}{act('process', 'Start processing')}{act('reject', 'Reject order', 'secondary')}</>
-                      : <>{hint(`${sellerName} accepted your order and will pack it soon.`)}{isBuyer && act('cancel', 'Cancel order', 'secondary')}</>;
-                  case 'Processing':
-                    return isSeller
-                      ? <>{hint('Pack the goods, then mark the order as shipped. Create a shipment on the Shipments page to add a carrier and tracking number.')}{act('ship', 'Mark as shipped')}{act('reject', 'Reject order', 'secondary')}</>
-                      : <>{hint(`${sellerName} is packing your order.`)}{isBuyer && act('cancel', 'Cancel order', 'secondary')}</>;
-                  case 'Shipped':
-                    return isBuyer
-                      ? <>{hint('Your goods are on the way. Confirm when they arrive: the stock is added to your inventory.')}{act('receive', 'Confirm goods received')}</>
-                      : hint(`Shipped. ${buyerName} will confirm when the goods arrive.`);
-                  case 'Received':
-                    return isSeller
-                      ? <>{hint('The buyer received the goods. Close the order.')}{act('complete', 'Complete order')}</>
-                      : hint('You received the goods. The supplier will close the order.');
-                  case 'Cancelled':
-                    return isBuyer
-                      ? <>{hint('You cancelled this order. You can reopen it if the stock is still available.')}{act('reopen', 'Reopen order', 'secondary')}</>
-                      : hint('The buyer cancelled this order.');
-                  case 'Completed':
-                    return <p className="flex items-center gap-2 text-sm text-ok"><CheckCircle2 className="size-4" aria-hidden /> This order is complete.</p>;
-                  default:
-                    return <p className="flex items-center gap-2 text-sm text-danger"><Clock3 className="size-4" aria-hidden /> This order was rejected.</p>;
-                }
-              })()}
+              <OrderActions order={order} onChanged={loadOrder} />
             </div>
           </Sheet>
 

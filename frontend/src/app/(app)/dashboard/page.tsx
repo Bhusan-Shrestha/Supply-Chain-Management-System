@@ -20,6 +20,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
+import { ProductThumb } from '@/components/product-thumb';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -62,6 +63,7 @@ const dashboardOrgSchema = z.object({
   }),
   topProducts: z.array(
     z.object({
+      productId: z.string(),
       name: z.string(),
       sku: z.string(),
       quantity: z.number(),
@@ -81,6 +83,7 @@ const dashboardOrgSchema = z.object({
   ),
   expiringBatches: z.array(
     z.object({
+      productId: z.string(),
       id: z.string(),
       batchNumber: z.string(),
       expiryDate: z.string(),
@@ -475,6 +478,7 @@ export default function DashboardPage() {
                     <span className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-sunken text-xs font-semibold text-ink-soft">
                       {index + 1}
                     </span>
+                    <ProductThumb productId={product.productId} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-ink">{product.name}</p>
                       <p className="font-mono text-xs text-ink-soft">{product.sku}</p>
@@ -537,7 +541,8 @@ export default function DashboardPage() {
               <ul className="space-y-3">
                 {dashboard.expiringBatches.map((batch) => (
                   <li key={batch.id} className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
+                    <ProductThumb productId={batch.productId} />
+                    <div className="min-w-0 flex-1">
                       <p className="truncate text-sm text-ink">{batch.productName}</p>
                       <p className="font-mono text-xs text-ink-soft">{batch.batchNumber}</p>
                     </div>
