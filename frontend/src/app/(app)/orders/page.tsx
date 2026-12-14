@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
@@ -122,6 +123,7 @@ function needsMyAction(order: OrderItem, mine: string | undefined): boolean {
 }
 
 function OrdersContent() {
+  const router = useRouter();
   const user = useUser();
   const [orders, setOrders] = useState<OrderItem[]>([]);
   const [sellers, setSellers] = useState<Seller[]>([]);
@@ -378,14 +380,15 @@ function OrdersContent() {
                   <th className="px-5 py-3.5">Status</th>
                   <th className="px-5 py-3.5 text-right">Total</th>
                   <th className="px-5 py-3.5">Created</th>
-                  <th className="px-5 py-3.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-rail">
                 {filtered.map((order) => (
-                  <tr key={order.id} className="transition-colors hover:bg-sunken/20">
+                  <tr key={order.id} onClick={() => router.push(`/orders/${order.id}`)} className="cursor-pointer transition-colors hover:bg-sunken/40">
                     <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-bold text-ink">
-                      {order.orderNumber}
+                      <Link href={`/orders/${order.id}`} onClick={(e) => e.stopPropagation()} className="underline-offset-4 hover:underline">
+                        {order.orderNumber}
+                      </Link>
                     </td>
                     <td className="px-5 py-3.5">
                       <div className="font-medium text-ink">
@@ -413,13 +416,6 @@ function OrdersContent() {
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-xs text-ink-soft">
                       {formatDateTime(order.createdAt)}
-                    </td>
-                    <td className="whitespace-nowrap px-5 py-3.5 text-right">
-                      <Link href={`/orders/${order.id}`}>
-                        <Button size="sm" variant="secondary">
-                          View
-                        </Button>
-                      </Link>
                     </td>
                   </tr>
                 ))}

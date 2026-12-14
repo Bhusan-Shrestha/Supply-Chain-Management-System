@@ -82,14 +82,16 @@ export const fileController = {
 
   /** Serve a product image from object storage through the API (public, no token in <img>). */
   async getPublicProductImage(req: Request, res: Response) {
-    const { imageId } = z.object({ imageId: z.string().uuid() }).parse(req.params);
+    // By image id, or by product id for that product's main image.
+    const { imageId, productId } = z.object({ imageId: z.string().uuid().optional(), productId: z.string().uuid().optional() }).parse(req.params);
     const result = await pool.query(
       `SELECT pi.object_name, f.content_type
        FROM product_images pi
        LEFT JOIN files f ON f.object_name = pi.object_name
-       WHERE pi.id = $1
+       WHERE ${productId ? 'pi.product_id' : 'pi.id'} = $1
+       ORDER BY pi.is_primary DESC, pi.sort_order
        LIMIT 1`,
-      [imageId],
+      [productId ?? imageId],
     );
     const row = result.rows[0];
     if (!row?.object_name) {

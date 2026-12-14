@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
 import { Factory, Plus, Search, Trash2, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
+import { ProductThumb } from '@/components/product-thumb';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -306,8 +307,9 @@ function ProductionContent() {
               <div className="space-y-2">
                 {filteredBoms.map((b) => (
                   <div key={b.id} className="rounded-sm border border-rail bg-surface p-3 text-sm">
-                    <div className="mb-1 flex justify-between gap-3">
-                      <span className="font-medium text-ink">
+                    <div className="mb-1 flex items-center justify-between gap-3">
+                      <ProductThumb productId={b.finishedProductId} />
+                      <span className="flex-1 font-medium text-ink">
                         {productName(b.finishedProductId)}
                       </span>
                       <Badge tone={b.active ? 'ok' : 'neutral'}>
@@ -318,6 +320,7 @@ function ProductionContent() {
                     <div className="flex flex-wrap gap-1.5">
                       {b.lines.map((line) => (
                         <Badge key={`${line.componentProductId}-${line.quantity}`} tone="neutral">
+                          <ProductThumb productId={line.componentProductId} className="mr-1 size-5" />
                           {productName(line.componentProductId)} &times;{line.quantity}
                         </Badge>
                       ))}

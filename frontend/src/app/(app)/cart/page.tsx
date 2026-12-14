@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ShoppingCart, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
+import { ProductThumb } from '@/components/product-thumb';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -133,8 +134,13 @@ function CartContent() {
                     {group.lines.map(({ product, quantity }) => (
                       <tr key={product.id}>
                         <td className="px-5 py-3">
-                          <div className="font-medium text-ink">{product.name}</div>
-                          <div className="font-mono text-xs text-ink-soft">{product.sku}</div>
+                          <div className="flex items-center gap-3">
+                            <ProductThumb productId={product.id} />
+                            <div>
+                              <div className="font-medium text-ink">{product.name}</div>
+                              <div className="font-mono text-xs text-ink-soft">{product.sku}</div>
+                            </div>
+                          </div>
                         </td>
                         <td className="px-5 py-3 text-right">{formatNpr(product.price)}</td>
                         <td className="px-5 py-3 text-right">

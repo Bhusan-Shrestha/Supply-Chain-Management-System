@@ -737,7 +737,7 @@ export const orderModel = {
 
   /** Reopen a cancelled order. */
   async reopen(id: string, actor: string, actorId: string, actorName: string, reason: string | null, orgId: string | null) {
-    return this.transitionStatus(id, 'Pending', 'Cancelled', actor, actorId, actorName, reason ?? 'Customer request', orgId);
+    return this.transitionStatus(id, 'Pending', 'Cancelled', actor, actorId, actorName, reason ?? 'Buyer request', orgId);
   },
 
   /** Cart methods. A cart belongs to one organization, and every change is scoped to it. */

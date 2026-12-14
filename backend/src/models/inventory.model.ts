@@ -236,7 +236,7 @@ export const inventoryModel = {
   /** List near-expiry batches. */
   async listNearExpiry(orgId: string | null, platformAdmin: boolean) {
     const result = await pool.query(
-      `SELECT b.id, b.batch_number, b.expiry_date, b.current_quantity, p.name AS product_name
+      `SELECT b.id, b.product_id, b.batch_number, b.expiry_date, b.current_quantity, p.name AS product_name
        FROM batches b JOIN products p ON b.product_id = p.id
        WHERE b.expiry_date < NOW() + interval '30 days' AND b.current_quantity > 0
          AND ($1::boolean OR p.organization_id = $2)

@@ -29,6 +29,8 @@ const orderOptionsSchema = z.object({
       orderNumber: z.string(),
       status: z.string(),
       total: z.string(),
+      buyerOrganizationId: z.string().nullable().optional(),
+      lines: z.array(z.object({ productId: z.string(), name: z.string(), sku: z.string() })).optional(),
     }),
   ),
 });

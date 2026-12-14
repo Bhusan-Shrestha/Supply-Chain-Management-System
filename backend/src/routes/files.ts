@@ -13,7 +13,7 @@ function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => P
 
 // Public product images: served through the API so the frontend stays same-origin.
 router.get(
-  '/files/public/product-images/:imageId',
+  ['/files/public/product-images/:imageId', '/files/public/product-images/by-product/:productId'],
   asyncHandler(fileController.getPublicProductImage.bind(fileController)),
 );
 

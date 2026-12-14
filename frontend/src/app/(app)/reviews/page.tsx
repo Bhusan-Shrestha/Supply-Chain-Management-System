@@ -6,6 +6,7 @@ import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
 import { MessageSquare, Star, Plus, Send, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
+import { ProductThumb } from '@/components/product-thumb';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -18,14 +19,15 @@ import { RequirePermission } from '@/features/auth/guards';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
-import { useCan } from '@/providers/auth';
-import { useOrderOptions, useProductOptions } from '@/features/reference/use-options';
+import { useCan, useUser } from '@/providers/auth';
+import { useOrderOptions } from '@/features/reference/use-options';
 
 const reviewsResponseSchema = z.object({
   data: z.array(
     z.object({
       id: z.string(),
       productId: z.string(),
+      productName: z.string(),
       orderId: z.string().nullable(),
       reviewerName: z.string(),
       rating: z.number().int().min(1).max(5),
@@ -76,8 +78,17 @@ function ReviewsContent() {
   const [creating, setCreating] = useState(false);
   const canWrite = useCan('review.write');
   const canReply = useCan('review.reply');
-  const { products: productOptions, name: productName } = useProductOptions();
+  const myOrganizationId = useUser().organization?.id;
   const { orders: orderOptions, byId: orderById, label: orderLabel } = useOrderOptions();
+  const productOptions = useMemo(
+    () => [...new Map(
+      orderOptions
+        .filter((o) => o.buyerOrganizationId === myOrganizationId)
+        .flatMap((o) => o.lines ?? [])
+        .map((line) => [line.productId, line]),
+    ).values()],
+    [orderOptions, myOrganizationId],
+  );
 
   const reviewForm = useForm<CreateReviewInput>({
     resolver: zodResolver(createReviewSchema),
@@ -179,10 +190,11 @@ function ReviewsContent() {
                 </div>
                 <span className="ml-auto text-xs text-ink-soft">{formatDateTime(review.createdAt)}</span>
               </div>
-              <div className="flex items-start gap-2 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap">
+                <ProductThumb productId={review.productId} />
                 <span className="font-medium text-ink">{review.reviewerName}</span>
                 <span className="text-xs text-ink-faint">
-                  · {productName(review.productId)}
+                  · {review.productName}
                 </span>
                 {review.orderId && (
                   <span className="text-xs text-ink-faint">
@@ -249,7 +261,7 @@ function ReviewsContent() {
                     >
                       <option value="">Choose a product</option>
                       {productOptions.map((product) => (
-                        <option key={product.id} value={product.id}>
+                        <option key={product.productId} value={product.productId}>
                           {product.name} — {product.sku}
                         </option>
                       ))}
@@ -260,7 +272,7 @@ function ReviewsContent() {
                   {(c) => (
                     <select
                       {...c}
-                      {...rRegister('orderId')}
+                      {...rRegister('orderId', { setValueAs: (v: string) => v || undefined })}
                       className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
                     >
                       <option value="">No specific order</option>
@@ -279,7 +291,7 @@ function ReviewsContent() {
                 </Field>
                 <Field label="Rating">
                   {(c) => (
-                    <select {...c} {...rRegister('rating')} className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink">
+                    <select {...c} {...rRegister('rating', { valueAsNumber: true })} className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink">
                       {[1, 2, 3, 4, 5].map((n) => (
                         <option key={n} value={n}>
                           {n} star{n === 1 ? '' : 's'}

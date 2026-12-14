@@ -6,6 +6,8 @@ import { useSearchParams } from 'next/navigation';
 import { z } from 'zod';
 import { Check, ExternalLink, PackageSearch, Search, Truck } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
+import { ProductThumb } from '@/components/product-thumb';
+import { OrderActions } from '@/features/orders/order-actions';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -53,11 +55,14 @@ const detailSchema = z.object({
   status: z.string(),
   total: z.string(),
   createdAt: z.string(),
+  sellerOrganizationId: z.string(),
+  buyerOrganizationId: z.string().nullable(),
   sellerOrganizationName: z.string().nullable().optional(),
   buyerOrganizationName: z.string().nullable().optional(),
   lines: z.array(
     z.object({
       id: z.string(),
+      productId: z.string(),
       name: z.string(),
       sku: z.string(),
       unit: z.string(),
@@ -129,22 +134,24 @@ function TrackingContent() {
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [show, setShow] = useState<'all' | 'buying' | 'selling' | 'active'>('active');
+  const [show, setShow] = useState<'all' | 'buying' | 'selling' | 'active'>('all');
   const [selectedId, setSelectedId] = useState<string | null>(params.get('order'));
   const [detail, setDetail] = useState<Detail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        setOrders((await api.get('/orders?limit=100', listSchema)).data);
-      } catch (err) {
-        setFailure(err instanceof ApiError ? err.userMessage : 'Unable to load your orders');
-      } finally {
-        setLoading(false);
-      }
-    })();
+  const loadOrders = useCallback(async () => {
+    try {
+      setOrders((await api.get('/orders?limit=100', listSchema)).data);
+    } catch (err) {
+      setFailure(err instanceof ApiError ? err.userMessage : 'Unable to load your orders');
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadOrders();
+  }, [loadOrders]);
 
   const mine = me.organization?.id;
   const shown = useMemo(() => {
@@ -196,8 +203,8 @@ function TrackingContent() {
         <div>
           <div className="mb-3 space-y-3">
             <Select value={show} onValueChange={(v) => setShow(v as typeof show)} aria-label="Which orders to see">
-              <option value="active">Orders still on the way</option>
               <option value="all">All my orders</option>
+              <option value="active">Orders still on the way</option>
               {me.organization?.type !== 'retailer' && (
                 <>
                   <option value="buying">Orders I am buying</option>
@@ -285,6 +292,8 @@ function TrackingContent() {
 
               <Progress status={detail.status} />
 
+              <OrderActions key={detail.id} order={detail} onChanged={async () => { await Promise.all([loadOrders(), open(detail.id)]); }} />
+
               {detail.shipments.length > 0 && (
                 <div>
                   <h3 className="mb-2 text-sm font-semibold text-ink">Shipment</h3>
@@ -308,7 +317,7 @@ function TrackingContent() {
                   <tbody className="divide-y divide-rail">
                     {detail.lines.map((l) => (
                       <tr key={l.id}>
-                        <td className="py-2"><div className="font-medium text-ink">{l.name}</div><div className="font-mono text-xs text-ink-soft">{l.sku}</div></td>
+                        <td className="py-2"><div className="flex items-center gap-3"><ProductThumb productId={l.productId} /><div><div className="font-medium text-ink">{l.name}</div><div className="font-mono text-xs text-ink-soft">{l.sku}</div></div></div></td>
                         <td className="py-2 text-right">{l.quantity} {l.unit}</td>
                         <td className="py-2 text-right">{l.shippedQuantity ?? 0}</td>
                         <td className="py-2 text-right">{l.receivedQuantity ?? 0}</td>
