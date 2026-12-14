@@ -230,6 +230,16 @@ async function ensureImages(session) {
   }
 }
 
+/** Send finished goods to the marketplace. Raw materials stay off it. */
+async function listForSale(session, definitions) {
+  const skus = new Set(definitions.map((p) => p.sku));
+  const { data } = await session.get('/products?limit=100');
+  for (const item of data.filter((p) => skus.has(p.sku) && !p.listed)) {
+    await session.call('PUT', `/products/${item.id}`, { listed: true });
+    log('new', `on marketplace: ${item.sku} (${session.label})`);
+  }
+}
+
 /** Put stock on the shelf by creating a batch (the API records the stock receipt itself). */
 async function receiveStock(session, productId, sku, quantity, batchNumber) {
   await session.post('/batches', {
@@ -312,11 +322,29 @@ async function main() {
   for (const session of [manufacturer, wholesaler, retailer]) await session.login();
   log('ok', `signed in: ${manufacturer.user.email}, ${wholesaler.user.email}, ${retailer.user.email}`);
 
+  // Buyers need somewhere to deliver to before they can order.
+  for (const [session, tole, localLevelId, districtId] of [[wholesaler, 'Pulchowk', 'Lalitpur Metropolitan City', 'e5dc6564-c682-4b5e-9e81-5e5316ced31f'], [retailer, 'Durbar Marg', 'Kathmandu Metropolitan City', 'fb6e452b-d868-4bca-9187-78e1367c8782'], [manufacturer, 'New Baneshwor', 'Kathmandu Metropolitan City', 'fb6e452b-d868-4bca-9187-78e1367c8782']]) {
+    if ((await session.get('/addresses')).length === 0) {
+      await tolerant(`address ${tole}`, () => session.post('/addresses', {
+        name: 'Main store', type: 'delivery', panVat: null, mobile: null,
+        address: { province: 'Bagmati', districtId, localLevelId, ward: 5, tole },
+      }));
+    }
+  }
+
   // 1. Item types (stored in the database) and categories.
   await ensureItemType(manufacturer, 'Dairy', true);
   const { data: categories } = await manufacturer.get('/categories');
   for (const name of ['Grains & flour', 'Snacks', 'Dairy & cheese', 'Packaging supplies']) {
     if (!categories.some((c) => c.name === name)) await tolerant(`category ${name}`, () => manufacturer.post('/categories', { name, description: `${name} products`, active: true }));
+  }
+
+  // Categories are private to each company, so the others get their own.
+  for (const [shop, names] of [[wholesaler, ['Household goods', 'Groceries']], [retailer, ['Daily essentials', 'Shop shelf']]]) {
+    const { data: own } = await shop.get('/categories');
+    for (const name of names) {
+      if (!own.some((c) => c.name === name)) await tolerant(`category ${name}`, () => shop.post('/categories', { name, description: `${name} we sell`, active: true }));
+    }
   }
 
   // 2. Manufacturer: raw materials, finished goods, stock, BOMs, production, price tiers.
@@ -369,6 +397,7 @@ async function main() {
 
   // Photos go on before anything is sold: a buyer's copy takes the pictures the product has when received.
   await ensureImages(manufacturer);
+  await listForSale(manufacturer, FINISHED);
 
   // 3. Wholesaler buys from the manufacturer; receiving creates the wholesaler's own stock.
   await placeOrders(WHOLESALE_ORDERS, wholesaler, manufacturer, mCatalog);
@@ -377,6 +406,7 @@ async function main() {
   const wCatalog = await ensureProducts(wholesaler, WHOLESALER_OWN);
   for (const own of WHOLESALER_OWN) await ensureStock(wholesaler, wCatalog, own.sku, own.sku === 'RICE-25KG' ? 60 : 300, 'OWN');
   await ensureImages(wholesaler); // retailers cannot edit products
+  await listForSale(wholesaler, [...FINISHED, ...WHOLESALER_OWN]);
   const allWholesaler = await wholesaler.get('/products?limit=100');
   const wholesaleBySku = new Map(allWholesaler.data.map((p) => [p.sku, p]));
 

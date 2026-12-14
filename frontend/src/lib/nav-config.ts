@@ -138,6 +138,15 @@ export const NAV: NavGroup[] = [
         anyOf: ['order.view', 'order.create'],
       },
       {
+        id: 'listings',
+        label: 'My listings',
+        icon: Tags,
+        href: '/listings',
+        kinds: ALL_KINDS,
+        orgTypes: ['manufacturer', 'wholesaler'],
+        anyOf: ['product.update'],
+      },
+      {
         id: 'cart',
         label: 'Cart',
         icon: ShoppingCart,

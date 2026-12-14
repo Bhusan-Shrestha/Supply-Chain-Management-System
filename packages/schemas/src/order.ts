@@ -107,6 +107,7 @@ export type Order = z.infer<typeof orderSchema>;
 export const createOrderSchema = z.strictObject({
   sellerOrganizationId: uuidSchema,
   buyerOrganizationId: z.union([uuidSchema, z.literal(''), z.null()]).optional(),
+  deliveryAddressId: uuidSchema.optional(),
   lines: z.array(createOrderLineSchema).min(1),
   idempotencyKey: idempotencyKeySchema,
 });

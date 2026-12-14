@@ -136,17 +136,33 @@ async function main() {
   status(batch, 201, 'batch created');
   const after = (await m.get('/stock/balances')).json.find((b) => b.productId === wheat.id);
   check('creating a batch adds its stock once', Number(after.onHand) === Number(before.onHand) + 7, `${before.onHand} -> ${after.onHand}`);
+  const edit = { batchNumber: `SMOKE-E-${Date.now()}`, expiryDate: '2028-01-01', initialQuantity: 9 };
+  status(await m.put(`/batches/${batch.json.id}`, edit), 200, 'batch edited');
+  const grown = (await m.get('/stock/balances')).json.find((b) => b.productId === wheat.id);
+  check('editing the quantity moves the stock by the difference', Number(grown.onHand) === Number(before.onHand) + 9, `${before.onHand} -> ${grown.onHand}`);
+  const saved = (await m.get('/batches')).json.find((b) => b.id === batch.json.id);
+  check('the new number, quantity and date are saved', saved.batchNumber === edit.batchNumber && saved.remainingQuantity === 9 && saved.expiryDate?.startsWith('2028-01-01'), JSON.stringify(saved));
+  status(await m.put(`/batches/${batch.json.id}`, { ...edit, expiryDate: '2026-01-01' }), 400, 'an expiry before manufacture is refused on edit');
+  status(await w.put(`/batches/${batch.json.id}`, edit), 404, "another company cannot edit the batch");
   status(await m.del(`/batches/${batch.json.id}`), 204, 'untouched batch can be deleted');
   const back = (await m.get('/stock/balances')).json.find((b) => b.productId === wheat.id);
   check('deleting it takes the stock back', Number(back.onHand) === Number(before.onHand), `${back.onHand}`);
   const cat = await m.post('/categories', { name: `Smoke ${Date.now()}`, active: true });
   status(cat, 201, 'category created');
   status(await w.put(`/categories/${cat.json.id}`, { name: 'x' }), 404, "another company cannot edit someone else's category");
+  const seenBy = async (client) => (await client.get('/categories')).json.data.some((c) => c.id === cat.json.id);
+  check("a company's categories are hidden from the others", (await seenBy(m)) && !(await seenBy(w)) && !(await seenBy(r)));
+  status(await w.del(`/categories/${cat.json.id}`), 404, "another company cannot remove someone else's category");
   status(await m.put(`/categories/${cat.json.id}`, { name: 'Smoke renamed' }), 200, 'category edit');
   status(await m.del(`/categories/${cat.json.id}`), 204, 'category delete');
+  const undated = await m.post('/batches', { productId: wheat.id, batchNumber: `SMOKE-ND-${Date.now()}`, initialQuantity: 1, expiryDate: '' });
+  status(undated, 201, 'batch without an expiry date is accepted');
+  await m.del(`/batches/${undated.json.id}`);
+  status(await m.post('/batches', { productId: wheat.id, batchNumber: 'SMOKE-BAD', initialQuantity: 1, manufacturingDate: '2026-11-01', expiryDate: '2026-10-01' }), 400, 'expiry before manufacture is refused');
   const tier = await m.post('/price-tiers', { productId: wheat.id, minQuantity: 500, unitPrice: '3000.00', active: true });
   status(tier, 201, 'price tier created');
   status(await m.put(`/price-tiers/${tier.json.id}`, { unitPrice: '2990.00' }), 200, 'price tier edit');
+  status(await m.post('/price-tiers', { productId: wheat.id, minQuantity: 500, unitPrice: '2000.00', active: true }), 409, 'a second price for the same quantity is refused');
   status(await m.del(`/price-tiers/${tier.json.id}`), 204, 'price tier delete');
 
   section('Reservations and BOMs');
@@ -181,6 +197,27 @@ async function main() {
   check('line subtotal is exact', detail.lines[0].lineSubtotal === expected, `${detail.lines[0].lineSubtotal} vs ${expected}`);
   check('VAT is 13% rounded to the paisa', detail.vatAmount === (Math.round(Number(expected) * 100 * 0.13) / 100).toFixed(2), detail.vatAmount);
   status(await w.get(`/orders/${order.json.id}`), 200, 'buyer reads own order');
+  check('the order keeps where to deliver', Boolean(detail.deliveryAddress?.tole && detail.deliveryAddress?.district), JSON.stringify(detail.deliveryAddress));
+  const strangers = (await r.get('/addresses')).json[0];
+  const borrowed = await w.post('/orders', { sellerOrganizationId: mOrg, buyerOrganizationId: wOrg, deliveryAddressId: strangers.id, lines: [{ productId: flour.id, quantity: 1 }], idempotencyKey: `${key}-a` });
+  check("another company's address is refused", borrowed.status === 400, String(borrowed.status));
+  check('the seller has an unseen order', (await m.get('/live')).json.orders > 0);
+  await m.post('/notifications/read-all?section=orders', {});
+  check('opening Orders clears that number', (await m.get('/live')).json.orders === 0);
+  const market = (await w.get('/reference/marketplace')).json;
+  const listed = market.find((p) => p.id === flour.id);
+  check('the marketplace shows stock left and volume prices', listed.available >= 0 && listed.tiers.length > 0, JSON.stringify(listed));
+  const tooMany = await w.post('/orders', { sellerOrganizationId: mOrg, buyerOrganizationId: wOrg, lines: [{ productId: flour.id, quantity: listed.available + 1 }], idempotencyKey: `${key}-s` });
+  check('nobody can order more than is left', tooMany.status === 409, String(tooMany.status));
+  check('raw materials are not on the marketplace', !market.some((p) => p.sku === 'WHEAT-50KG'));
+  const stockOfFlour = async () => JSON.stringify((await m.get('/stock/balances')).json.filter((b) => b.productId === flour.id).map((b) => [b.onHand, b.reserved, b.available]));
+  const stockBefore = await stockOfFlour();
+  status(await m.put(`/products/${flour.id}`, { listed: false }), 200, 'the seller takes a product off the marketplace');
+  check('it disappears for buyers', !(await w.get('/reference/marketplace')).json.some((p) => p.id === flour.id));
+  const offShelf = await w.post('/orders', { sellerOrganizationId: mOrg, buyerOrganizationId: wOrg, lines: [{ productId: flour.id, quantity: 1 }], idempotencyKey: `${key}-off` });
+  check('and cannot be ordered', offShelf.status === 400, String(offShelf.status));
+  status(await m.put(`/products/${flour.id}`, { listed: true }), 200, 'and sends it back');
+  check('listing a product does not change its stock', (await stockOfFlour()) === stockBefore, stockBefore);
   const tracked = (await w.get(`/orders/${order.json.id}/tracking`)).json;
   check('tracking shows the order history and shipments', Array.isArray(tracked?.statusHistory) && tracked.statusHistory.length >= 1 && Array.isArray(tracked.shipments));
   status(await r.get(`/orders/${order.json.id}`), 404, 'a third company cannot read it');
@@ -188,8 +225,9 @@ async function main() {
   status(await r.post(`/orders/${order.json.id}/claims`, { reason: 'trying my luck' }), 404, 'a third company cannot file a claim on it');
   const sellerInbox = (await m.get('/notifications?limit=50')).json;
   check('the seller is notified of a new order', sellerInbox.data.some((n) => n.title === `New order ${order.json.orderNumber}` && n.link === `/orders/${order.json.id}`), `${sellerInbox.data.length} notifications`);
-  check('the notification list reports an unread count', typeof sellerInbox.meta.unread === 'number' && sellerInbox.meta.unread > 0);
+  check('the notification list reports an unread count', typeof sellerInbox.meta.unread === 'number');
   status(await m.post(`/orders/${order.json.id}/approve`, {}), 200, 'seller accepts the new order');
+  status(await w.post(`/orders/${order.json.id}/claims`, { reason: 'too early' }), 409, 'no claim before the goods are shipped');
   const buyerInbox = (await w.get('/notifications?limit=50')).json;
   check('the buyer is notified that the seller accepted', buyerInbox.data.some((n) => n.title === `Order ${order.json.orderNumber} accepted`));
   status(await w.post(`/orders/${order.json.id}/cancel`, { reason: 'smoke' }), 200, 'buyer cancels');
@@ -281,7 +319,13 @@ async function main() {
   status(await new Client('x').get('/orders', { token: null }), 401, 'anonymous call is refused');
   
   section('Each organization type only gets its own work');
-  status(await r.post('/products', {}), 403, 'a retailer cannot create products');
+  const shelf = await r.post('/products', { sku: `SHOP-${Date.now()}`, name: 'Shop item', unit: 'piece', price: '5.00', vatApplicable: true, moq: 1, active: true, itemType: 'Material', manufacturingDate: '2026-11-01' });
+  status(shelf, 201, 'a retailer can add its own product');
+  status(await r.put(`/products/${shelf.json.id}`, { name: 'Shop item renamed' }), 200, 'and edit it');
+  status(await r.del(`/products/${shelf.json.id}`), 204, 'and remove it');
+  const shopCategory = await r.post('/categories', { name: `Shop ${Date.now()}`, active: true });
+  status(shopCategory, 201, 'a retailer can add its own category');
+  status(await r.del(`/categories/${shopCategory.json.id}`), 204, 'and remove it');
   status(await r.post('/shipments', {}), 403, 'a retailer cannot create shipments');
   status(await w.get('/production'), 403, 'a wholesaler has no production');
   const offers = (await r.get('/reference/marketplace')).json ?? [];
@@ -300,6 +344,14 @@ async function main() {
   status(addr, 201, 'the address form saves a new address');
   status(await m.put(`/addresses/${addr.json?.id}`, { ...form, name: 'Smoke depot 2' }), 200, 'and edits it');
   status(await m.del(`/addresses/${addr.json?.id}`), 204, 'and deletes it');
+  const defaultForm = { ...form, address: { ...form.address, isDefault: true } };
+  const older = await m.post('/addresses', defaultForm);
+  const newer = await m.post('/addresses', defaultForm);
+  const defaults = (await m.get('/addresses')).json.filter((a) => a.address.isDefault).map((a) => a.id);
+  check('only the latest default address stays default', defaults.length === 1 && defaults[0] === newer.json.id, JSON.stringify(defaults));
+  await m.del(`/addresses/${older.json.id}`);
+  await m.del(`/addresses/${newer.json.id}`);
+  check('the running version can be read', 'commit' in (await new Client('x').get('/version', { token: null })).json);
   status(await m.put('/me', { email: 'taken-over@example.com' }), 400, 'changing the email needs the password');
 
   section('Product images (object storage)');
@@ -322,17 +374,28 @@ async function main() {
   status(await m.del(`/products/images/${image.json?.id}`), 200, 'image delete');
 
   section('Chat (messages in MongoDB)');
-  const people = (await w.get('/chat/people')).json ?? [];
-  check('people can be found, without email or phone', people.some((p) => p.id === r.user.id) && people.every((p) => !p.email && !p.phone));
+  const people = (await w.get(`/chat/people?organization=${r.user.organization.id}`)).json ?? [];
+  check('a contact is found by company, without email or phone', people.some((p) => p.id === r.user.id) && people.every((p) => !p.email && !p.phone));
+  status(await w.get('/chat/people'), 400, 'there is no list of everybody');
   const shareable = (await w.get('/chat/products?search=flour')).json ?? [];
   check('products can be searched for sharing', shareable.length > 0);
   const text = `smoke ${Date.now()}`;
   status(await w.post(`/chat/messages/${r.user.id}`, { body: text, productId: shareable[0]?.id }), 201, 'a message with a product is sent');
+  const liveNow = async () => (await r.get('/live')).json;
+  const waiting = await liveNow();
+  check('the recipient is told about the new message', waiting.chat.unread > 0 && waiting.note?.message === text && waiting.note.title.startsWith('New message from'), JSON.stringify(waiting.note));
+  const inbox = async (client) => (await client.get('/notifications?limit=100')).json.data.filter((n) => n.link === `/chat?with=${w.user.id}`);
+  check('the message is in the notifications', (await inbox(r)).some((n) => !n.read && n.message === text));
+  check("nobody else sees that notification", (await inbox(m)).length === 0 && (await inbox(w)).length === 0);
+  await w.post(`/chat/messages/${r.user.id}`, { body: 'one more' });
+  check('the data version moves when something is written', (await liveNow()).version !== waiting.version);
+  await w.post(`/chat/messages/${r.user.id}`, { body: text, productId: shareable[0]?.id });
   const convo = async () => ((await r.get('/chat/conversations')).json ?? []).find((c) => c.id === w.user.id);
   const fresh = await convo();
   check('the recipient sees it as unread', fresh?.body === text && fresh.unread > 0, JSON.stringify(fresh));
   check('the recipient reads it', ((await r.get(`/chat/messages/${w.user.id}`)).json ?? []).some((x) => x.body === text));
   check('opening it clears the unread count', (await convo()).unread === 0);
+  check('and its notification', (await inbox(r)).every((n) => n.read));
   status(await r.get(`/chat/products/${shareable[0]?.id}`), 200, 'the shared product can be previewed');
   check('a third person sees none of it', !((await m.get(`/chat/messages/${w.user.id}`)).json ?? []).some((x) => x.body === text));
   status(await r.post(`/chat/messages/${r.user.id}`, { body: 'hi' }), 404, 'nobody can message themselves');
@@ -355,38 +418,59 @@ async function main() {
   check('reviews say which ones are about your own product', written !== undefined && received !== undefined);
   status(await w.post(`/reviews/${written?.id}/reply`, { comment: 'x' }), 404, 'nobody replies to a review they wrote');
   status(await m.post(`/reviews/${received?.id}/reply`, { comment: 'smoke reply' }), 201, 'the product owner replies to a review');
+  await w.post('/reviews', { productId: received?.productId, rating: 4, reviewerName: 'Smoke Writer' });
+  check('a review keeps the name its writer typed', (await w.get('/reviews')).json.data.some((x) => x.reviewerName === 'Smoke Writer'));
+  const bought = (await r.get('/orders?limit=100')).json.data.find((o) => o.buyerOrganizationId === r.user.organization.id && ['Shipped', 'Received', 'Completed'].includes(o.status));
+  const pickup = await r.post(`/orders/${bought?.id}/returns`, { reason: 'smoke pickup', pickupRequested: true });
+  check('the seller is told about the return', (await w.get('/live')).json.returns > 0);
+  await r.post('/notifications/read-all?section=returns', {});
+  status(await w.post(`/returns/${pickup.json?.id}/decide`, { decision: 'approve' }), 200, 'the seller approves the return');
+  check('the buyer is told the answer', (await r.get('/live')).json.returns > 0);
+  await w.post('/notifications/read-all?section=claims', {});
+  const claim = await r.post(`/orders/${bought?.id}/claims`, { reason: 'smoke claim' });
+  check('the seller is told about a claim', (await w.get('/live')).json.claims > 0, claim.text);
+  check('a return keeps the pickup request', (await r.get('/returns')).json.find((x) => x.id === pickup.json?.id)?.pickupRequested === true, pickup.text);
 
   section('Email verification, password changes and account deletion');
   const who = `smoke-mail-${Date.now()}@example.com`;
   const first = 'Smoke-Pass-12345', second = 'Smoke-Pass-23456', third = 'Smoke-Pass-34567';
   const anon = new Client('x');
-  const mailed = async (path) => {
+  const mailed = async (pattern) => {
     for (let i = 0; i < 50; i += 1) {
       const found = await (await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:${who}`)}`)).json();
       for (const msg of found.messages ?? []) {
         const full = await (await fetch(`${MAIL}/api/v1/message/${msg.ID}`)).json();
-        const link = String(full.Text || full.HTML).match(new RegExp(`${path}\\?token=([^\\s"<]+)`));
-        if (link) return decodeURIComponent(link[1]);
+        const hit = String(full.Text || full.HTML).match(pattern);
+        if (hit) return decodeURIComponent(hit[1]);
       }
       await new Promise((done) => setTimeout(done, 200));
     }
     return null;
   };
+  const CODE = /verification code is (\d{6})/;
   status(await anon.post('/auth/register/organization', {
     organization: { name: `Smoke Mail ${Date.now()}`, type: 'retailer', panVat: `SM-${Date.now()}`, mobile: '9800000000' },
     admin: { name: 'Smoke Mail', email: who, mobile: '9800000000', password: first },
   }, { token: null }), 201, 'a new organization registers');
-  status(await anon.post('/auth/request-verify-email', { email: who }, { token: null }), 200, 'a verification email is requested');
-  status(await anon.post('/auth/verify-email', { token: await mailed('verify-email') }, { token: null }), 200, 'the emailed link verifies the address');
+  const oldCode = await mailed(CODE);
+  status(await anon.post('/auth/request-verify-email', { email: who }, { token: null }), 200, 'a new code is requested');
+  const code = await mailed(CODE);
+  const verify = (value) => anon.post('/auth/verify-email', { email: who, code: value }, { token: null });
+  if (oldCode !== code) status(await verify(oldCode), 400, 'the earlier code stops working');
+  status(await verify(code), 200, 'the emailed code verifies the address');
+  status(await verify(code), 400, 'a code works only once');
   const signIn = async (password) => { const c = new Client('x'); const res = await c.post('/auth/login', { email: who, password }, { token: null }); c.token = res.json?.accessToken; return [c, res]; };
   const [one, oneRes] = await signIn(first);
   status(oneRes, 200, 'the new account signs in');
   status(await one.post('/me/password', { currentPassword: 'wrong-password-1', newPassword: second }), 400, 'changing the password needs the current one');
   status(await one.post('/me/password', { currentPassword: first, newPassword: second }), 200, 'the password changes');
   status(await anon.post('/auth/forgot-password', { email: who }, { token: null }), 200, 'a reset email is requested');
-  const reset = await mailed('reset-password');
+  const reset = await mailed(/reset-password\?token=([^\s"<]+)/);
+  const usable = () => anon.post('/auth/reset-password/check', { token: reset }, { token: null });
+  status(await usable(), 200, 'a fresh reset link is good');
   status(await anon.post('/auth/reset-password', { token: reset, password: third }, { token: null }), 200, 'the emailed link resets the password');
   status(await anon.post('/auth/reset-password', { token: reset, password: third }, { token: null }), 400, 'the reset link works only once');
+  status(await usable(), 400, 'and reopening it says it has expired');
   const [two, twoRes] = await signIn(third);
   status(twoRes, 200, 'the reset password signs in');
   const signedOut = new Client('x'); signedOut.cookies = new Map(two.cookies); signedOut.csrf = two.csrf;
@@ -398,7 +482,10 @@ async function main() {
   status((await signIn(third))[1], 401, 'and can no longer sign in');
 
   section('Screens (frontend URLs)');
-  const pages = ['/login', '/register', '/register/organization', '/forgot-password', '/dashboard', '/products', '/orders', '/shipments', '/returns', '/claims', '/reports', '/organizations', '/categories', '/batches', '/boms', '/production', '/price-tiers', '/addresses', '/reviews', '/tracking', '/marketplace', '/notifications', '/cart', '/', '/inventory', '/chat', '/account', '/verify-email', '/reset-password'];
+  const chart = (await m.get('/dashboards/organization')).json;
+  const days = (chart.data ?? chart).dailyOrders;
+  check('dashboard chart has one labelled bar for each of the last 10 days', days.length === 10 && days.every((d) => d.day));
+  const pages = ['/login', '/register', '/register/organization', '/forgot-password', '/dashboard', '/products', '/orders', '/shipments', '/returns', '/claims', '/reports', '/organizations', '/categories', '/batches', '/boms', '/production', '/price-tiers', '/addresses', '/reviews', '/tracking', '/marketplace', '/notifications', '/cart', '/', '/inventory', '/listings', '/chat', '/account', '/verify-email', '/reset-password'];
   for (const p of pages) { const res = await new Client('x').raw('GET', p, undefined, { base: BASE, token: null }); check(`page ${p}`, res.status === 200 || (res.status >= 300 && res.status < 400), String(res.status)); }
 
   console.log(`\n${passed} passed, ${failures.length} failed`);

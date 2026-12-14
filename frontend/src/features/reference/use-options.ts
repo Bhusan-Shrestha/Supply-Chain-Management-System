@@ -91,6 +91,9 @@ export function useOrderOptions() {
 
   return {
     orders,
+    /** Orders this organization bought that have been shipped: the only ones open to returns and claims. */
+    afterSales: (buyerId: string | null | undefined) =>
+      orders.filter((o) => o.buyerOrganizationId === buyerId && ['Shipped', 'Received', 'Completed'].includes(o.status)),
     byId,
     isLoading: query.isLoading,
     /** Always returns a readable label, never the raw UUID. */

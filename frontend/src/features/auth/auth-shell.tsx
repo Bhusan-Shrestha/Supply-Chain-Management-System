@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
 import { Logo } from '@/components/ui/logo';
 import { cn } from '@/lib/cn';
 
@@ -55,8 +57,13 @@ export function AuthShell({ children }: { children: ReactNode }) {
       </aside>
 
       <main id="main" className="no-scrollbar flex min-h-0 flex-col overflow-y-auto">
-        <header className="px-6 py-5 lg:hidden">
-          <Logo className="text-ink" />
+        <header className="flex items-center justify-between px-6 py-5">
+          <Link href="/" aria-label="SCMS home" className="lg:invisible">
+            <Logo className="text-ink" />
+          </Link>
+          <Link href="/" className="flex items-center gap-1.5 text-sm font-medium text-ink-soft hover:text-ink">
+            <ArrowLeft className="size-4" aria-hidden /> Back to home
+          </Link>
         </header>
         <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-start px-6 pb-12 pt-4 lg:justify-center lg:py-12">
           {children}

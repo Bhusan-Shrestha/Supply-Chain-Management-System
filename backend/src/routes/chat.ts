@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { requireUuidParams } from '../middleware/params.js';
 import { authenticate, requireAuth } from '../middleware/auth.js';
 import { chatModel } from '../models/chat.model.js';
+import { notifyMessage, readMessages } from '../services/notify.service.js';
 
 const router: Router = Router();
 requireUuidParams(router, 'userId', 'productId');
@@ -29,7 +30,7 @@ const messageSchema = z
   .refine((m) => m.body !== '' || m.productId, { message: 'Write a message or add a product', path: ['body'] });
 
 router.get('/chat/people', ...handle(async (req, res) => {
-  res.json(await chatModel.listPeople(req.user!.id, searchText(req.query.search)));
+  res.json(await chatModel.listPeople(req.user!.id, z.string().uuid().parse(req.query.organization)));
 }));
 
 router.get('/chat/conversations', ...handle(async (req, res) => {
@@ -37,7 +38,9 @@ router.get('/chat/conversations', ...handle(async (req, res) => {
 }));
 
 router.get('/chat/messages/:userId', ...handle(async (req, res) => {
-  res.json(await chatModel.listMessages(req.user!.id, req.params.userId as string));
+  const peer = req.params.userId as string;
+  await readMessages(req.user!.id, peer);
+  res.json(await chatModel.listMessages(req.user!.id, peer));
 }));
 
 router.post('/chat/messages/:userId', ...handle(async (req, res) => {
@@ -47,6 +50,7 @@ router.post('/chat/messages/:userId', ...handle(async (req, res) => {
   }
   const sent = await chatModel.send(req.user!.id, req.params.userId as string, body, productId ?? null);
   if (!sent) throw fail(404, 'This person cannot receive messages');
+  await notifyMessage(req.params.userId as string, { id: req.user!.id, name: await chatModel.nameOf(req.user!.id) }, body || 'Shared a product');
   res.status(201).json(sent);
 }));
 

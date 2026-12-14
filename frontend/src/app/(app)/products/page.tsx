@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
@@ -38,6 +39,7 @@ import { formatDateOnly, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { uploadImage } from '@/lib/upload';
 import { useCan } from '@/providers/auth';
+import { useLiveRefresh } from '@/providers/live';
 
 const productListSchema = z.object({
   id: z.string(),
@@ -129,6 +131,11 @@ function ProductsContent() {
   const [newTypeError, setNewTypeError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const router = useRouter();
+  const params = useSearchParams();
+  const wanted = params.get('edit');
+  const wantsNew = params.get('new') !== null;
+  const arrived = useRef(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -169,7 +176,6 @@ function ProductsContent() {
   }, []);
 
   const loadProducts = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       // The API caps a page at 100, so read every page before filtering on the client.
@@ -187,6 +193,7 @@ function ProductsContent() {
       setLoading(false);
     }
   }, []);
+  useLiveRefresh(loadProducts);
 
   useEffect(() => {
     void loadProducts();
@@ -252,6 +259,8 @@ function ProductsContent() {
     setFormError(null);
     reset(defaultProductForm());
     clearImages();
+    // Opened from another page to edit or add one product: go back there.
+    if (wanted || wantsNew) router.back();
   };
 
   const editProduct = async (product: ProductRow) => {
@@ -285,6 +294,16 @@ function ProductsContent() {
       setImagesLoading(false);
     }
   };
+
+  // Arriving from My listings: open the form straight away, once.
+  useEffect(() => {
+    if (arrived.current) return;
+    const product = products.find((p) => p.id === wanted);
+    if (!product && !wantsNew) return;
+    arrived.current = true;
+    if (product) void editProduct(product);
+    else openCreate();
+  });
 
   const onPickFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -331,7 +350,7 @@ function ProductsContent() {
     }
     const payload = {
       ...values,
-      description: values.description?.trim() ? values.description : undefined,
+      description: values.description?.trim() ?? '',
       expiryDate: values.expiryDate || null,
     };
 
@@ -399,7 +418,7 @@ function ProductsContent() {
   };
 
   const deleteProduct = async (id: string) => {
-    if (!window.confirm('Delete this product? This cannot be undone.')) return;
+    if (!window.confirm('Remove this product? This cannot be undone.')) return;
     try {
       await api.delete(`/products/${id}`);
       await loadProducts();
@@ -566,8 +585,8 @@ function ProductsContent() {
                           </Button>
                         )}
                         {canDelete && (
-                          <Button size="sm" variant="secondary" className="text-danger" onClick={() => void deleteProduct(p.id)}>
-                            <Trash2 className="size-3.5" aria-hidden /> <span className="hidden 2xl:inline">Delete</span><span className="sr-only 2xl:hidden">Delete</span>
+                          <Button size="sm" variant="danger" onClick={() => void deleteProduct(p.id)}>
+                            <Trash2 className="size-3.5" aria-hidden /> <span className="hidden 2xl:inline">Remove</span><span className="sr-only 2xl:hidden">Remove</span>
                           </Button>
                         )}
                       </div>
@@ -657,7 +676,7 @@ function ProductsContent() {
                           {selectedType && !selectedType.preset && (
                             <Button
                               type="button"
-                              variant="secondary"
+                              variant="danger"
                               onClick={() => void removeItemType(selectedType)}
                               aria-label={`Remove the item type ${selectedType.name}`}
                               title="Remove this custom type"
@@ -865,7 +884,7 @@ function ImageTile({
       <button
         type="button"
         onClick={onRemove}
-        className="absolute right-1.5 top-1.5 rounded-sm bg-ink/75 p-1 text-paper hover:bg-danger"
+        className="absolute right-1.5 top-1.5 rounded-sm bg-surface p-1 text-danger hover:bg-danger hover:text-surface"
         aria-label="Remove image"
       >
         <X className="size-3" />

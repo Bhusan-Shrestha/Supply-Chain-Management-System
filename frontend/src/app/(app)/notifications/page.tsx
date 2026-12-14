@@ -15,8 +15,13 @@ import { notificationsResponseSchema, type NotificationItem } from '@/features/n
 import { api } from '@/lib/api';
 import { formatDateTime, timeAgo } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
+import { useLiveRefresh } from '@/providers/live';
+
+// Each section is the screen its notifications link to.
+const SECTIONS = [['', 'All'], ['/orders', 'Orders'], ['/chat', 'Chat'], ['/returns', 'Returns'], ['/claims', 'Claims'], ['/reviews', 'Reviews']] as const;
 
 function NotificationsContent() {
+  const [section, setSection] = useState('');
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<string | null>(null);
@@ -32,6 +37,7 @@ function NotificationsContent() {
       setLoading(false);
     }
   }, []);
+  useLiveRefresh(load);
 
   useEffect(() => {
     void load();
@@ -41,8 +47,8 @@ function NotificationsContent() {
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return items.filter((n) => (!onlyUnread || !n.read) && (!q || n.title.toLowerCase().includes(q) || n.message.toLowerCase().includes(q)));
-  }, [items, search, onlyUnread]);
+    return items.filter((n) => (!section || n.link?.startsWith(section)) && (!onlyUnread || !n.read) && (!q || n.title.toLowerCase().includes(q) || n.message.toLowerCase().includes(q)));
+  }, [items, search, onlyUnread, section]);
   const unread = items.filter((n) => !n.read).length;
 
   const markRead = async (id: string) => {
@@ -78,6 +84,17 @@ function NotificationsContent() {
         <Button size="sm" variant={onlyUnread ? 'primary' : 'secondary'} onClick={() => setOnlyUnread((v) => !v)}>
           Unread only ({unread})
         </Button>
+      </div>
+
+      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Sections">
+        {SECTIONS.map(([path, label]) => {
+          const waiting = items.filter((n) => !n.read && (!path || n.link?.startsWith(path))).length;
+          return (
+            <Button key={label} size="sm" variant={section === path ? 'primary' : 'secondary'} aria-pressed={section === path} onClick={() => setSection(path)}>
+              {label}{waiting > 0 ? ` (${waiting})` : ''}
+            </Button>
+          );
+        })}
       </div>
 
       {loading ? (

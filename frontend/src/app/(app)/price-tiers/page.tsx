@@ -21,6 +21,7 @@ import { api } from '@/lib/api';
 import { formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
+import { useLiveRefresh } from '@/providers/live';
 
 const priceTiersResponseSchema = z.array(
   z.object({
@@ -76,7 +77,6 @@ function PriceTiersContent() {
   const { errors, isSubmitting } = formState;
 
   const loadPriceTiers = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       const tiers = await api.get('/price-tiers', priceTiersResponseSchema);
@@ -88,6 +88,7 @@ function PriceTiersContent() {
       setLoading(false);
     }
   }, []);
+  useLiveRefresh(loadPriceTiers);
 
   useEffect(() => {
     void loadPriceTiers();
@@ -149,7 +150,7 @@ function PriceTiersContent() {
   };
 
   const remove = async (pt: PriceTier) => {
-    if (!window.confirm(`Delete the ${pt.minQuantity}+ price tier for ${productName(pt.productId)}?`)) return;
+    if (!window.confirm(`Remove the ${pt.minQuantity}+ price tier for ${productName(pt.productId)}?`)) return;
     try {
       await api.delete(`/price-tiers/${pt.id}`);
       await loadPriceTiers();
@@ -255,7 +256,7 @@ function PriceTiersContent() {
                         )}
                         {canDelete && (
                           <Button size="sm" variant="danger" onClick={() => void remove(pt)}>
-                            <Trash2 className="mr-1 size-3" /> Delete
+                            <Trash2 className="mr-1 size-3" /> Remove
                           </Button>
                         )}
                       </div>

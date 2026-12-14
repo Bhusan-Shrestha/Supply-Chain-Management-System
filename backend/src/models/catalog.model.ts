@@ -18,6 +18,7 @@ const PRODUCT_COLUMNS: Record<string, string> = {
   itemType: 'item_type',
   manufacturingDate: 'manufacturing_date',
   expiryDate: 'expiry_date',
+  listed: 'listed',
 };
 
 interface ProductRow extends Record<string, unknown> {
@@ -45,7 +46,7 @@ function withPrimaryImage(row: ProductRow) {
 
 const PRODUCT_SELECT = `
   SELECT p.id, p.organization_id, p.category_id, p.sku, p.name, p.description,
-         p.unit, p.price, p.vat_applicable, p.moq, p.active,
+         p.unit, p.price, p.vat_applicable, p.moq, p.active, p.listed,
          p.item_type,
          to_char(p.manufacturing_date, 'YYYY-MM-DD') AS manufacturing_date,
          to_char(p.expiry_date, 'YYYY-MM-DD') AS expiry_date,
@@ -59,6 +60,10 @@ const PRODUCT_SELECT = `
     LIMIT 1
   ) pi ON true
 `;
+
+const duplicateTier = () => Object.assign(new Error('This product already has a price for that quantity. Edit it instead.'), {
+  statusCode: 409, isOperational: true, code: 'duplicate_price_tier',
+});
 
 export const catalogModel = {
   /** List products with optional org scope, search, pagination. */
@@ -192,8 +197,9 @@ export const catalogModel = {
   async listCategories(orgId: string | null) {
     const result = await pool.query(
       `SELECT c.id, c.name, c.description, c.active, c.created_at, o.name AS organization_name,
-              (c.organization_id IS NOT NULL AND c.organization_id IS NOT DISTINCT FROM $1) AS mine
-       FROM categories c LEFT JOIN organizations o ON o.id = c.organization_id ORDER BY c.name`,
+              true AS mine
+       FROM categories c LEFT JOIN organizations o ON o.id = c.organization_id
+       WHERE c.organization_id IS NOT DISTINCT FROM $1 ORDER BY c.name`,
       [orgId],
     );
     const rows = camelizeRows(result.rows);
@@ -207,27 +213,35 @@ export const catalogModel = {
     return { id, name, description, active };
   },
 
-  /** Only the organization that created a category can change or remove it. */
+  /** Each organization has its own categories and can change only those. */
   async updateCategory(id: string, orgId: string | null, input: { name?: string; description?: string | null; active?: boolean }) {
     const result = await pool.query(
       `UPDATE categories SET name = COALESCE($3, name),
               description = CASE WHEN $4::boolean THEN $5 ELSE description END,
               active = COALESCE($6, active)
-       WHERE id = $1 AND organization_id = $2 RETURNING id, name, description, active`,
+       WHERE id = $1 AND organization_id IS NOT DISTINCT FROM $2 RETURNING id, name, description, active`,
       [id, orgId, input.name ?? null, input.description !== undefined, input.description ?? null, input.active ?? null],
     );
     return result.rows[0] ? camelizeKeys(result.rows[0]) : null;
   },
 
   async deleteCategory(id: string, orgId: string | null) {
-    const result = await pool.query(`DELETE FROM categories WHERE id = $1 AND organization_id = $2`, [id, orgId]);
+    const result = await pool.query(`DELETE FROM categories WHERE id = $1 AND organization_id IS NOT DISTINCT FROM $2`, [id, orgId]);
     if (!result.rowCount) return false;
-    // Buyers' copies of a product keep the seller's category id, so clear it for everyone.
+    // Older buyers' copies of a product kept the seller's category id, so clear it for everyone.
     await pool.query(`UPDATE products SET category_id = NULL WHERE category_id = $1`, [id]);
     return true;
   },
 
   async updatePriceTier(id: string, orgId: string | null, input: { minQuantity?: number; unitPrice?: string; active?: boolean }) {
+    if (input.minQuantity !== undefined) {
+      const clash = await pool.query(
+        `SELECT 1 FROM price_tiers WHERE id <> $1 AND min_quantity = $2
+           AND product_id = (SELECT product_id FROM price_tiers WHERE id = $1 AND organization_id = $3)`,
+        [id, input.minQuantity, orgId],
+      );
+      if (clash.rows.length) throw duplicateTier();
+    }
     const result = await pool.query(
       `UPDATE price_tiers SET min_quantity = COALESCE($3, min_quantity), unit_price = COALESCE($4, unit_price),
               active = COALESCE($5, active)
@@ -242,6 +256,63 @@ export const catalogModel = {
     return (result.rowCount ?? 0) > 0;
   },
 
+  /** Number and expiry can always be corrected; the quantity only while none of it has been moved or sold. */
+  async updateBatch(id: string, orgId: string | null, input: { batchNumber: string; expiryDate: string | null; initialQuantity: number }):
+    Promise<'updated' | 'not_found' | 'in_use' | 'bad_expiry'> {
+    const client = await pool.connect();
+    const stop = async <T>(result: T) => { await client.query('ROLLBACK'); return result; };
+    try {
+      await client.query('BEGIN');
+      const found = await client.query<{ product_id: string; initial_quantity: number; current_quantity: number; bad_expiry: boolean | null }>(
+        `SELECT product_id, initial_quantity, current_quantity, $3::date < manufacturing_date AS bad_expiry
+         FROM batches WHERE id = $1 AND organization_id = $2 FOR UPDATE`,
+        [id, orgId, input.expiryDate],
+      );
+      const batch = found.rows[0];
+      if (!batch) return await stop('not_found' as const);
+      if (batch.bad_expiry) return await stop('bad_expiry' as const);
+      const change = input.initialQuantity - batch.initial_quantity;
+      if (change !== 0) {
+        const moved = await client.query(`SELECT 1 FROM stock_movements WHERE batch_id = $1 AND reference NOT LIKE 'BATCH %' LIMIT 1`, [id]);
+        if (batch.initial_quantity !== batch.current_quantity || (moved.rowCount ?? 0) > 0) return await stop('in_use' as const);
+        await client.query(
+          `INSERT INTO stock_balances (product_id, on_hand, reserved, available, updated_at)
+           VALUES ($1, 0, 0, 0, NOW()) ON CONFLICT (product_id) DO NOTHING`,
+          [batch.product_id],
+        );
+        const stock = await client.query(
+          `UPDATE stock_balances SET on_hand = on_hand + $2, available = available + $2, updated_at = NOW()
+           WHERE product_id = $1 AND available + $2 >= 0`,
+          [batch.product_id, change],
+        );
+        if (!stock.rowCount) return await stop('in_use' as const);
+      }
+      await client.query(
+        `UPDATE batches SET batch_number = $2, expiry_date = $3, initial_quantity = $4, current_quantity = current_quantity + $5 WHERE id = $1`,
+        [id, input.batchNumber, input.expiryDate, input.initialQuantity, change],
+      );
+      const movement = await client.query(
+        `UPDATE stock_movements SET quantity = $2, reference = $3 WHERE batch_id = $1 AND reference LIKE 'BATCH %'`,
+        [id, input.initialQuantity, `BATCH ${input.batchNumber}`],
+      );
+      // A batch first recorded with nothing in it has no receipt yet.
+      if (!movement.rowCount) {
+        await client.query(
+          `INSERT INTO stock_movements (id, organization_id, product_id, batch_id, type, quantity, reference, reason)
+           VALUES (gen_random_uuid(), $1, $2, $3, 'IN', $4, $5, 'Batch received')`,
+          [orgId, batch.product_id, id, input.initialQuantity, `BATCH ${input.batchNumber}`],
+        );
+      }
+      await client.query('COMMIT');
+      return 'updated';
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  },
+
   /** A batch can be removed only while none of it has been moved or sold. */
   async deleteBatch(id: string, orgId: string | null): Promise<'deleted' | 'not_found' | 'in_use'> {
     const batch = await pool.query<{ initial_quantity: number; current_quantity: number }>(
@@ -254,11 +325,15 @@ export const catalogModel = {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      await client.query(
+      const taken = await client.query(
         `UPDATE stock_balances sb SET on_hand = on_hand - $2, available = available - $2, updated_at = NOW()
          FROM batches b WHERE b.id = $1 AND sb.product_id = b.product_id AND sb.available >= $2`,
         [id, row.initial_quantity],
       );
+      if (row.initial_quantity > 0 && taken.rowCount === 0) {
+        await client.query('ROLLBACK');
+        return 'in_use';
+      }
       await client.query(`DELETE FROM stock_movements WHERE batch_id = $1`, [id]);
       await client.query(`DELETE FROM batches WHERE id = $1`, [id]);
       await client.query('COMMIT');
@@ -347,6 +422,11 @@ export const catalogModel = {
 
   /** Create a price tier. */
   async createPriceTier(id: string, orgId: string | null, input: Record<string, unknown>) {
+    const clash = await pool.query(
+      `SELECT 1 FROM price_tiers WHERE organization_id IS NOT DISTINCT FROM $1 AND product_id = $2 AND min_quantity = $3`,
+      [orgId, input.productId, input.minQuantity],
+    );
+    if (clash.rows.length) throw duplicateTier();
     const result = await pool.query(
       `INSERT INTO price_tiers (id, organization_id, product_id, min_quantity, unit_price, active)
        SELECT $1, $2, p.id, $4, $5, true

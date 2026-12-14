@@ -1,5 +1,6 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
+import { notifyOrg } from '../services/notify.service.js';
 import { pool } from '../db/postgres.js';
 import { camelizeRows } from '../utils/camel.js';
 
@@ -17,7 +18,7 @@ export const dashboardModel = {
       topProductsResult,
       recentOrdersResult,
       expiringResult,
-      monthlyResult,
+      dailyResult,
     ] = await Promise.all([
       pool.query(
         `SELECT o.status, COUNT(*)::int as count,
@@ -88,15 +89,13 @@ export const dashboardModel = {
         [orgId],
       ),
       pool.query(
-        `SELECT to_char(date_trunc('month', o.created_at), 'Mon') as month,
-                date_trunc('month', o.created_at) as month_start,
-                COUNT(*)::int as count,
+        `SELECT to_char(d, 'FMDD Mon') as day,
+                COUNT(o.id)::int as count,
                 COALESCE(SUM(o.total::numeric), 0)::text as total
-         FROM orders o
-         WHERE ${orderScope}
-           AND o.created_at >= date_trunc('month', NOW()) - interval '5 months'
-         GROUP BY 1, 2
-         ORDER BY 2`,
+         FROM generate_series(date_trunc('day', NOW()) - interval '9 days', date_trunc('day', NOW()), interval '1 day') d
+         LEFT JOIN orders o ON o.created_at >= d AND o.created_at < d + interval '1 day' AND ${orderScope}
+         GROUP BY d
+         ORDER BY d`,
         [orgId],
       ),
     ]);
@@ -162,8 +161,8 @@ export const dashboardModel = {
       topProducts: camelizeRows(topProductsResult.rows),
       recentOrders: camelizeRows(recentOrdersResult.rows),
       expiringBatches: camelizeRows(expiringResult.rows),
-      monthlyOrders: camelizeRows(monthlyResult.rows).map((row) => ({
-        month: row.month,
+      dailyOrders: camelizeRows(dailyResult.rows).map((row) => ({
+        day: row.day,
         count: row.count,
         total: row.total,
       })),
@@ -194,6 +193,11 @@ export const dashboardModel = {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
       [id, orgId, input.productId, input.orderId ?? null, userId, userEmail, input.rating, input.comment ?? null],
     );
+    const owner = await pool.query<{ organization_id: string; name: string }>('SELECT organization_id, name FROM products WHERE id = $1', [input.productId]);
+    const product = owner.rows[0];
+    if (product && product.organization_id !== orgId) {
+      await notifyOrg(product.organization_id, { title: 'New review', message: `${product.name} was rated ${String(input.rating)} of 5.`, link: '/reviews' });
+    }
     return { id, productId: input.productId, rating: input.rating, comment: input.comment };
   },
 
@@ -205,12 +209,13 @@ export const dashboardModel = {
        SELECT $1, r.id, $3, $4, $5, $6, NOW()
        FROM reviews r JOIN products p ON p.id = r.product_id
        WHERE r.id = $2 AND p.organization_id = $3
-       RETURNING id`,
+       RETURNING (SELECT organization_id FROM reviews WHERE id = $2) AS author_organization_id`,
       [id, reviewId, orgId, userId, userEmail, comment],
     );
     if (result.rowCount === 0) {
       throw Object.assign(new Error('Review not found'), { statusCode: 404, isOperational: true });
     }
+    await notifyOrg(result.rows[0]?.author_organization_id ?? null, { title: 'Reply to your review', message: comment, link: '/reviews' });
     return { id, reviewId, comment };
   },
 };

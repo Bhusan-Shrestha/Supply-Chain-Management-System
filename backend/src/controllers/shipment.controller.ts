@@ -2,8 +2,8 @@
 
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
+import { notifyOrg } from '../services/notify.service.js';
 import { shipmentModel } from '../models/shipment.model.js';
-import { getMongo } from '../db/mongo.js';
 import { pool } from '../db/postgres.js';
 import { logger } from '../utils/logger.js';
 import { z } from 'zod';
@@ -89,16 +89,11 @@ export const shipmentController = {
           [orderId],
         );
         const order = orderDetail.rows[0];
-        if (order && order.buyer_organization_id) {
-          const db = getMongo();
-          await db.collection('notifications').insertOne({
-            id: randomUUID(),
-            organizationId: order.buyer_organization_id,
-            userId: null,
-            title: 'Order Delivered',
-            message: `Your order ${order.order_number} has been delivered.`,
-            read: false,
-            createdAt: new Date(),
+        if (order) {
+          await notifyOrg(order.seller_organization_id, {
+            title: `Order ${order.order_number} delivered`,
+            message: 'The buyer confirmed the shipment arrived.',
+            link: `/orders/${orderId}`,
           });
         }
       }

@@ -1,6 +1,7 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import { pool } from '../db/postgres.js';
+import { notifyOrderSeller } from '../services/notify.service.js';
 import { camelizeKeys, camelizeRows } from '../utils/camel.js';
 
 export const shipmentModel = {
@@ -57,7 +58,7 @@ export const shipmentModel = {
       `UPDATE shipments s SET carrier = $1, status = 'assigned', assigned_at = NOW()
        FROM orders o
        WHERE s.id = $2 AND o.id = s.order_id AND s.status = 'pending'
-         AND o.seller_organization_id = $3
+         AND o.seller_organization_id = $3 AND o.status IN ('Processing', 'Shipped')
        RETURNING s.id`,
       [carrier, id, orgId],
     );
@@ -71,7 +72,7 @@ export const shipmentModel = {
       `UPDATE shipments s SET tracking_number = $1, status = 'dispatched', dispatched_at = NOW()
        FROM orders o
        WHERE s.id = $2 AND o.id = s.order_id AND s.status = 'assigned'
-         AND o.seller_organization_id = $3
+         AND o.seller_organization_id = $3 AND o.status IN ('Processing', 'Shipped')
        RETURNING s.id`,
       [trackingNumber, id, orgId],
     );
@@ -100,10 +101,12 @@ export const shipmentModel = {
        FROM orders o
        WHERE s.id = $2 AND o.id = s.order_id AND s.status = 'delivered'
          AND (o.buyer_organization_id = $3 OR (o.buyer_organization_id IS NULL AND o.created_by = $4))
-       RETURNING s.id`,
+       RETURNING s.id, o.id AS order_id, o.order_number`,
       [reason, id, orgId, userId],
     );
     if (!result.rows.length) return null;
+    const { order_id, order_number } = result.rows[0] as { order_id: string; order_number: string };
+    await notifyOrderSeller(order_id, { title: `Shipment returned for ${order_number}`, message: reason, link: `/orders/${order_id}` });
     return { id, status: 'returned', reason };
   },
 };

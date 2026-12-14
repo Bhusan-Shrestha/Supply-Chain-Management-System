@@ -5,6 +5,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { config } from '../config/index.js';
 import { orderModel } from './order.model.js';
+import { authModel } from './auth.model.js';
 
 // Integration tests against a real PostgreSQL database.
 //
@@ -185,8 +186,8 @@ describe('Integration — Order State Machine', () => {
     );
 
     await pool.query(
-      `INSERT INTO products (id, organization_id, sku, name, unit, price, vat_applicable, moq, active, manufacturing_date)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, CURRENT_DATE)`,
+      `INSERT INTO products (id, organization_id, sku, name, unit, price, vat_applicable, moq, active, manufacturing_date, listed)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, CURRENT_DATE, true)`,
       [productId, orgId, 'SKU-001', 'Test Product', 'piece', '10.00', true, 1],
     );
   });
@@ -297,8 +298,8 @@ describe('Integration — Stock and FEFO', () => {
     );
 
     await pool.query(
-      `INSERT INTO products (id, organization_id, sku, name, unit, price, vat_applicable, moq, active, manufacturing_date)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, CURRENT_DATE)`,
+      `INSERT INTO products (id, organization_id, sku, name, unit, price, vat_applicable, moq, active, manufacturing_date, listed)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, CURRENT_DATE, true)`,
       [productId, orgId, 'SKU-002', 'Test Product 2', 'piece', '10.00', true, 1],
     );
   });
@@ -392,8 +393,8 @@ describe('Integration — Concurrency Tests', () => {
       [adminUserId, 'Admin User', 'admin@test.org', 'hash', 'org_admin', orgId, '[]'],
     );
     await pool.query(
-      `INSERT INTO products (id, organization_id, sku, name, unit, price, vat_applicable, moq, active, manufacturing_date)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, CURRENT_DATE)`,
+      `INSERT INTO products (id, organization_id, sku, name, unit, price, vat_applicable, moq, active, manufacturing_date, listed)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, CURRENT_DATE, true)`,
       [productId, orgId, 'SKU-CONC', 'Concurrency Product', 'piece', '10.00', true, 1],
     );
     await pool.query(
@@ -553,3 +554,25 @@ describe('Integration — Concurrency Tests', () => {
   });
 });
 
+
+describe('Integration — Email verification codes', () => {
+  it('allows ten guesses an hour, however many new codes are asked for', async () => {
+    if (!pool) return;
+    const userId = randomUUID();
+    await pool.query(
+      `INSERT INTO users (id, name, email, password_hash, kind, verified, active, permissions)
+       VALUES ($1, 'Code User', 'code@test.org', 'hash', 'org_admin', false, true, '[]')`,
+      [userId],
+    );
+    await authModel.setVerificationToken(userId, 'first');
+    for (let i = 0; i < 10; i += 1) expect(await authModel.takeVerificationAttempt(userId)).toBe('first');
+    expect(await authModel.takeVerificationAttempt(userId)).toBeNull();
+    await authModel.setVerificationToken(userId, 'second');
+    expect(await authModel.takeVerificationAttempt(userId)).toBeNull();
+
+    // An hour later a new code starts again.
+    await pool.query(`UPDATE users SET verification_window_at = NOW() - interval '61 minutes' WHERE id = $1`, [userId]);
+    await authModel.setVerificationToken(userId, 'third');
+    expect(await authModel.takeVerificationAttempt(userId)).toBe('third');
+  });
+});

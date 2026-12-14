@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
-import { ClipboardList, Plus, Search, Store, Trash2, X } from 'lucide-react';
+import { ClipboardList, MessageSquare, Plus, Search, Store, Trash2, X } from 'lucide-react';
 import { ORDER_STATUSES, createOrderSchema, type Order } from '@scms/schemas';
 import Link from 'next/link';
 import { PageHeader } from '@/components/shell/page-header';
@@ -18,10 +18,13 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
+import { unitPriceFor } from '@/features/cart/schemas';
+import { DeliveryAddressDialog } from '@/features/orders/delivery-address';
 import { api } from '@/lib/api';
 import { formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan, useUser } from '@/providers/auth';
+import { useLiveRefresh } from '@/providers/live';
 
 const ordersResponseSchema = z.object({
   data: z.array(
@@ -77,7 +80,9 @@ const marketplaceSchema = z.array(
     organizationId: z.string(),
     organizationName: z.string(),
     organizationType: z.string(),
-    itemType: z.string().optional(),
+    available: z.number(),
+    tiers: z.array(z.object({ minQuantity: z.number(), unitPrice: z.string() })),
+    itemType: z.string().nullable().optional(),
     expiryDate: z.string().nullable().optional(),
   }),
 );
@@ -122,6 +127,14 @@ function needsMyAction(order: OrderItem, mine: string | undefined): boolean {
   return false;
 }
 
+function ChatLink({ organizationId, label }: { organizationId: string; label: string }) {
+  return (
+    <Link href={`/chat?org=${organizationId}`} onClick={(e) => e.stopPropagation()} className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-signal hover:underline">
+      <MessageSquare className="size-3" aria-hidden /> {label}
+    </Link>
+  );
+}
+
 function OrdersContent() {
   const router = useRouter();
   const user = useUser();
@@ -139,6 +152,8 @@ function OrdersContent() {
   const [modalOpen, setModalOpen] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  // The order waiting for its delivery address to be confirmed.
+  const [confirming, setConfirming] = useState<FormInput | null>(null);
   const canCreate = useCan('order.create');
 
   const form = useForm<FormInput>({
@@ -155,7 +170,6 @@ function OrdersContent() {
   const watchedLines = watch('lines');
 
   const loadOrders = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       const offset = (page - 1) * LIMIT;
@@ -172,6 +186,7 @@ function OrdersContent() {
       setLoading(false);
     }
   }, [page, statusFilter]);
+  useLiveRefresh(loadOrders);
 
   useEffect(() => {
     setPage(1);
@@ -195,7 +210,7 @@ function OrdersContent() {
       }
     }
     void loadPickers();
-  }, []);
+  }, [modalOpen]); // again when the form opens, so stock left is current
 
   const sellerProducts = useMemo(
     () => marketplace.filter((product) => product.organizationId === sellerId),
@@ -214,7 +229,7 @@ function OrdersContent() {
   const linePreviews = (watchedLines ?? []).map((line) => {
     const product = productById.get(line.productId);
     const quantity = Number(line.quantity) || 0;
-    const subtotal = product ? Number(product.price) * quantity : 0;
+    const subtotal = product ? unitPriceFor(product, quantity) * quantity : 0;
     const vat = product?.vatApplicable ? subtotal * VAT_RATE : 0;
     return { product, quantity, subtotal, vat, total: subtotal + vat };
   });
@@ -263,11 +278,28 @@ function OrdersContent() {
     reset(createOrderDefaults());
   };
 
-  const onCreateOrder = handleSubmit(async (values) => {
+  const onCreateOrder = handleSubmit((values) => {
     setFormError(null);
+    const short = values.lines.find((l) => Number(l.quantity) > (productById.get(l.productId)?.available ?? 0));
+    if (short) {
+      const product = productById.get(short.productId);
+      setFormError(`Only ${product?.available ?? 0} ${product?.unit ?? ''} of ${product?.name ?? 'this product'} left.`);
+      return;
+    }
+    const small = values.lines.find((l) => Number(l.quantity) < (productById.get(l.productId)?.moq ?? 1));
+    if (small) {
+      const product = productById.get(small.productId);
+      setFormError(`Order at least ${product?.moq ?? 1} ${product?.unit ?? ''} of ${product?.name ?? 'this product'}.`);
+      return;
+    }
+    setConfirming(values);
+  });
+
+  const placeOrder = async (values: FormInput, deliveryAddressId: string) => {
     try {
       await api.post('/orders', {
         ...values,
+        deliveryAddressId,
         buyerOrganizationId: values.buyerOrganizationId || null,
         lines: values.lines.map(({ productId, quantity }) => ({ productId, quantity })),
       });
@@ -277,7 +309,7 @@ function OrdersContent() {
       if (err instanceof ApiError) setFormError(err.userMessage);
       else setFormError('Unable to create order');
     }
-  });
+  };
 
   const buyerName = user.organization?.name ?? 'Your organization';
 
@@ -394,6 +426,9 @@ function OrdersContent() {
                       <div className="font-medium text-ink">
                         {order.sellerOrganizationName ?? 'Unknown seller'}
                       </div>
+                      {order.sellerOrganizationId !== user.organization?.id && (
+                        <ChatLink organizationId={order.sellerOrganizationId} label="Chat with seller" />
+                      )}
                       <div className="text-xs text-ink-soft">
                         {TYPE_LABEL[order.sellerOrganizationType] ?? order.sellerOrganizationType}
                       </div>
@@ -402,6 +437,9 @@ function OrdersContent() {
                       <div className="font-medium text-ink">
                         {order.buyerOrganizationName ?? 'Unknown buyer'}
                       </div>
+                      {order.buyerOrganizationId && order.buyerOrganizationId !== user.organization?.id && (
+                        <ChatLink organizationId={order.buyerOrganizationId} label="Chat with buyer" />
+                      )}
                       <div className="text-xs text-ink-soft">
                         {order.buyerOrganizationType
                           ? (TYPE_LABEL[order.buyerOrganizationType] ?? order.buyerOrganizationType)
@@ -546,7 +584,7 @@ function OrdersContent() {
                                   <option value="">Choose a product</option>
                                   {sellerProducts.map((product) => (
                                     <option key={product.id} value={product.id}>
-                                      {product.name} — {formatNpr(product.price)} / {product.unit}
+                                      {product.name} — {formatNpr(product.price)} / {product.unit} ({product.available} left)
                                     </option>
                                   ))}
                                 </select>
@@ -558,6 +596,7 @@ function OrdersContent() {
                                   {...c}
                                   type="number"
                                   min={1}
+                                  max={preview?.product?.available}
                                   {...register(`lines.${index}.quantity`, { valueAsNumber: true })}
                                 />
                               )}
@@ -566,7 +605,7 @@ function OrdersContent() {
                               type="button"
                               onClick={() => remove(index)}
                               disabled={fields.length <= 1}
-                              className="self-end rounded-sm p-2 text-ink-soft hover:bg-sunken disabled:opacity-40"
+                              className="self-end rounded-sm p-2 text-danger hover:bg-danger hover:text-surface disabled:opacity-40"
                               aria-label="Remove line"
                             >
                               <Trash2 className="size-4" />
@@ -576,7 +615,8 @@ function OrdersContent() {
                           {preview?.product && (
                             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-rail pt-2 text-xs text-ink-soft">
                               <span>
-                                {preview.product.sku} · MOQ {preview.product.moq} {preview.product.unit}
+                                {preview.product.sku} · MOQ {preview.product.moq} {preview.product.unit} · {preview.product.available} left
+                                {preview.quantity > preview.product.available ? ' · more than is left' : ''}
                                 {preview.quantity > 0 && preview.quantity < preview.product.moq
                                   ? ' · below minimum order quantity'
                                   : ''}
@@ -620,6 +660,16 @@ function OrdersContent() {
             </SheetBody>
           </div>
         </div>
+      )}
+
+      {confirming && (
+        <DeliveryAddressDialog
+          onClose={() => setConfirming(null)}
+          onConfirm={(addressId) => {
+            setConfirming(null);
+            void placeOrder(confirming, addressId);
+          }}
+        />
       )}
     </div>
   );

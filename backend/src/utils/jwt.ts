@@ -35,16 +35,8 @@ export function signRefreshToken(userId: string, sessionId: string): string {
   return jwt.signToken({ sub: userId, sid: sessionId, type: 'refresh' }, { expiresIn: '7d' });
 }
 
-export function signEmailVerificationToken(userId: string, email: string): string {
-  return jwt.signToken({ sub: userId, email, type: 'email_verification' }, { expiresIn: '24h' });
-}
-
 export function signPasswordResetToken(userId: string, email: string): string {
   return jwt.signToken({ sub: userId, email, type: 'password_reset' }, { expiresIn: '1h' });
-}
-
-export function verifyEmailVerificationToken(token: string): unknown {
-  return jwt.verifyToken(token);
 }
 
 export function verifyPasswordResetToken(token: string): unknown {

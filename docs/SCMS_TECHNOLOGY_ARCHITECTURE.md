@@ -25,7 +25,7 @@ Locally, Docker Compose runs the same tiers with MinIO instead of B2 and Mailpit
 |---|---|
 | `backend/src/routes` | Endpoints and the permission each needs ([endpoints.md](./endpoints.md)) |
 | `backend/src/controllers`, `models`, `services` | Request handling, SQL, shared business steps |
-| `backend/migrations` | Numbered SQL files, applied in order at start-up |
+| `backend/migrations` | `001_schema.sql`, the whole database, applied at start-up |
 | `frontend/src/app` | Pages (`(app)` is the signed-in area) |
 | `frontend/src/features`, `components` | Feature and shared UI code |
 | `packages/schemas` | Zod schemas used by both sides |

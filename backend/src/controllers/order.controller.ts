@@ -2,6 +2,7 @@
 
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
+import { claimModel } from '../models/claim.model.js';
 import { orderModel } from '../models/order.model.js';
 import { pool } from '../db/postgres.js';
 import { z } from 'zod';
@@ -45,10 +46,11 @@ export const orderController = {
   async create(req: Request, res: Response) {
     const user = req.user;
     const {
-      sellerOrganizationId, buyerOrganizationId, lines, idempotencyKey,
+      sellerOrganizationId, buyerOrganizationId, lines, idempotencyKey, deliveryAddressId,
     } = z.strictObject({
       sellerOrganizationId: z.string().uuid(),
       buyerOrganizationId: z.string().uuid().nullable().optional(),
+      deliveryAddressId: z.string().uuid().optional(),
       lines: z.array(z.strictObject({
         productId: z.string().uuid(), quantity: z.number().int().min(1).max(1_000_000),
       })).min(1).max(100).refine(
@@ -97,6 +99,15 @@ export const orderController = {
     await orderModel.validateTrade(sellerOrganizationType, buyerOrganizationType);
     const pricedOrder = await orderModel.priceOrderLines(sellerOrganizationId, lines);
 
+    const deliveryAddress = buyerOrgId
+      ? await orderModel.deliveryAddress(buyerOrgId, deliveryAddressId)
+      : null;
+    if (buyerOrgId && !deliveryAddress) {
+      throw Object.assign(new Error('Add a delivery address before placing an order'), {
+        statusCode: 400, isOperational: true, code: 'address_required',
+      });
+    }
+
     const id = crypto.randomUUID();
     const orderNumber = await orderModel.nextOrderNumber();
     const orgId = buyerOrgId ?? sellerOrganizationId;
@@ -108,7 +119,7 @@ export const orderController = {
         sellerOrgId: sellerOrganizationId, sellerOrgType: sellerOrganizationType,
         buyerOrgId, buyerOrgType: buyerOrganizationType,
         subtotal: pricedOrder.subtotal, vatAmount: pricedOrder.vatAmount,
-        total: pricedOrder.total, idempotencyKey,
+        total: pricedOrder.total, idempotencyKey, deliveryAddress,
       },
       pricedOrder.lines,
       { actorId: user.id, actorName: user.email },
@@ -266,7 +277,7 @@ export const orderController = {
     }).parse(req.body);
     const user = req.user;
     const orgId = user.organizationId ?? null;
-    const claim = await orderModel.createClaim(randomUUID(), orderId, orgId, { reason, amount });
+    const claim = await claimModel.create(randomUUID(), orderId, orgId, reason, user.id, amount ?? null);
     res.status(201).json(claim);
   },
 
@@ -280,10 +291,10 @@ export const orderController = {
   async createReturnFromOrder(req: Request, res: Response) {
     const { id: orderId } = z.object({ id: z.string().uuid() }).parse(req.params);
     await orderModel.assertOrderBuyer(orderId, req.user?.organizationId ?? null);
-    const { reason } = z.object({ reason: z.string().min(2).max(1000) }).parse(req.body);
+    const { reason, pickupRequested } = z.object({ reason: z.string().min(2).max(1000), pickupRequested: z.boolean().default(false) }).parse(req.body);
     const user = req.user;
     const orgId = user.organizationId ?? null;
-    const ret = await orderModel.createReturn(randomUUID(), orderId, orgId, { reason });
+    const ret = await orderModel.createReturn(randomUUID(), orderId, orgId, { reason, pickupRequested });
     res.status(201).json(ret);
   },
 };

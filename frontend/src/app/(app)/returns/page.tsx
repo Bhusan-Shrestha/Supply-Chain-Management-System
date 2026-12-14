@@ -17,8 +17,9 @@ import { RecordDialog } from '@/features/orders/record-dialog';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
-import { useCan } from '@/providers/auth';
+import { useCan, useUser } from '@/providers/auth';
 import { useOrderOptions } from '@/features/reference/use-options';
+import { useLiveRefresh } from '@/providers/live';
 
 const returnsResponseSchema = z.array(
   z.object({
@@ -59,10 +60,10 @@ function ReturnsContent() {
   const canRequest = useCan('return.request');
   const canView = useCan('return.view');
   const canDecide = useCan('return.decide');
-  const { orders: orderOptions, byId: orderById, label: orderLabel } = useOrderOptions();
+  const { byId: orderById, label: orderLabel, afterSales } = useOrderOptions();
+  const orderOptions = afterSales(useUser().organization?.id);
 
   const loadReturns = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       const returnsList = await api.get(
@@ -77,6 +78,7 @@ function ReturnsContent() {
       setLoading(false);
     }
   }, [search]);
+  useLiveRefresh(loadReturns);
 
   useEffect(() => {
     void loadReturns();
@@ -97,8 +99,9 @@ function ReturnsContent() {
   const onRequest = (values: z.infer<typeof createReturnSchema>) => {
     setFormError(null);
     const orderId = values.orderId;
+    if (!orderId) return setFormError('Choose an order');
     void api
-      .post(`/orders/${orderId ?? ''}/returns`, values)
+      .post(`/orders/${orderId}/returns`, values)
       .then(() => {
         setModalOpen(false);
         return loadReturns();
@@ -264,14 +267,14 @@ function ReturnsContent() {
                 noValidate
                 className="space-y-4"
               >
-                <Field label="Order (optional)">
+                <Field label="Order">
                   {(c) => (
                     <select
                       {...c}
                       name="orderId"
                       className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
                     >
-                      <option value="">No specific order</option>
+                      <option value="">Choose an order</option>
                       {orderOptions.map((order) => (
                         <option key={order.id} value={order.id}>
                           {order.orderNumber} · {order.status}

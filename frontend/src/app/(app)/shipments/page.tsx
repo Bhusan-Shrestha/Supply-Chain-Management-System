@@ -18,8 +18,9 @@ import { RequirePermission } from '@/features/auth/guards';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
-import { useCan } from '@/providers/auth';
+import { useCan, useUser } from '@/providers/auth';
 import { useOrderOptions } from '@/features/reference/use-options';
+import { useLiveRefresh } from '@/providers/live';
 
 const shipmentsResponseSchema = z.object({
   data: z.array(
@@ -58,9 +59,11 @@ function ShipmentsContent() {
   const [formError, setFormError] = useState<string | null>(null);
   const canCreate = useCan('shipment.create');
   const canView = useCan('shipment.view');
-  const { orders: orderOptions, byId: orderById, label: orderLabel } = useOrderOptions();
+  const { orders, byId: orderById, label: orderLabel } = useOrderOptions();
+  // Only the seller ships, and only an order that is being processed.
+  const myOrganizationId = useUser().organization?.id;
+  const orderOptions = orders.filter((o) => o.status === 'Processing' && o.buyerOrganizationId !== myOrganizationId);
   const loadShipments = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       const res = await api.get(
@@ -75,6 +78,7 @@ function ShipmentsContent() {
       setLoading(false);
     }
   }, [search]);
+  useLiveRefresh(loadShipments);
 
   useEffect(() => {
     void loadShipments();

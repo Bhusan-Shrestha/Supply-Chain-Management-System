@@ -1,7 +1,13 @@
--- SCMS database: the whole schema and its reference data, for an EMPTY database.
--- The backend runs this by itself on first start. Running it by hand (for example in the Neon SQL
--- editor) also works: the last statement marks it as applied, so the backend does not run it again.
--- Later schema changes go in new files (002_...sql); never edit this one once it is deployed.
+-- SCMS database in one file. It works on an empty database and on one that is already running:
+-- part 1 creates the tables and reference data only when there are none, part 2 adds what is newer.
+-- The API runs it by itself at start. Pasting it into the database's SQL editor (for example Neon)
+-- also works and is safe to repeat.
+-- It runs at every start, so a later change goes in part 2, written so that repeating it is harmless.
+
+-- ===== Part 1: tables and reference data, for an empty database only =====
+DO $schema$
+BEGIN
+IF to_regclass('public.users') IS NULL THEN
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA public;
 
@@ -502,7 +508,7 @@ INSERT INTO public.trade_rules VALUES ('627fb4f4-3dfc-4ef9-bc70-5df91972e412', '
 INSERT INTO public.trade_rules VALUES ('ec5931bc-52f6-4ced-a07e-4a5f23d30ed6', 'retailer', 'wholesaler', false, 'Retailers cannot sell to wholesalers', '2026-12-14 05:28:25.41918+00');
 INSERT INTO public.trade_rules VALUES ('ff9dd740-a285-4a94-a49e-3231de0eaa81', 'retailer', 'retailer', false, 'No self-trading between retailers', '2026-12-14 05:28:25.41918+00');
 
-SELECT pg_catalog.setval('public.order_number_seq', 1000, false);
+PERFORM pg_catalog.setval('public.order_number_seq', 1000, false);
 
 ALTER TABLE ONLY public.addresses
     ADD CONSTRAINT addresses_pkey PRIMARY KEY (id);
@@ -843,8 +849,35 @@ ALTER TABLE ONLY public.stock_reservations
 ALTER TABLE ONLY public.stock_reservations
     ADD CONSTRAINT stock_reservations_product_id_fkey FOREIGN KEY (product_id) REFERENCES public.products(id) ON DELETE CASCADE;
 
+END IF;
+END
+$schema$;
+
+-- ===== Part 2: columns added since (each is skipped when it is already there) =====
+
+-- The address an order is delivered to, copied onto the order when it is placed.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_address jsonb;
+
+-- Emailed verification codes last one hour, with ten guesses an hour for each account.
+ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS verification_expires_at timestamptz,
+  ADD COLUMN IF NOT EXISTS verification_window_at timestamptz,
+  ADD COLUMN IF NOT EXISTS verification_attempts integer NOT NULL DEFAULT 0;
+
+-- A product is on the marketplace only after its owner sends it there from Inventory.
+ALTER TABLE products ADD COLUMN IF NOT EXISTS listed boolean NOT NULL DEFAULT false;
+
+-- One price for each quantity of a product. Old duplicates are left for their owner to remove.
+DO $tiers$
+BEGIN
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_price_tiers_quantity ON price_tiers (product_id, min_quantity);
+EXCEPTION WHEN unique_violation THEN
+  RAISE WARNING 'Two price tiers share a quantity. Delete the extra one on the Price tiers page.';
+END
+$tiers$;
+
 CREATE TABLE IF NOT EXISTS public.schema_migrations (
   filename TEXT PRIMARY KEY,
   applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-INSERT INTO public.schema_migrations (filename) VALUES ('001_init.sql') ON CONFLICT DO NOTHING;
+INSERT INTO public.schema_migrations (filename) VALUES ('001_schema.sql') ON CONFLICT DO NOTHING;

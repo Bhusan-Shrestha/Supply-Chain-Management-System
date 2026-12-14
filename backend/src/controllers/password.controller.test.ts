@@ -1,16 +1,23 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { passwordController } from './password.controller.js';
 import { authModel } from '../models/auth.model.js';
+import { emailCodeHash } from '../services/email-code.service.js';
+import { signPasswordResetToken } from '../utils/jwt.js';
 
 // Use vi.hoisted so mock objects exist before vi.mock factories are hoisted.
 const mockFindByEmail = vi.hoisted(() => vi.fn());
 const mockSetResetToken = vi.hoisted(() => vi.fn());
 const mockSendPasswordReset = vi.hoisted(() => vi.fn());
+const mockFindById = vi.hoisted(() => vi.fn());
+const mockTakeAttempt = vi.hoisted(() => vi.fn());
 
 vi.mock('../models/auth.model.js', () => ({
   authModel: {
     findByEmail: mockFindByEmail,
     setResetToken: mockSetResetToken,
+    findById: mockFindById,
+    takeVerificationAttempt: mockTakeAttempt,
+    clearVerificationToken: vi.fn(),
   },
 }));
 vi.mock('../utils/mail.js', () => ({
@@ -92,5 +99,24 @@ describe('passwordController.forgotPassword', () => {
     expect(res.statusCode).toBe(200);
     expect(res.body.message).toBe('If the account exists, a reset link has been sent.');
     expect(mockSendPasswordReset).not.toHaveBeenCalled();
+  });
+});
+
+describe('one-time links and codes', () => {
+  it('refuses a reset link once the password was changed with it', async () => {
+    const token = signPasswordResetToken(USER.id, EMAIL);
+    mockFindById.mockResolvedValue({ ...USER, resetTokenHash: null, resetTokenExpiresAt: null });
+    await expect(passwordController.checkResetToken(makeReq({ body: { token } }) as any, makeRes() as any))
+      .rejects.toMatchObject({ code: 'invalid_reset_token' });
+  });
+
+  it('accepts only the newest code, and none after it is used up', async () => {
+    const send = () => passwordController.verifyEmail(makeReq({ body: { email: EMAIL, code: '123456' } }) as any, makeRes() as any);
+    mockTakeAttempt.mockResolvedValue(emailCodeHash(USER.id, '654321'));
+    await expect(send()).rejects.toMatchObject({ code: 'invalid_verification_code' });
+    mockTakeAttempt.mockResolvedValue(null);
+    await expect(send()).rejects.toMatchObject({ code: 'invalid_verification_code' });
+    mockTakeAttempt.mockResolvedValue(emailCodeHash(USER.id, '123456'));
+    await expect(send()).resolves.toBeUndefined();
   });
 });

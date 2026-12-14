@@ -8,7 +8,9 @@ import { Sidebar } from './sidebar';
 import { ThemeMenu } from './theme-menu';
 import { UserMenu } from './user-menu';
 import { TableLabeler } from './table-labeler';
+import { DesktopAlertsPrompt } from '@/features/notifications/desktop-alerts';
 import { NotificationMenu } from './notification-menu';
+import { LiveProvider } from '@/providers/live';
 
 /** Inner shell that requires authentication — only rendered when signed in. */
 function AppShellInner({ children }: { children: ReactNode }) {
@@ -34,6 +36,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
           </div>
         </header>
         <main id="main" className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
+          <DesktopAlertsPrompt />
           {children}
           <TableLabeler />
         </main>
@@ -50,5 +53,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     return <AppSkeleton />;
   }
 
-  return <AppShellInner>{children}</AppShellInner>;
+  return (
+    <LiveProvider>
+      <AppShellInner>{children}</AppShellInner>
+    </LiveProvider>
+  );
 }

@@ -13,10 +13,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
+import { useLiveRefresh } from '@/providers/live';
 import { timeAgo } from '@/lib/format';
 import { notificationsResponseSchema, type NotificationItem } from '@/features/notifications/schemas';
-
-const POLL_MS = 30_000;
 
 /** The bell in the header: unread count, latest alerts, one click to the order they are about. */
 export function NotificationMenu() {
@@ -36,11 +35,8 @@ export function NotificationMenu() {
 
   useEffect(() => {
     void load();
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void load();
-    }, POLL_MS);
-    return () => clearInterval(timer);
   }, [load]);
+  useLiveRefresh(load);
 
   const open = async (n: NotificationItem) => {
     if (!n.read) {

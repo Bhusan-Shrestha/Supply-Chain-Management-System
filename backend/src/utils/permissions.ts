@@ -12,10 +12,10 @@ export const ORGANIZATION_PERMISSIONS = [
 ];
 
 // Wholesalers do not manufacture. Retailers also sell to no organization (trade rules), so they
-// have no catalog, approval, dispatch or return-decision work.
+// have no selling, approval, dispatch or return-decision work. They still manage their own products.
 const MAKING = ['production.view', 'bom.manage', 'production.run'];
 const SELLING = [
-  'product.create', 'product.update', 'product.delete', 'batch.manage', 'review.reply',
+  'batch.manage', 'review.reply',
   'order.approve', 'order.reject', 'order.process',
   'shipment.create', 'shipment.assign', 'shipment.dispatch', 'return.decide',
 ];

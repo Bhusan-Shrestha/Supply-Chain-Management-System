@@ -11,11 +11,13 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Sheet } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
-import { cartSchema, marketplaceSchema, type Cart, type MarketProduct } from '@/features/cart/schemas';
+import { cartSchema, marketplaceSchema, unitPriceFor, type Cart, type MarketProduct } from '@/features/cart/schemas';
+import { DeliveryAddressDialog } from '@/features/orders/delivery-address';
 import { api } from '@/lib/api';
 import { formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useUser } from '@/providers/auth';
+import { useLiveRefresh } from '@/providers/live';
 
 function CartContent() {
   const me = useUser();
@@ -25,6 +27,8 @@ function CartContent() {
   const [failure, setFailure] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // The supplier whose order is waiting for the delivery address to be confirmed.
+  const [confirming, setConfirming] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -40,6 +44,7 @@ function CartContent() {
       setLoading(false);
     }
   }, []);
+  useLiveRefresh(load);
 
   useEffect(() => {
     void load();
@@ -80,13 +85,14 @@ function CartContent() {
 
   const removeLine = (productId: string) => run(productId, () => api.delete(`/cart/lines/${productId}`));
 
-  const placeOrder = (sellerId: string, group: (typeof groups)[number][1]) =>
+  const placeOrder = (sellerId: string, group: (typeof groups)[number][1], deliveryAddressId: string) =>
     run(`order-${sellerId}`, async () => {
       await api.post('/orders', {
         sellerOrganizationId: sellerId,
         buyerOrganizationId: me.organization?.id ?? null,
         lines: group.lines.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
         idempotencyKey: crypto.randomUUID(),
+        deliveryAddressId,
       });
       for (const l of group.lines) await api.delete(`/cart/lines/${l.product.id}`);
       setNotice(`Order sent to ${group.name}. Track it under Orders.`);
@@ -104,6 +110,13 @@ function CartContent() {
         </Alert>
       )}
 
+      {cart.lines.filter((line) => !products.has(line.productId)).map((line) => (
+        <Alert key={line.productId} tone="warning" className="mb-4">
+          A product in your cart is no longer on the marketplace.{' '}
+          <button type="button" className="underline underline-offset-4" onClick={() => void removeLine(line.productId)}>Remove it</button>
+        </Alert>
+      ))}
+
       {groups.length === 0 ? (
         <EmptyState icon={ShoppingCart} title="Your cart is empty" action={<Button asChild><Link href="/marketplace">Browse the marketplace</Link></Button>}>
           Add products from the marketplace to start an order.
@@ -111,12 +124,13 @@ function CartContent() {
       ) : (
         <div className="space-y-6">
           {groups.map(([sellerId, group]) => {
-            const total = group.lines.reduce((sum, l) => sum + Number(l.product.price) * l.quantity, 0);
+            const total = group.lines.reduce((sum, l) => sum + unitPriceFor(l.product, l.quantity) * l.quantity, 0);
+            const short = group.lines.some((l) => l.quantity > l.product.available || l.quantity < l.product.moq);
             return (
               <Sheet key={sellerId} className="overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rail px-5 py-3">
                   <h2 className="font-display text-lg">{group.name}</h2>
-                  <Button loading={busy === `order-${sellerId}`} onClick={() => void placeOrder(sellerId, group)}>
+                  <Button loading={busy === `order-${sellerId}`} disabled={short} onClick={() => setConfirming(sellerId)}>
                     Place order · {formatNpr(total)}
                   </Button>
                 </div>
@@ -142,11 +156,12 @@ function CartContent() {
                             </div>
                           </div>
                         </td>
-                        <td className="px-5 py-3 text-right">{formatNpr(product.price)}</td>
+                        <td className="px-5 py-3 text-right">{formatNpr(unitPriceFor(product, quantity))}</td>
                         <td className="px-5 py-3 text-right">
                           <input
                             type="number"
-                            min={1}
+                            min={product.moq}
+                            max={product.available}
                             inputMode="numeric"
                             aria-label={`Quantity of ${product.name}`}
                             defaultValue={quantity}
@@ -157,11 +172,14 @@ function CartContent() {
                             }}
                             className="h-9 w-20 rounded-sm border border-rail-strong bg-surface px-2 text-right text-sm text-ink"
                           />
+                          <span className={`mt-1 block text-xs ${quantity > product.available || quantity < product.moq ? 'text-danger' : 'text-ink-faint'}`}>
+                            {product.available.toLocaleString()} left{quantity < product.moq ? ` · minimum ${product.moq}` : ''}
+                          </span>
                         </td>
-                        <td className="px-5 py-3 text-right font-mono text-xs">{formatNpr(Number(product.price) * quantity)}</td>
+                        <td className="px-5 py-3 text-right font-mono text-xs">{formatNpr(unitPriceFor(product, quantity) * quantity)}</td>
                         <td className="px-5 py-3 text-right">
                           <Button size="sm" variant="danger" disabled={busy === product.id} onClick={() => void removeLine(product.id)} aria-label={`Remove ${product.name}`}>
-                            <Trash2 className="size-3.5" />
+                            <Trash2 className="size-3.5" /> Remove
                           </Button>
                         </td>
                       </tr>
@@ -175,6 +193,17 @@ function CartContent() {
             );
           })}
         </div>
+      )}
+
+      {confirming && (
+        <DeliveryAddressDialog
+          onClose={() => setConfirming(null)}
+          onConfirm={(addressId) => {
+            const group = groups.find(([id]) => id === confirming)?.[1];
+            setConfirming(null);
+            if (group) void placeOrder(confirming, group, addressId);
+          }}
+        />
       )}
     </div>
   );

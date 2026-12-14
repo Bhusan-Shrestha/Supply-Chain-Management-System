@@ -67,6 +67,11 @@ export const organizationModel = {
     );
   },
 
+  /** Undo a registration that could not finish. */
+  async remove(id: string) {
+    await pool.query(`DELETE FROM organizations WHERE id = $1`, [id]);
+  },
+
   /** Update organization details. Only provided fields are changed. */
   async update(
     id: string,
