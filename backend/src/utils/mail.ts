@@ -34,12 +34,16 @@ export interface MailOptions {
 /** Send an email over SMTP. */
 export async function sendMail(options: MailOptions): Promise<void> {
   const transport = getTransporter();
+  // Callers swallow send errors, so this log is the only trace of one.
   const info = await transport.sendMail({
     from: config.FROM_EMAIL ?? 'scms@localhost',
     to: options.to,
     subject: options.subject,
     text: options.text,
     html: options.html,
+  }).catch((err: { code?: string; responseCode?: number; command?: string }) => {
+    logger.error({ event: 'mail.failed', code: err.code, responseCode: err.responseCode, command: err.command, subject: options.subject }, 'Email failed');
+    throw err;
   });
   logger.info({ event: 'mail.sent', messageId: info.messageId, subject: options.subject }, 'Email sent');
 }
