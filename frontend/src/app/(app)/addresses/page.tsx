@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
@@ -16,9 +17,9 @@ import { Input } from '@/components/ui/input';
 import { SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
 import { useCan } from '@/providers/auth';
-import { api } from '@/lib/api';
+import { api, publicApi } from '@/lib/api';
 import { ApiError } from '@/lib/problem';
-import { PROVINCES } from '@scms/schemas';
+import { PROVINCES, districtListSchema } from '@scms/schemas';
 import { useDistricts } from '@/features/reference/use-reference';
 
 /** Fields the backend accepts (identity-service /api/v1/addresses). */
@@ -48,11 +49,9 @@ const addressRecordSchema = z.object({
   type: z.string(),
   panVat: z.string().nullable(),
   mobile: z.string().nullable(),
-  address: backendAddressSchema,
+  address: backendAddressSchema.extend({ isDefault: z.boolean().optional() }),
   createdAt: z.string(),
 });
-
-const defaultAddresses = new Map<string, boolean>();
 
 const addressFormSchema = z.object({
   label: z.string().min(1).max(100),
@@ -93,6 +92,13 @@ function AddressesContent() {
   const province = addressForm.watch('province');
   const districtId = addressForm.watch('districtId');
   const districts = useDistricts(province);
+  // Every district, to name the saved addresses (which may be in different provinces).
+  const allDistricts = useQuery({
+    queryKey: ['reference', 'districts', 'all'],
+    queryFn: ({ signal }) => publicApi.get('/reference/districts', districtListSchema, { signal }),
+    staleTime: Infinity,
+  });
+  const districtName = (id: string) => allDistricts.data?.find((d) => d.id === id)?.name;
 
   const loadAddresses = useCallback(async () => {
     setLoading(true);
@@ -103,7 +109,7 @@ function AddressesContent() {
         ...record.address,
         id: record.id,
         label: record.name,
-        isDefault: defaultAddresses.get(record.id) ?? false,
+        isDefault: record.address.isDefault ?? false,
         createdAt: record.createdAt,
       })));
     } catch (err) {
@@ -126,36 +132,13 @@ function AddressesContent() {
       type: 'delivery',
       panVat: null,
       mobile: null,
-      address: backendValues,
+      address: { ...backendValues, isDefault: Boolean(isDefault) },
     };
     try {
-      const isDefaultFlag = Boolean(isDefault);
-      if (editId) {
-        await api.put(`/addresses/${editId}`, payload);
-        defaultAddresses.set(editId, isDefaultFlag);
-        setAddresses((prev) =>
-          prev.map((a) => {
-            if (a.id === editId) {
-              return { ...a, ...backendValues, label, isDefault: isDefaultFlag };
-            }
-            return a;
-          }),
-        );
-        setEditId(null);
-      } else {
-        const created = await api.post('/addresses', payload, addressRecordSchema);
-        defaultAddresses.set(created.id, isDefaultFlag);
-        setAddresses((prev) => [
-          {
-            ...created.address,
-            id: created.id,
-            label: created.name,
-            isDefault: isDefaultFlag,
-            createdAt: created.createdAt,
-          },
-          ...prev,
-        ]);
-      }
+      if (editId) await api.put(`/addresses/${editId}`, payload);
+      else await api.post('/addresses', payload);
+      await loadAddresses();
+      setEditId(null);
       reset();
       setModalOpen(false);
     } catch (err) {
@@ -183,21 +166,27 @@ function AddressesContent() {
     try {
       await api.delete(`/addresses/${id}`);
       setAddresses((prev) => prev.filter((a) => a.id !== id));
-      defaultAddresses.delete(id);
     } catch (err) {
       if (err instanceof ApiError) setFailure(err.userMessage);
       else setFailure(err instanceof Error ? err.message : 'Failed to delete address');
     }
   };
 
-  const setDefault = (id: string) => {
-    setAddresses((prev) =>
-      prev.map((a) => {
-        const isDefault = a.id === id;
-        defaultAddresses.set(a.id, isDefault);
-        return { ...a, isDefault };
-      }),
-    );
+  const setDefault = async (address: StoredAddress) => {
+    const { id, label, createdAt: _createdAt, ...fields } = address;
+    try {
+      await api.put(`/addresses/${id}`, { name: label, type: 'delivery', panVat: null, mobile: null, address: { ...fields, isDefault: true } });
+      await loadAddresses();
+    } catch (err) {
+      setFailure(err instanceof ApiError ? err.userMessage : 'Failed to set the default address');
+    }
+  };
+
+  const openAdd = () => {
+    setEditId(null);
+    setFormError(null);
+    reset();
+    setModalOpen(true);
   };
 
   return (
@@ -207,7 +196,7 @@ function AddressesContent() {
         description="Manage your delivery and billing addresses."
         actions={
           canManage && (
-            <Button onClick={() => setModalOpen(true)}>
+            <Button onClick={openAdd}>
               <Plus className="mr-1.5 size-4" /> Add address
             </Button>
           )
@@ -238,7 +227,7 @@ function AddressesContent() {
                   </div>
                   <p className="text-sm text-ink-soft leading-relaxed">
                     {address.houseNo ? `${address.houseNo}, ` : ''}
-                    {address.tole}, Ward {address.ward}, Local Level {address.localLevelId}, District {address.districtId}
+                    {address.tole}, Ward {address.ward}, {address.localLevelId}, {districtName(address.districtId) ?? 'District'}
                     {address.landmark ? ` (${address.landmark})` : ''}
                     {address.postalCode ? ` · ${address.postalCode}` : ''}
                     {', ' + address.province}
@@ -251,7 +240,7 @@ function AddressesContent() {
                     </Button>
                   )}
                   {canManage && (
-                    <Button size="sm" variant="secondary" onClick={() => setDefault(address.id)} disabled={address.isDefault}>
+                    <Button size="sm" variant="secondary" onClick={() => void setDefault(address)} disabled={address.isDefault}>
                       {address.isDefault ? 'Default' : 'Set default'}
                     </Button>
                   )}
@@ -290,7 +279,7 @@ function AddressesContent() {
             <SheetBody>
               {formError && <Alert tone="danger" className="mb-4">{formError}</Alert>}
               <form onSubmit={onSave} noValidate className="space-y-4">
-                <Field label="Label (e.g. Home, Office)">
+                <Field label="Label (e.g. Home, Office)" error={errors.label?.message}>
                   {(c) => (
                     <Input {...c} {...register('label')} placeholder="Home" required />
                   )}
@@ -345,7 +334,7 @@ function AddressesContent() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Ward" error={errors.ward?.message}>
                     {(c) => (
-                      <Input {...c} {...register('ward')} type="number" min={1} max={40} placeholder="5" required />
+                      <Input {...c} {...register('ward', { valueAsNumber: true })} type="number" min={1} max={40} placeholder="5" required />
                     )}
                   </Field>
                   <Field label="Tole / Neighborhood" error={errors.tole?.message}>
@@ -364,9 +353,9 @@ function AddressesContent() {
                     <Input {...c} {...register('landmark')} placeholder="e.g. Near Bhatbhateni" />
                   )}
                 </Field>
-                <Field label="Postal Code (optional)">
+                <Field label="Postal Code (optional)" error={errors.postalCode?.message}>
                   {(c) => (
-                    <Input {...c} {...register('postalCode')} placeholder="e.g. 44600" />
+                    <Input {...c} {...register('postalCode', { setValueAs: (v: string) => v || undefined })} placeholder="e.g. 44600" />
                   )}
                 </Field>
                 <label className="flex items-center gap-2 text-sm text-ink-soft">

@@ -848,10 +848,10 @@ export const orderModel = {
   /** Returns methods */
   async createReturn(id: string, orderId: string, orgId: string | null, input: Record<string, unknown>) {
     await pool.query(
-      `INSERT INTO returns (id, order_id, organization_id, status, reason, created_at)
-       VALUES ($1, $2, $3, 'pending', $4, NOW())`,
-      [id, orderId, orgId, input.reason],
+      `INSERT INTO returns (id, order_id, organization_id, status, reason, pickup_requested, created_at)
+       VALUES ($1, $2, $3, 'pending', $4, $5, NOW())`,
+      [id, orderId, orgId, input.reason, input.pickupRequested === true],
     );
-    return { id, orderId, status: 'pending', reason: input.reason, createdAt: new Date() };
+    return { id, orderId, status: 'pending', reason: input.reason, pickupRequested: input.pickupRequested === true, createdAt: new Date() };
   },
 };

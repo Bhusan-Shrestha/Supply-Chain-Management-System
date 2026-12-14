@@ -15,6 +15,7 @@ import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useOrderOptions } from '@/features/reference/use-options';
+import { useUser } from '@/providers/auth';
 import { useLiveRefresh } from '@/providers/live';
 
 const shipmentSchema = z.object({
@@ -61,7 +62,8 @@ export default function ShipmentDetailPage() {
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [carrier, setCarrier] = useState('');
-  const { label: orderLabel } = useOrderOptions();
+  const { byId: orderById, label: orderLabel } = useOrderOptions();
+  const myOrganizationId = useUser().organization?.id;
   const [trackingNumber, setTrackingNumber] = useState('');
 
   const load = useCallback(async () => {
@@ -100,15 +102,26 @@ export default function ShipmentDetailPage() {
   if (loading) return <ListSkeleton label="Loading shipment..." />;
   if (notFound || !shipment) return <Alert tone="danger">{notFound ?? 'Shipment not found'}</Alert>;
 
-  const currentStepIndex = STATUS_STEPS.findIndex((s) => s.id === shipment.status);
-  const currentStep = STATUS_STEPS[currentStepIndex >= 0 ? currentStepIndex : 0]!;
+  // A returned shipment has passed every step.
+  const currentStepIndex = shipment.status === 'returned'
+    ? STATUS_STEPS.length
+    : Math.max(0, STATUS_STEPS.findIndex((s) => s.id === shipment.status));
+  const statusLabel = STATUS_STEPS[currentStepIndex]?.label ?? 'Returned';
+
+  // The seller ships, the buyer receives. If the order is not loaded, the server still enforces it.
+  const order = orderById.get(shipment.orderId);
+  const isSeller = !order || order.buyerOrganizationId !== myOrganizationId;
+  const isBuyer = !order || order.buyerOrganizationId === myOrganizationId;
+  const waitingFor =
+    (['pending', 'assigned'].includes(shipment.status) && !isSeller && 'Waiting for the seller to ship.') ||
+    (shipment.status === 'dispatched' && !isBuyer && 'Waiting for the buyer to confirm delivery.');
 
   return (
     <div>
       {failure && <Alert tone="danger">{failure.userMessage}</Alert>}
       <PageHeader
         title={`Shipment ${shipment.trackingNumber ?? ''}`.trim()}
-        description={`${orderLabel(shipment.orderId)} · ${currentStep.label}`}
+        description={`${orderLabel(shipment.orderId)} · ${statusLabel}`}
         actions={
           <Link
             href="/shipments"
@@ -127,9 +140,9 @@ export default function ShipmentDetailPage() {
                 <div key={step.id} className="flex items-center gap-2">
                   <Badge
                     tone={
-                      STATUS_STEPS.indexOf(step) < STATUS_STEPS.indexOf(currentStep)
+                      STATUS_STEPS.indexOf(step) < currentStepIndex
                         ? 'ok'
-                        : STATUS_STEPS.indexOf(step) === STATUS_STEPS.indexOf(currentStep)
+                        : STATUS_STEPS.indexOf(step) === currentStepIndex
                           ? 'info'
                           : 'neutral'
                     }
@@ -191,7 +204,9 @@ export default function ShipmentDetailPage() {
               <Truck className="size-4" /> Actions
             </h3>
 
-            {shipment.status === 'pending' && (
+            {waitingFor && <p className="text-sm text-ink-soft">{waitingFor}</p>}
+
+            {isSeller && shipment.status === 'pending' && (
               <div className="space-y-3">
                 <Input
                   type="text"
@@ -210,7 +225,7 @@ export default function ShipmentDetailPage() {
               </div>
             )}
 
-            {shipment.status === 'assigned' && (
+            {isSeller && shipment.status === 'assigned' && (
               <div className="space-y-3">
                 <Input
                   type="text"
@@ -229,7 +244,7 @@ export default function ShipmentDetailPage() {
               </div>
             )}
 
-            {shipment.status === 'dispatched' && (
+            {isBuyer && shipment.status === 'dispatched' && (
               <Button
                 className="w-full"
                 loading={working}
@@ -240,7 +255,7 @@ export default function ShipmentDetailPage() {
               </Button>
             )}
 
-            {shipment.status === 'delivered' && (
+            {isBuyer && shipment.status === 'delivered' && (
               <Button
                 variant="secondary"
                 className="w-full"

@@ -286,7 +286,7 @@ function ReviewsContent() {
                     </select>
                   )}
                 </Field>
-                <Field label="Your name">
+                <Field label="Your name" error={rErrors.reviewerName?.message}>
                   {(c) => (
                     <Input {...c} {...rRegister('reviewerName')} placeholder="Your name" required />
                   )}

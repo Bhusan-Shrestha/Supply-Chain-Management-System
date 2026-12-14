@@ -286,6 +286,12 @@ function OrdersContent() {
       setFormError(`Only ${product?.available ?? 0} ${product?.unit ?? ''} of ${product?.name ?? 'this product'} left.`);
       return;
     }
+    const small = values.lines.find((l) => Number(l.quantity) < (productById.get(l.productId)?.moq ?? 1));
+    if (small) {
+      const product = productById.get(small.productId);
+      setFormError(`Order at least ${product?.moq ?? 1} ${product?.unit ?? ''} of ${product?.name ?? 'this product'}.`);
+      return;
+    }
     setConfirming(values);
   });
 

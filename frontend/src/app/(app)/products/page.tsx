@@ -332,7 +332,7 @@ function ProductsContent() {
     }
     const payload = {
       ...values,
-      description: values.description?.trim() ? values.description : undefined,
+      description: values.description?.trim() ?? '',
       expiryDate: values.expiryDate || null,
     };
 

@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
 import { api } from '@/lib/api';
-import { formatDateTime } from '@/lib/format';
+import { formatDateOnly } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
 import { useLiveRefresh } from '@/providers/live';
@@ -39,7 +39,7 @@ type Batch = z.infer<typeof batchesResponseSchema>[number];
 const createBatchSchema = z.object({
   productId: z.string().uuid(),
   batchNumber: z.string().min(1).max(50),
-  initialQuantity: z.number().positive(),
+  initialQuantity: z.number().int().positive(),
   expiryDate: z.string().optional(),
 });
 
@@ -193,7 +193,7 @@ function BatchesContent() {
                     {batch.initialQuantity} units · {batch.remainingQuantity} remaining
                   </p>
                   {batch.expiryDate && (
-                    <span className="text-xs text-ink-soft">Expires: {formatDateTime(batch.expiryDate)}</span>
+                    <span className="text-xs text-ink-soft">Expires: {formatDateOnly(batch.expiryDate)}</span>
                   )}
                 </div>
                 {canCreate && batch.initialQuantity === batch.remainingQuantity && (
@@ -244,14 +244,14 @@ function BatchesContent() {
                     </select>
                   )}
                 </Field>
-                <Field label="Batch number">
+                <Field label="Batch number" error={errors.batchNumber?.message}>
                   {(c) => (
                     <Input {...c} {...register('batchNumber')} placeholder="e.g. BATCH-001" required />
                   )}
                 </Field>
-                <Field label="Initial quantity">
+                <Field label="Initial quantity" error={errors.initialQuantity?.message}>
                   {(c) => (
-                    <Input {...c} {...register('initialQuantity')} type="number" min={1} required />
+                    <Input {...c} {...register('initialQuantity', { valueAsNumber: true })} type="number" min={1} required />
                   )}
                 </Field>
                 <Field label="Expiry date (optional)">

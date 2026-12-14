@@ -9,6 +9,8 @@ const envSchema = z.object({
   REDIS_URL: optional(z.string().url()),
   // Unset = no Google button.
   GOOGLE_CLIENT_ID: optional(z.string()),
+  // Set by Render: the commit being served.
+  RENDER_GIT_COMMIT: optional(z.string()),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   // Number of reverse proxies in front of the app. Needed for the real client IP (rate limits).

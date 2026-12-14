@@ -44,9 +44,10 @@ git push origin main
 
 echo "== Pushed. Waiting for the new API to answer (Render takes a few minutes)"
 ready=false
+commit=$(git rev-parse main)
 for _ in $(seq 60); do
-  # 401 means the new /live route exists; 404 means the old build is still serving.
-  [[ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 "$SITE/api/v1/live" || true)" == 401 ]] && { ready=true; break; }
+  # The old build keeps serving until the new one is up, so wait for this exact commit.
+  [[ "$(curl -s --max-time 90 "$SITE/api/v1/version" || true)" == *"$commit"* ]] && { ready=true; break; }
   sleep 10
 done
 if ! $ready; then
