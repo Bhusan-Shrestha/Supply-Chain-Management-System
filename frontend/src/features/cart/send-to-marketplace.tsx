@@ -109,7 +109,7 @@ export function SendToMarketplace({ onClose, onSent }: { onClose: () => void; on
               <div key={r.key} className="flex gap-2">
                 <Input type="number" min={1} aria-label="Minimum quantity" placeholder="From quantity" value={r.min} onChange={(e) => change(r.key, { min: e.target.value })} />
                 <Input type="number" min={0} step="0.01" aria-label="Price each" placeholder="Price each" value={r.price} onChange={(e) => change(r.key, { price: e.target.value })} />
-                <Button type="button" variant="secondary" onClick={() => setRows((all) => all.filter((x) => x.key !== r.key))}>Remove</Button>
+                <Button type="button" variant="danger" onClick={() => setRows((all) => all.filter((x) => x.key !== r.key))}>Remove</Button>
               </div>
             ))}
             <Button type="button" variant="secondary" size="sm" onClick={() => setRows((all) => [...all, { key: Date.now(), min: '', price: '' }])}>Add price tier</Button>

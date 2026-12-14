@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
-import { MapPin, Plus, X } from 'lucide-react';
+import { Edit2, MapPin, Plus, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
@@ -236,7 +236,7 @@ function AddressesContent() {
                 <div className="flex gap-2">
                   {canManage && (
                     <Button size="sm" variant="secondary" onClick={() => edit(address)}>
-                      Edit
+                      <Edit2 className="mr-1 size-3" /> Edit
                     </Button>
                   )}
                   {canManage && (
@@ -246,7 +246,7 @@ function AddressesContent() {
                   )}
                   {canManage && (
                     <Button size="sm" variant="danger" onClick={() => remove(address.id)}>
-                      Delete
+                      Remove
                     </Button>
                   )}
                 </div>

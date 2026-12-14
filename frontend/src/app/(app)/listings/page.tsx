@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Edit2, Plus, Store } from 'lucide-react';
+import { Edit2, Plus, Store, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { ProductThumb } from '@/components/product-thumb';
 import { Alert } from '@/components/ui/alert';
@@ -98,7 +98,7 @@ function Listings() {
                       <Button size="sm" variant="secondary" asChild>
                         <Link href={`/products?edit=${p.id}` as never}><Edit2 className="mr-1 size-3" /> Edit</Link>
                       </Button>
-                      <Button size="sm" variant="secondary" onClick={() => void remove(p.id)}>Remove</Button>
+                      <Button size="sm" variant="danger" onClick={() => void remove(p.id)}><Trash2 className="mr-1 size-3" /> Remove</Button>
                     </div>
                   </td>
                 </tr>

@@ -605,7 +605,7 @@ function OrdersContent() {
                               type="button"
                               onClick={() => remove(index)}
                               disabled={fields.length <= 1}
-                              className="self-end rounded-sm p-2 text-ink-soft hover:bg-sunken disabled:opacity-40"
+                              className="self-end rounded-sm p-2 text-danger hover:bg-danger hover:text-surface disabled:opacity-40"
                               aria-label="Remove line"
                             >
                               <Trash2 className="size-4" />

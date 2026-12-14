@@ -179,7 +179,7 @@ function CartContent() {
                         <td className="px-5 py-3 text-right font-mono text-xs">{formatNpr(unitPriceFor(product, quantity) * quantity)}</td>
                         <td className="px-5 py-3 text-right">
                           <Button size="sm" variant="danger" disabled={busy === product.id} onClick={() => void removeLine(product.id)} aria-label={`Remove ${product.name}`}>
-                            <Trash2 className="size-3.5" />
+                            <Trash2 className="size-3.5" /> Remove
                           </Button>
                         </td>
                       </tr>

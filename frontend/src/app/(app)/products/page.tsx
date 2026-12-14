@@ -418,7 +418,7 @@ function ProductsContent() {
   };
 
   const deleteProduct = async (id: string) => {
-    if (!window.confirm('Delete this product? This cannot be undone.')) return;
+    if (!window.confirm('Remove this product? This cannot be undone.')) return;
     try {
       await api.delete(`/products/${id}`);
       await loadProducts();
@@ -585,8 +585,8 @@ function ProductsContent() {
                           </Button>
                         )}
                         {canDelete && (
-                          <Button size="sm" variant="secondary" className="text-danger" onClick={() => void deleteProduct(p.id)}>
-                            <Trash2 className="size-3.5" aria-hidden /> <span className="hidden 2xl:inline">Delete</span><span className="sr-only 2xl:hidden">Delete</span>
+                          <Button size="sm" variant="danger" onClick={() => void deleteProduct(p.id)}>
+                            <Trash2 className="size-3.5" aria-hidden /> <span className="hidden 2xl:inline">Remove</span><span className="sr-only 2xl:hidden">Remove</span>
                           </Button>
                         )}
                       </div>
@@ -676,7 +676,7 @@ function ProductsContent() {
                           {selectedType && !selectedType.preset && (
                             <Button
                               type="button"
-                              variant="secondary"
+                              variant="danger"
                               onClick={() => void removeItemType(selectedType)}
                               aria-label={`Remove the item type ${selectedType.name}`}
                               title="Remove this custom type"
@@ -884,7 +884,7 @@ function ImageTile({
       <button
         type="button"
         onClick={onRemove}
-        className="absolute right-1.5 top-1.5 rounded-sm bg-ink/75 p-1 text-paper hover:bg-danger"
+        className="absolute right-1.5 top-1.5 rounded-sm bg-surface p-1 text-danger hover:bg-danger hover:text-surface"
         aria-label="Remove image"
       >
         <X className="size-3" />

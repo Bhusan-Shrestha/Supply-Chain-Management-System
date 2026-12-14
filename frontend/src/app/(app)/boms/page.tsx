@@ -75,7 +75,7 @@ function BomsContent() {
   const [lines, setLines] = useState<DraftLine[]>([{ componentProductId: '', quantity: '1' }]);
 
   const removeBom = async (id: string) => {
-    if (!window.confirm('Delete this bill of materials?')) return;
+    if (!window.confirm('Remove this bill of materials?')) return;
     try {
       await api.delete(`/boms/${id}`);
       await loadData();
@@ -352,7 +352,7 @@ function BomsContent() {
                     </td>
                     <td className="whitespace-nowrap px-5 py-4 text-right">
                       <Button size="sm" variant="danger" onClick={() => void removeBom(bom.id)}>
-                        <Trash2 className="size-3.5" aria-hidden /> Delete
+                        <Trash2 className="size-3.5" aria-hidden /> Remove
                       </Button>
                     </td>
                   </tr>
@@ -506,7 +506,7 @@ function BomsContent() {
                           </Field>
                           <Button
                             type="button"
-                            variant="ghost"
+                            variant="danger"
                             size="icon"
                             onClick={() => removeLine(index)}
                             disabled={lines.length === 1}

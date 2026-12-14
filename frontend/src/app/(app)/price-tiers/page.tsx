@@ -150,7 +150,7 @@ function PriceTiersContent() {
   };
 
   const remove = async (pt: PriceTier) => {
-    if (!window.confirm(`Delete the ${pt.minQuantity}+ price tier for ${productName(pt.productId)}?`)) return;
+    if (!window.confirm(`Remove the ${pt.minQuantity}+ price tier for ${productName(pt.productId)}?`)) return;
     try {
       await api.delete(`/price-tiers/${pt.id}`);
       await loadPriceTiers();
@@ -256,7 +256,7 @@ function PriceTiersContent() {
                         )}
                         {canDelete && (
                           <Button size="sm" variant="danger" onClick={() => void remove(pt)}>
-                            <Trash2 className="mr-1 size-3" /> Delete
+                            <Trash2 className="mr-1 size-3" /> Remove
                           </Button>
                         )}
                       </div>

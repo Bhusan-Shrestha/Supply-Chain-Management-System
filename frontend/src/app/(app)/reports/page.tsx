@@ -136,7 +136,7 @@ function ReportsContent() {
   };
 
   const remove = async (job: ExportJob) => {
-    if (!window.confirm('Delete this report file?')) return;
+    if (!window.confirm('Remove this report file?')) return;
     setBusyId(job.id);
     try {
       await api.delete(`/exports/${job.id}`);
@@ -242,7 +242,7 @@ function ReportsContent() {
                             </Button>
                           )}
                           <Button size="sm" variant="danger" disabled={busyId === job.id} onClick={() => void remove(job)}>
-                            <Trash2 className="mr-1 size-3.5" /> Delete
+                            <Trash2 className="mr-1 size-3.5" /> Remove
                           </Button>
                         </div>
                       </td>

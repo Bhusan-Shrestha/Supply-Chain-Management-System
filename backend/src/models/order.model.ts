@@ -82,7 +82,7 @@ async function ensureBuyerProduct(client: PoolClient, sellerProductId: string, b
   const created = await client.query<{ id: string }>(
     `INSERT INTO products (id, organization_id, category_id, sku, name, description, unit, price,
         vat_applicable, moq, active, item_type, manufacturing_date, expiry_date)
-     SELECT $3, $2, category_id, sku, name, description, unit, price,
+     SELECT $3, $2, NULL, sku, name, description, unit, price,
         vat_applicable, 1, true, item_type, manufacturing_date, expiry_date
      FROM products WHERE id = $1
      RETURNING id`,

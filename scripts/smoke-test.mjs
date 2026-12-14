@@ -150,6 +150,9 @@ async function main() {
   const cat = await m.post('/categories', { name: `Smoke ${Date.now()}`, active: true });
   status(cat, 201, 'category created');
   status(await w.put(`/categories/${cat.json.id}`, { name: 'x' }), 404, "another company cannot edit someone else's category");
+  const seenBy = async (client) => (await client.get('/categories')).json.data.some((c) => c.id === cat.json.id);
+  check("a company's categories are hidden from the others", (await seenBy(m)) && !(await seenBy(w)) && !(await seenBy(r)));
+  status(await w.del(`/categories/${cat.json.id}`), 404, "another company cannot remove someone else's category");
   status(await m.put(`/categories/${cat.json.id}`, { name: 'Smoke renamed' }), 200, 'category edit');
   status(await m.del(`/categories/${cat.json.id}`), 204, 'category delete');
   const undated = await m.post('/batches', { productId: wheat.id, batchNumber: `SMOKE-ND-${Date.now()}`, initialQuantity: 1, expiryDate: '' });
@@ -316,7 +319,13 @@ async function main() {
   status(await new Client('x').get('/orders', { token: null }), 401, 'anonymous call is refused');
   
   section('Each organization type only gets its own work');
-  status(await r.post('/products', {}), 403, 'a retailer cannot create products');
+  const shelf = await r.post('/products', { sku: `SHOP-${Date.now()}`, name: 'Shop item', unit: 'piece', price: '5.00', vatApplicable: true, moq: 1, active: true, itemType: 'Material', manufacturingDate: '2026-11-01' });
+  status(shelf, 201, 'a retailer can add its own product');
+  status(await r.put(`/products/${shelf.json.id}`, { name: 'Shop item renamed' }), 200, 'and edit it');
+  status(await r.del(`/products/${shelf.json.id}`), 204, 'and remove it');
+  const shopCategory = await r.post('/categories', { name: `Shop ${Date.now()}`, active: true });
+  status(shopCategory, 201, 'a retailer can add its own category');
+  status(await r.del(`/categories/${shopCategory.json.id}`), 204, 'and remove it');
   status(await r.post('/shipments', {}), 403, 'a retailer cannot create shipments');
   status(await w.get('/production'), 403, 'a wholesaler has no production');
   const offers = (await r.get('/reference/marketplace')).json ?? [];

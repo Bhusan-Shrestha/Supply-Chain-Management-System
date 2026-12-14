@@ -25,8 +25,6 @@ const categoriesResponseSchema = z.object({
       id: z.string(),
       name: z.string(),
       description: z.string().nullable(),
-      mine: z.boolean().default(false),
-      organizationName: z.string().nullable().optional(),
       createdAt: z.string(),
     }),
   ),
@@ -118,7 +116,7 @@ function CategoriesContent() {
   };
 
   const remove = async (cat: Category) => {
-    if (!window.confirm(`Delete the category "${cat.name}"? Products keep existing, but lose this category.`)) return;
+    if (!window.confirm(`Remove the category "${cat.name}"? Products keep existing, but lose this category.`)) return;
     try {
       await api.delete(`/categories/${cat.id}`);
       await loadCats();
@@ -173,13 +171,8 @@ function CategoriesContent() {
                   {cat.description && (
                     <p className="text-sm text-ink-soft mt-1">{cat.description}</p>
                   )}
-                  {!cat.mine && (
-                    <p className="mt-1 text-xs text-ink-faint">
-                      {cat.organizationName ? `Added by ${cat.organizationName}. Only they can edit or delete it.` : 'Shared category'}
-                    </p>
-                  )}
                 </div>
-                {cat.mine && (canUpdate || canDelete) && (
+                {(canUpdate || canDelete) && (
                   <div className="flex shrink-0 gap-2">
                     {canUpdate && (
                       <Button size="sm" variant="secondary" onClick={() => startEdit(cat)}>
@@ -188,7 +181,7 @@ function CategoriesContent() {
                     )}
                     {canDelete && (
                       <Button size="sm" variant="danger" onClick={() => void remove(cat)}>
-                        <Trash2 className="mr-1 size-3" /> Delete
+                        <Trash2 className="mr-1 size-3" /> Remove
                       </Button>
                     )}
                   </div>
