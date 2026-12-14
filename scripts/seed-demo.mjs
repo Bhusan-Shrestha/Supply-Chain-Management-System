@@ -367,12 +367,16 @@ async function main() {
     }
   }
 
+  // Photos go on before anything is sold: a buyer's copy takes the pictures the product has when received.
+  await ensureImages(manufacturer);
+
   // 3. Wholesaler buys from the manufacturer; receiving creates the wholesaler's own stock.
   await placeOrders(WHOLESALE_ORDERS, wholesaler, manufacturer, mCatalog);
 
   // 4. Wholesaler's own catalog and stock.
   const wCatalog = await ensureProducts(wholesaler, WHOLESALER_OWN);
   for (const own of WHOLESALER_OWN) await ensureStock(wholesaler, wCatalog, own.sku, own.sku === 'RICE-25KG' ? 60 : 300, 'OWN');
+  await ensureImages(wholesaler); // retailers cannot edit products
   const allWholesaler = await wholesaler.get('/products?limit=100');
   const wholesaleBySku = new Map(allWholesaler.data.map((p) => [p.sku, p]));
 
@@ -411,8 +415,6 @@ async function main() {
     await tolerant('excel orders report', () => manufacturer.post('/exports', { type: 'excel', reportType: 'orders' }));
     await tolerant('pdf inventory report', () => manufacturer.post('/exports', { type: 'pdf', reportType: 'inventory' }));
   }
-
-  for (const session of [manufacturer, wholesaler]) await ensureImages(session); // retailers cannot edit products
 
   // 8. The wholesaler's own volume prices, so its price tier page has rows too.
   const wholesaleTiers = await wholesaler.get('/price-tiers');

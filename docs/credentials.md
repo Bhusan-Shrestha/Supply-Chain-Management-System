@@ -8,7 +8,11 @@ Demo accounts are not created unless `backend/.env` has `SEED_DEMO_USERS=true`, 
 | `wholesaler@scms.test` | Kathmandu Wholesale Hub | wholesaler |
 | `retailer@scms.test` | Valley Retail Mart | retailer |
 
-Then run `node scripts/seed-demo.mjs` with `SEED_PASSWORD` set to the same password to add demo data.
+Then run `node scripts/seed-demo.mjs` with `SEED_PASSWORD` set to the same password to add demo data. Everything it creates is dated today; to spread the demo records over the past 10 days, run `scripts/backdate-demo.sql` afterwards:
+
+```bash
+docker compose --env-file backend/.env exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/backdate-demo.sql
+```
 
 Real accounts are created at `/register/organization` and need email verification (locally the mail is in Mailpit, http://localhost:8025).
 

@@ -288,7 +288,7 @@ export default function DashboardPage() {
         )}
       </div>
 
-      <div className="mb-6 grid gap-6 xl:grid-cols-[3fr_2fr]">
+      <div className="mb-6 grid grid-cols-1 gap-6 xl:grid-cols-[3fr_2fr]">
         <Card>
           <CardHeader className="pb-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -392,7 +392,7 @@ export default function DashboardPage() {
         </Card>
       </div>
 
-      <div className="mb-6 grid gap-6 xl:grid-cols-[3fr_2fr]">
+      <div className="mb-6 grid grid-cols-1 gap-6 xl:grid-cols-[3fr_2fr]">
         <Card>
           <CardHeader className="pb-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -496,7 +496,7 @@ export default function DashboardPage() {
         )}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card>
           <CardHeader className="pb-3">
             <CardTitle>Orders by status</CardTitle>
