@@ -19,6 +19,8 @@
  * screen has something to show.
  */
 
+import { readFile } from 'node:fs/promises';
+
 const BASE = process.env.SEED_BASE_URL ?? 'http://localhost:3000';
 const API = `${BASE}/api/v1`;
 const PASSWORD = process.env.SEED_PASSWORD ?? 'Demo-Pass-123!';
@@ -113,9 +115,9 @@ class Session {
     this.user = null;
   }
 
-  async call(method, path, body, { auth = true } = {}) {
+  async call(method, path, body, { auth = true, type = 'application/json', attempt = 1 } = {}) {
     const headers = { Accept: 'application/json' };
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (body !== undefined) headers['Content-Type'] = type;
     if (auth && this.token) headers.Authorization = `Bearer ${this.token}`;
     if (this.cookies.size > 0) {
       headers.Cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
@@ -125,8 +127,15 @@ class Session {
     const response = await fetch(API + path, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || Buffer.isBuffer(body) ? body : JSON.stringify(body),
     });
+    // A deployed app limits requests per minute: wait for the window to reset, then carry on.
+    if (response.status === 429 && attempt <= 3) {
+      const seconds = Number(response.headers.get('ratelimit-reset')) || 60;
+      console.log(`wait  request limit reached, continuing in ${seconds}s`);
+      await new Promise((resolve) => setTimeout(resolve, seconds * 1000 + 1000));
+      return this.call(method, path, body, { auth, type, attempt: attempt + 1 });
+    }
     for (const cookie of response.headers.getSetCookie()) {
       const [pair] = cookie.split(';');
       const index = pair.indexOf('=');
@@ -193,6 +202,21 @@ async function ensureProducts(session, definitions) {
     log('new', `product ${definition.sku} (${session.label})`);
   }
   return bySku;
+}
+
+/** Give each product without a picture the photo that matches its name. */
+async function ensureImages(session) {
+  const skuByName = new Map([...RAW, ...FINISHED, ...WHOLESALER_OWN].map((p) => [p.name, p.sku]));
+  const { data } = await session.get('/products?limit=100');
+  for (const item of data) {
+    const sku = skuByName.get(item.name);
+    if (!sku || item.primaryImageUrl) continue;
+    await tolerant(`picture ${sku} (${session.label})`, async () => {
+      const file = await readFile(new URL(`demo-images/${sku}.jpg`, import.meta.url));
+      const { objectName } = await session.call('POST', `/files/upload/direct?filename=${sku}.jpg&purpose=product_image`, file, { type: 'image/jpeg' });
+      return session.post(`/products/${item.id}/images`, { objectName, altText: item.name, isPrimary: true });
+    });
+  }
 }
 
 /** Put stock on the shelf by creating a batch (the API records the stock receipt itself). */
@@ -377,6 +401,8 @@ async function main() {
     await tolerant('excel orders report', () => manufacturer.post('/exports', { type: 'excel', reportType: 'orders' }));
     await tolerant('pdf inventory report', () => manufacturer.post('/exports', { type: 'pdf', reportType: 'inventory' }));
   }
+
+  for (const session of [manufacturer, wholesaler]) await ensureImages(session); // retailers cannot edit products
 
   console.log('');
   log('done', `products +${created.products}, batches +${created.batches}, orders touched ${created.orders}, other +${created.other}`);
