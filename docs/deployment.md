@@ -6,8 +6,8 @@ Backblaze B2, email on Resend, DNS on Cloudflare. Pick the Singapore region ever
 ## Steps
 
 1. **Neon**: create a project, copy the pooled connection string. The backend creates the tables on
-   its first start. To do it yourself instead, paste all of `backend/migrations/001_init.sql` into
-   the Neon SQL Editor and run it once on the empty database.
+   its first start. To do it yourself instead, run the files in `backend/migrations/` in
+   number order in the Neon SQL Editor, once, on the empty database.
 2. **MongoDB Atlas**: create an M0 cluster and a database user. Under Network Access allow
    `0.0.0.0/0` (Render free has no fixed IP), so use a long random password.
 3. **Backblaze B2**: create a **private** bucket, then an application key with Read and Write on it.

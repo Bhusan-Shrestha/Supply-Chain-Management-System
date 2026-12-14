@@ -4,12 +4,15 @@
  *
  *   node scripts/smoke-test.mjs
  *
+ * The email flows read links from Mailpit (SMOKE_MAIL_URL), so run it against the local stack.
+ *
  * It exercises every API area and the screens' URLs, and also tries things that must be refused
  * (another company's data, bad input, reused tokens). Exit code 1 means at least one check failed.
  */
 
 const BASE = process.env.SEED_BASE_URL ?? 'http://localhost:3000';
 const API = `${BASE}/api/v1`;
+const MAIL = process.env.SMOKE_MAIL_URL ?? 'http://localhost:8025';
 const PASSWORD = process.env.SEED_PASSWORD ?? 'Demo-Pass-123!';
 const EMAILS = {
   manufacturer: 'manufacturer@scms.test',
@@ -26,7 +29,10 @@ class Client {
     if (token) headers.Authorization = `Bearer ${token}`;
     if (cookie && this.cookies.size) headers.Cookie = this.cookieHeader();
     if (method !== 'GET' && this.csrf) headers['x-csrf-token'] = this.csrf;
-    const res = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' });
+    const send = () => fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' });
+    let res = await send();
+    // The limits are per minute, and seeding just before this run counts towards them.
+    if (res.status === 429) { await new Promise((done) => setTimeout(done, 61_000)); res = await send(); }
     for (const c of res.headers.getSetCookie()) {
       const [pair] = c.split(';'); const i = pair.indexOf('=');
       this.cookies.set(pair.slice(0, i), pair.slice(i + 1));
@@ -207,6 +213,11 @@ async function main() {
   const wProducts = (await w.get('/products?limit=100')).json.data;
   check("the wholesaler now owns copies of the manufacturer's products", wProducts.some((p) => p.sku === 'FLOUR-1KG' && p.organizationId === wOrg));
   const wBal = (await w.get('/stock/balances')).json;
+  const pictured = async (client, sku) => {
+    const item = (await client.get(`/products?limit=100`)).json.data.find((p) => p.sku === sku);
+    return (await client.get(`/products/${item?.id}/images`)).text.length;
+  };
+  check("received goods keep the seller's photo", (await pictured(r, 'FLOUR-1KG')) > 20);
   check('wholesaler stock is positive for received goods', wBal.some((b) => b.sku === 'FLOUR-1KG' && Number(b.onHand) > 0));
 
   section('After-sales, approvals and shipments (tenant boundaries)');
@@ -231,6 +242,8 @@ async function main() {
   if (live) {
     status(await w.post(`/shipments/${live.id}/deliver`, {}), 404, 'the seller cannot mark its own shipment delivered');
     status(await r.post(`/shipments/${live.id}/deliver`, {}), 200, 'the buyer confirms delivery');
+    status(await w.post(`/shipments/${live.id}/return`, { reason: 'smoke' }), 404, 'the seller cannot return its own shipment');
+    status(await r.post(`/shipments/${live.id}/return`, { reason: 'smoke' }), 200, 'the buyer returns it');
   } else console.log('  skip no dispatched shipment left (already confirmed by an earlier run)');
   const anyShipment = ((await m.get('/shipments')).json?.data ?? [])[0];
   if (anyShipment) {
@@ -302,12 +315,90 @@ async function main() {
   status(image, 201, 'the image is attached to a product');
   const served = await new Client('x').raw('GET', `/files/public/product-images/${image.json?.id}`, undefined, { token: null, binary: true });
   check('the image is served back unchanged', served.status === 200 && served.buffer.equals(png), `${served.status}`);
+  check('the image is listed for the product', JSON.stringify((await m.get(`/products/${owned.id}/images`)).json).includes(image.json?.id));
+  status(await m.post(`/products/images/${image.json?.id}/primary`, {}), 200, 'image is made primary');
   const theirs = (await w.get('/products?limit=1')).json.data[0];
   status(await w.post(`/products/${theirs.id}/images`, { objectName: file.objectName }), 400, "another company cannot publish that upload");
   status(await m.del(`/products/images/${image.json?.id}`), 200, 'image delete');
 
+  section('Chat (messages in MongoDB)');
+  const people = (await w.get('/chat/people')).json ?? [];
+  check('people can be found, without email or phone', people.some((p) => p.id === r.user.id) && people.every((p) => !p.email && !p.phone));
+  const shareable = (await w.get('/chat/products?search=flour')).json ?? [];
+  check('products can be searched for sharing', shareable.length > 0);
+  const text = `smoke ${Date.now()}`;
+  status(await w.post(`/chat/messages/${r.user.id}`, { body: text, productId: shareable[0]?.id }), 201, 'a message with a product is sent');
+  const convo = async () => ((await r.get('/chat/conversations')).json ?? []).find((c) => c.id === w.user.id);
+  const fresh = await convo();
+  check('the recipient sees it as unread', fresh?.body === text && fresh.unread > 0, JSON.stringify(fresh));
+  check('the recipient reads it', ((await r.get(`/chat/messages/${w.user.id}`)).json ?? []).some((x) => x.body === text));
+  check('opening it clears the unread count', (await convo()).unread === 0);
+  status(await r.get(`/chat/products/${shareable[0]?.id}`), 200, 'the shared product can be previewed');
+  check('a third person sees none of it', !((await m.get(`/chat/messages/${w.user.id}`)).json ?? []).some((x) => x.body === text));
+  status(await r.post(`/chat/messages/${r.user.id}`, { body: 'hi' }), 404, 'nobody can message themselves');
+
+  section('Remaining actions');
+  const note = (await m.get('/notifications?limit=1')).json.data[0];
+  status(await m.post(`/notifications/${note.id}/read`, {}), 200, 'one notification is marked read');
+  const runs = (await m.get('/production')).json;
+  const firstRun = (runs.data ?? runs.items ?? runs)[0];
+  status(await m.get(`/production/${firstRun.id}`), 200, 'a production run opens');
+  status(await m.get('/reference/districts'), 200, 'districts list');
+  status(await r.get('/cart'), 200, 'the cart is read');
+  const move = (type) => m.post('/stock/movements', { productId: wheat.id, type, quantity: 1, reason: 'smoke' });
+  status(await move('IN'), 201, 'stock is adjusted in');
+  status(await move('OUT'), 201, 'and out again');
+  const reviews = (await w.get('/reviews')).json;
+  // The list also holds reviews this company wrote about a supplier; those it may not answer.
+  const written = reviews.data.find((x) => !x.ownProduct);
+  const received = (await m.get('/reviews')).json.data.find((x) => x.ownProduct);
+  check('reviews say which ones are about your own product', written !== undefined && received !== undefined);
+  status(await w.post(`/reviews/${written?.id}/reply`, { comment: 'x' }), 404, 'nobody replies to a review they wrote');
+  status(await m.post(`/reviews/${received?.id}/reply`, { comment: 'smoke reply' }), 201, 'the product owner replies to a review');
+
+  section('Email verification, password changes and account deletion');
+  const who = `smoke-mail-${Date.now()}@example.com`;
+  const first = 'Smoke-Pass-12345', second = 'Smoke-Pass-23456', third = 'Smoke-Pass-34567';
+  const anon = new Client('x');
+  const mailed = async (path) => {
+    for (let i = 0; i < 50; i += 1) {
+      const found = await (await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:${who}`)}`)).json();
+      for (const msg of found.messages ?? []) {
+        const full = await (await fetch(`${MAIL}/api/v1/message/${msg.ID}`)).json();
+        const link = String(full.Text || full.HTML).match(new RegExp(`${path}\\?token=([^\\s"<]+)`));
+        if (link) return decodeURIComponent(link[1]);
+      }
+      await new Promise((done) => setTimeout(done, 200));
+    }
+    return null;
+  };
+  status(await anon.post('/auth/register/organization', {
+    organization: { name: `Smoke Mail ${Date.now()}`, type: 'retailer', panVat: `SM-${Date.now()}`, mobile: '9800000000' },
+    admin: { name: 'Smoke Mail', email: who, mobile: '9800000000', password: first },
+  }, { token: null }), 201, 'a new organization registers');
+  status(await anon.post('/auth/request-verify-email', { email: who }, { token: null }), 200, 'a verification email is requested');
+  status(await anon.post('/auth/verify-email', { token: await mailed('verify-email') }, { token: null }), 200, 'the emailed link verifies the address');
+  const signIn = async (password) => { const c = new Client('x'); const res = await c.post('/auth/login', { email: who, password }, { token: null }); c.token = res.json?.accessToken; return [c, res]; };
+  const [one, oneRes] = await signIn(first);
+  status(oneRes, 200, 'the new account signs in');
+  status(await one.post('/me/password', { currentPassword: 'wrong-password-1', newPassword: second }), 400, 'changing the password needs the current one');
+  status(await one.post('/me/password', { currentPassword: first, newPassword: second }), 200, 'the password changes');
+  status(await anon.post('/auth/forgot-password', { email: who }, { token: null }), 200, 'a reset email is requested');
+  const reset = await mailed('reset-password');
+  status(await anon.post('/auth/reset-password', { token: reset, password: third }, { token: null }), 200, 'the emailed link resets the password');
+  status(await anon.post('/auth/reset-password', { token: reset, password: third }, { token: null }), 400, 'the reset link works only once');
+  const [two, twoRes] = await signIn(third);
+  status(twoRes, 200, 'the reset password signs in');
+  const signedOut = new Client('x'); signedOut.cookies = new Map(two.cookies); signedOut.csrf = two.csrf;
+  check('logout succeeds', (await two.post('/auth/logout')).status < 300);
+  status(await signedOut.post('/auth/refresh', {}, { token: null }), 401, 'the signed-out session cannot be refreshed');
+  const [three] = await signIn(third);
+  status(await three.post('/me/delete', { password: 'wrong-password-1' }), 400, 'deleting the account needs the password');
+  status(await three.post('/me/delete', { password: third }), 204, 'the account is deleted');
+  status((await signIn(third))[1], 401, 'and can no longer sign in');
+
   section('Screens (frontend URLs)');
-  const pages = ['/login', '/register', '/register/organization', '/forgot-password', '/dashboard', '/products', '/orders', '/shipments', '/returns', '/claims', '/reports', '/organizations', '/categories', '/batches', '/boms', '/production', '/price-tiers', '/addresses', '/reviews', '/tracking', '/marketplace', '/notifications', '/cart'];
+  const pages = ['/login', '/register', '/register/organization', '/forgot-password', '/dashboard', '/products', '/orders', '/shipments', '/returns', '/claims', '/reports', '/organizations', '/categories', '/batches', '/boms', '/production', '/price-tiers', '/addresses', '/reviews', '/tracking', '/marketplace', '/notifications', '/cart', '/', '/inventory', '/chat', '/account', '/verify-email', '/reset-password'];
   for (const p of pages) { const res = await new Client('x').raw('GET', p, undefined, { base: BASE, token: null }); check(`page ${p}`, res.status === 200 || (res.status >= 300 && res.status < 400), String(res.status)); }
 
   console.log(`\n${passed} passed, ${failures.length} failed`);

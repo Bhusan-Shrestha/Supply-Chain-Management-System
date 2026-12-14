@@ -33,6 +33,7 @@ const reviewsResponseSchema = z.object({
       rating: z.number().int().min(1).max(5),
       comment: z.string().nullable(),
       reply: z.string().nullable(),
+      ownProduct: z.boolean(),
       createdAt: z.string(),
     }),
   ),
@@ -213,7 +214,7 @@ function ReviewsContent() {
                   <p className="text-sm text-ink-soft">{review.reply}</p>
                 </div>
               )}
-              {!review.reply && canReply && (
+              {!review.reply && canReply && review.ownProduct && (
                 <Button
                   size="sm"
                   variant="secondary"

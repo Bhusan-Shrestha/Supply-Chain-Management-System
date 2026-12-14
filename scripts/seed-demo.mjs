@@ -31,9 +31,10 @@ const ACCOUNTS = {
   retailer: 'retailer@scms.test',
 };
 
-/** Dates used on products. Manufacture date is always required; expiry only for perishable types. */
-const MADE = '2026-11-20';
-const EXPIRES = '2027-08-20';
+/** Dates used on products and batches, counted from today so demo data never starts out expired. */
+const day = (offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+const MADE = day(-10);
+const EXPIRES = day(270);
 
 const product = (sku, name, itemType, price, extra = {}) => ({
   sku,
@@ -45,7 +46,7 @@ const product = (sku, name, itemType, price, extra = {}) => ({
   vatApplicable: true,
   moq: 1,
   active: true,
-  ...(['Food', 'Beverage', 'Medicine', 'Cosmetic', 'Dairy'].includes(itemType) ? { expiryDate: EXPIRES } : {}),
+  expiryDate: EXPIRES,
   ...extra,
 });
 
@@ -230,12 +231,12 @@ async function ensureImages(session) {
 }
 
 /** Put stock on the shelf by creating a batch (the API records the stock receipt itself). */
-async function receiveStock(session, productId, sku, quantity, batchNumber, expiry = true) {
+async function receiveStock(session, productId, sku, quantity, batchNumber) {
   await session.post('/batches', {
     productId,
     batchNumber: batchNumber.slice(0, 50),
     manufacturingDate: MADE,
-    ...(expiry ? { expiryDate: EXPIRES } : {}),
+    expiryDate: EXPIRES,
     initialQuantity: quantity,
   });
   created.batches += 1;
@@ -248,8 +249,7 @@ async function ensureStock(session, bySku, sku, quantity, batchPrefix) {
   const list = Array.isArray(batches) ? batches : batches.data ?? [];
   const number = `${batchPrefix}-${sku}`;
   if (list.some((b) => b.batchNumber === number)) return;
-  const definition = [...RAW, ...FINISHED, ...WHOLESALER_OWN].find((p) => p.sku === sku);
-  await receiveStock(session, bySku.get(sku).id, sku, quantity, number, Boolean(definition?.expiryDate));
+  await receiveStock(session, bySku.get(sku).id, sku, quantity, number);
 }
 
 /** Move an order forward to `target`, doing only the steps that are still needed. */
@@ -348,7 +348,7 @@ async function main() {
         const component = balances.find((b) => b.productId === line.componentProductId);
         const need = Number(line.quantity) * toMake;
         if (Number(component?.available ?? 0) < need) {
-          await receiveStock(manufacturer, line.componentProductId, `component ${line.componentProductId.slice(0, 8)}`, need + 50, `TOPUP-${Date.now()}-${line.componentProductId.slice(0, 6)}`, false);
+          await receiveStock(manufacturer, line.componentProductId, `component ${line.componentProductId.slice(0, 8)}`, need + 50, `TOPUP-${Date.now()}-${line.componentProductId.slice(0, 6)}`);
         }
       }
       await manufacturer.post('/production', { bomId: bom.id, outputQuantity: toMake, wastage: 0 });
@@ -367,12 +367,16 @@ async function main() {
     }
   }
 
+  // Photos go on before anything is sold: a buyer's copy takes the pictures the product has when received.
+  await ensureImages(manufacturer);
+
   // 3. Wholesaler buys from the manufacturer; receiving creates the wholesaler's own stock.
   await placeOrders(WHOLESALE_ORDERS, wholesaler, manufacturer, mCatalog);
 
   // 4. Wholesaler's own catalog and stock.
   const wCatalog = await ensureProducts(wholesaler, WHOLESALER_OWN);
   for (const own of WHOLESALER_OWN) await ensureStock(wholesaler, wCatalog, own.sku, own.sku === 'RICE-25KG' ? 60 : 300, 'OWN');
+  await ensureImages(wholesaler); // retailers cannot edit products
   const allWholesaler = await wholesaler.get('/products?limit=100');
   const wholesaleBySku = new Map(allWholesaler.data.map((p) => [p.sku, p]));
 
@@ -412,7 +416,22 @@ async function main() {
     await tolerant('pdf inventory report', () => manufacturer.post('/exports', { type: 'pdf', reportType: 'inventory' }));
   }
 
-  for (const session of [manufacturer, wholesaler]) await ensureImages(session); // retailers cannot edit products
+  // 8. The wholesaler's own volume prices, so its price tier page has rows too.
+  const wholesaleTiers = await wholesaler.get('/price-tiers');
+  for (const [sku, min, price] of [['RICE-25KG', 10, '2800.00'], ['SOAP-100G', 48, '60.00'], ['BROOM-STD', 24, '110.00']]) {
+    const id = wholesaleBySku.get(sku)?.id;
+    if (id && !wholesaleTiers.some((t) => t.productId === id && t.minQuantity === min)) {
+      await tolerant(`price tier ${min}+ ${sku}`, () => wholesaler.post('/price-tiers', { productId: id, minQuantity: min, unitPrice: price, active: true }));
+    }
+  }
+
+  // 9. A short conversation with a shared product.
+  const chat = `/chat/messages/${retailer.user.id}`;
+  if ((await wholesaler.get(chat)).length === 0) {
+    await wholesaler.post(chat, { body: 'Namaste! Fresh flour is in stock.', productId: wholesaleBySku.get('FLOUR-1KG')?.id ?? null });
+    await retailer.post(`/chat/messages/${wholesaler.user.id}`, { body: 'Great, I will order 20 packets this week.' });
+    log('new', 'chat: wholesaler and retailer');
+  }
 
   console.log('');
   log('done', `products +${created.products}, batches +${created.batches}, orders touched ${created.orders}, other +${created.other}`);

@@ -174,7 +174,8 @@ export const dashboardModel = {
   async listReviews(orgId: string | null) {
     // Reviews written by this organization, or about its products.
     const result = await pool.query(
-      `SELECT r.*, p.name AS product_name, rr.comment AS reply FROM reviews r JOIN products p ON p.id = r.product_id
+      `SELECT r.*, p.name AS product_name, rr.comment AS reply, p.organization_id = $1 AS own_product
+       FROM reviews r JOIN products p ON p.id = r.product_id
        LEFT JOIN LATERAL (
          SELECT comment FROM review_replies WHERE review_id = r.id ORDER BY created_at DESC LIMIT 1
        ) rr ON true

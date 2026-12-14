@@ -16,10 +16,32 @@ const BASE = '/api/v1';
  * normal ApiError, and validates the response against a schema so a surprise payload fails here
  * instead of deep inside a component. It knows nothing about sessions (see api.ts for that).
  *
+ * Reads are retried twice when the service is briefly unreachable (a sleeping host or database).
  * Writes are not retried to avoid repeating an operation. Rate-limited responses are surfaced
  * to the caller rather than retried client-side, since retrying fights the server's rate limit.
  */
 export async function rawRequest<T = undefined>(
+  path: string,
+  opts: RequestOptions = {},
+  schema?: z.ZodType<T>,
+): Promise<T> {
+  for (const delay of (opts.method ?? 'GET') === 'GET' ? RETRY_DELAYS_MS : []) {
+    try {
+      return await requestOnce(path, opts, schema);
+    } catch (err) {
+      if (!(err instanceof ApiError) || !isTransient(err)) throw err;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+  return requestOnce(path, opts, schema);
+}
+
+const RETRY_DELAYS_MS = [500, 2000];
+
+const isTransient = (err: ApiError) =>
+  err.code === 'network_error' || err.code === 'internal_error' || err.status === 503 || err.status === 504;
+
+async function requestOnce<T>(
   path: string,
   opts: RequestOptions = {},
   schema?: z.ZodType<T>,
