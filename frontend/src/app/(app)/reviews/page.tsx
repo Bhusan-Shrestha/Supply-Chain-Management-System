@@ -6,6 +6,7 @@ import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
 import { MessageSquare, Star, Plus, Send, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
+import { ProductThumb } from '@/components/product-thumb';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -179,7 +180,8 @@ function ReviewsContent() {
                 </div>
                 <span className="ml-auto text-xs text-ink-soft">{formatDateTime(review.createdAt)}</span>
               </div>
-              <div className="flex items-start gap-2 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap">
+                <ProductThumb productId={review.productId} />
                 <span className="font-medium text-ink">{review.reviewerName}</span>
                 <span className="text-xs text-ink-faint">
                   · {productName(review.productId)}
@@ -260,7 +262,7 @@ function ReviewsContent() {
                   {(c) => (
                     <select
                       {...c}
-                      {...rRegister('orderId')}
+                      {...rRegister('orderId', { setValueAs: (v: string) => v || undefined })}
                       className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink"
                     >
                       <option value="">No specific order</option>
@@ -279,7 +281,7 @@ function ReviewsContent() {
                 </Field>
                 <Field label="Rating">
                   {(c) => (
-                    <select {...c} {...rRegister('rating')} className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink">
+                    <select {...c} {...rRegister('rating', { valueAsNumber: true })} className="h-10 w-full rounded-sm border border-rail-strong bg-surface px-3 text-sm text-ink">
                       {[1, 2, 3, 4, 5].map((n) => (
                         <option key={n} value={n}>
                           {n} star{n === 1 ? '' : 's'}
