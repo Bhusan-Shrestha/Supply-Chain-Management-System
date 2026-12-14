@@ -11,7 +11,7 @@ export const pool = new Pool({
   connectionString,
   max: 20,
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 5000,
+  connectionTimeoutMillis: 30000, // a sleeping Neon database and a far-away client need more than 5s
 });
 
 pool.on('error', (err) => {

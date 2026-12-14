@@ -298,7 +298,7 @@ export const productController = {
     res.json(images);
   },
 
-  /** Upload/add a product image (max 2). Accepts objectName from MinIO upload. */
+  /** Upload/add a product image (max 2). Accepts objectName from object storage upload. */
   async createProductImage(req: Request, res: Response) {
     const { productId } = z.object({ productId: z.string().uuid() }).parse(req.params);
     const { objectName, altText, isPrimary } = z.object({

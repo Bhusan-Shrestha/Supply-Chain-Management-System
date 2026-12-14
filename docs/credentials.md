@@ -50,7 +50,7 @@ After registration and email verification, use:
 | Frontend (Next) | 3000 | http://localhost:3000 |
 | Backend API (Express monolith) | 4000 | http://localhost:4000 |
 | Mailpit (SMTP + Web UI) | 1025 / 8025 | http://localhost:8025 |
-| MinIO (API + Console) | 9000 / 9001 | http://localhost:9000 (API), http://localhost:9001 (Console) |
+| Object storage (API + Console) | 9000 / 9001 | http://localhost:9000 (API), http://localhost:9001 (Console) |
 | PostgreSQL | 5432 | localhost:5432 |
 | MongoDB | 27017 | localhost:27017 |
 
@@ -60,7 +60,7 @@ After registration and email verification, use:
 |---------|----------|----------|
 | PostgreSQL | `postgres` | See `backend/.env` (`PGPASSWORD`) |
 | MongoDB | `scms` | See `backend/.env` (`MONGO_ROOT_PASSWORD`) |
-| MinIO | `minioadmin` | See `backend/.env` (`MINIO_ROOT_PASSWORD`) |
+| Object storage | `OBJECT_STORAGE_ACCESS_KEY` | See `backend/.env` (`OBJECT_STORAGE_SECRET_KEY`) |
 
 ## Manual Testing Checklist
 

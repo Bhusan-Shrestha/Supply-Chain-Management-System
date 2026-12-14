@@ -53,7 +53,7 @@ docker compose --env-file .env up -d --build
 This starts the local-only development stack:
 - **PostgreSQL** (port 5432)
 - **MongoDB** (port 27017)
-- **MinIO** object storage (ports 9000, 9001)
+- **Object storage** (ports 9000, 9001)
 - **Mailpit** (SMTP: 1025, Web UI: 8025)
 - **Backend** (port 4000)
 - **Frontend** (port 3000)

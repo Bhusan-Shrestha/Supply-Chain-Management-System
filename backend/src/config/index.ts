@@ -37,19 +37,27 @@ const envSchema = z.object({
   MAIL_PASSWORD: z.string().optional(),
   FROM_EMAIL: z.string().email().optional(),
   FRONTEND_URL: z.string().url().default('http://localhost:3000'),
-  MINIO_ENDPOINT: z.string().default('localhost'),
-  MINIO_PORT: z.coerce.number().int().default(9000),
-  MINIO_ROOT_USER: z.string().default('minioadmin'),
-  MINIO_ROOT_PASSWORD: z.string().default('minioadmin123'),
-  MINIO_BUCKET: z.string().default('scms-files'),
-  MINIO_REGION: z.string().default('us-east-1'),
+  OBJECT_STORAGE_ENDPOINT: z.string().default('localhost'),
+  OBJECT_STORAGE_PORT: z.coerce.number().int().default(9000),
+  OBJECT_STORAGE_ACCESS_KEY: z.string().default('minioadmin'),
+  OBJECT_STORAGE_SECRET_KEY: z.string().default('minioadmin123'),
+  OBJECT_STORAGE_BUCKET: z.string().default('scms-files'),
+  OBJECT_STORAGE_REGION: z.string().default('us-east-1'),
   // Boolean("false") is true, so z.coerce.boolean() would turn "false" into true.
   // Parse the two allowed strings explicitly instead.
-  MINIO_USE_SSL: z
+  OBJECT_STORAGE_USE_SSL: z
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
 });
+
+// shortcut: servers still configured with the old MINIO_* names keep working; delete once Render uses OBJECT_STORAGE_*.
+for (const [old, name] of Object.entries({
+  MINIO_ENDPOINT: 'ENDPOINT', MINIO_PORT: 'PORT', MINIO_ROOT_USER: 'ACCESS_KEY', MINIO_ROOT_PASSWORD: 'SECRET_KEY',
+  MINIO_BUCKET: 'BUCKET', MINIO_REGION: 'REGION', MINIO_USE_SSL: 'USE_SSL',
+})) {
+  if (process.env[old] !== undefined) process.env[`OBJECT_STORAGE_${name}`] ??= process.env[old];
+}
 
 export const config = envSchema.parse(process.env);
 
@@ -73,8 +81,8 @@ if (config.NODE_ENV === 'production') {
   if (!config.DATABASE_URL && (!process.env.PGPASSWORD || config.PGPASSWORD === 'postgres')) {
     throw new Error('PGPASSWORD must be set to a non-default value in production');
   }
-  if (!process.env.MINIO_ROOT_PASSWORD || config.MINIO_ROOT_PASSWORD === 'minioadmin123') {
-    throw new Error('MINIO_ROOT_PASSWORD must be set to a non-default value in production');
+  if (!process.env.OBJECT_STORAGE_SECRET_KEY || config.OBJECT_STORAGE_SECRET_KEY === 'minioadmin123') {
+    throw new Error('OBJECT_STORAGE_SECRET_KEY must be set to a non-default value in production');
   }
 }
 

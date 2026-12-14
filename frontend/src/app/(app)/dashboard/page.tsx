@@ -249,7 +249,7 @@ export default function DashboardPage() {
               value={formatNpr(dashboard.revenue.currentMonth)}
               delta={
                 <span className="inline-flex items-center gap-1">
-                  {growth !== null && growth !== undefined && growth >= 0 ? (
+                  {growth === null || growth === undefined ? null : growth >= 0 ? (
                     <TrendingUp className="size-3.5 text-ok" aria-hidden />
                   ) : (
                     <TrendingDown className="size-3.5 text-danger" aria-hidden />
