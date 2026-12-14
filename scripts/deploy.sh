@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Puts a branch live: checks it, merges it into main and pushes main. Vercel and Render
-# rebuild from main, and Render applies new files in backend/migrations when it starts.
+# rebuild from main, and Render applies backend/migrations/001_schema.sql when it starts.
 #
 #   scripts/deploy.sh                    # deploy the branch you are on
 #   scripts/deploy.sh my-branch          # deploy another branch
