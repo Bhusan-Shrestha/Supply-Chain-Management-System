@@ -10,6 +10,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { PasswordInput, PasswordRequirements } from '@/components/ui/password-input';
 import { Sheet } from '@/components/ui/sheet';
+import { DeleteAccount } from '@/features/auth/delete-account';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { ORG_TYPE_LABEL, ROLE_LABEL } from '@/lib/labels';
@@ -394,6 +395,8 @@ export default function AccountPage() {
           </div>
         </Sheet>
       </div>
+
+      <DeleteAccount />
     </>
   );
 }

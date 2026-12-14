@@ -8,6 +8,8 @@ import { pool } from '../db/postgres.js';
 import { hashPassword, comparePassword } from '../utils/crypto.js';
 import { toSessionProfile } from '../utils/user-profile.js';
 import { z } from 'zod';
+import { authRateLimiter } from '../middleware/rateLimit.js';
+import { closeAccount } from '../models/account.model.js';
 
 function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => Promise<unknown>) {
   return (req: Request, res: Response, next: NextFunction) => {
@@ -75,6 +77,17 @@ router.put('/me', authenticate, requireAuth, asyncHandler(async (req: any, res: 
   const updated = await authModel.findById(req.user.id);
   if (!updated) throw Object.assign(new Error('User not found'), { statusCode: 404, isOperational: true });
   res.json(toSessionProfile(updated));
+}));
+
+/** Close the signed-in user's account. The password proves it is them, not just an open tab. */
+router.post('/me/delete', authRateLimiter, authenticate, requireAuth, asyncHandler(async (req: any, res: any) => {
+  const { password } = z.object({ password: z.string().min(1, 'Enter your password').max(128) }).parse(req.body);
+  const hash = await authModel.getPasswordHash(req.user.id);
+  if (!hash || !(await comparePassword(password, hash))) {
+    throw Object.assign(new Error('Current password is incorrect'), { statusCode: 400, isOperational: true, code: 'invalid_current_password' });
+  }
+  await closeAccount(req.user.id, req.user.organizationId ?? null);
+  res.status(204).end();
 }));
 
 export default router;

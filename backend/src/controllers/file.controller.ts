@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { getStorage, uploadObject } from '../utils/objectStorage.js';
 import { config } from '../config/index.js';
 import { z } from 'zod';
+import { matchesImageType } from '../utils/image-type.js';
 
 const UPLOAD_PURPOSES = [
   'product_image',
@@ -62,6 +63,14 @@ export const fileController = {
         statusCode: 413,
         isOperational: true,
         code: 'file_too_large',
+      });
+    }
+
+    if (!matchesImageType(req.body, contentType)) {
+      throw Object.assign(new Error('The file is not a valid image of that type'), {
+        statusCode: 415,
+        isOperational: true,
+        code: 'unsupported_media_type',
       });
     }
 

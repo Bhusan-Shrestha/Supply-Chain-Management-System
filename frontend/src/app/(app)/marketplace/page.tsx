@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Search, ShoppingCart } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { MessageSquare, Search, ShoppingCart } from 'lucide-react';
+import { Pager, usePaged } from '@/components/pager';
 import { PageHeader } from '@/components/shell/page-header';
 import { ProductThumb } from '@/components/product-thumb';
 import { Alert } from '@/components/ui/alert';
@@ -18,6 +20,8 @@ import { cartSchema, marketplaceSchema, type MarketProduct } from '@/features/ca
 
 export default function MarketplacePage() {
   const canBuy = useCan('order.create');
+  // Set when a product link from chat brought the person here.
+  const linked = useSearchParams().get('product');
   const [products, setProducts] = useState<MarketProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<string | null>(null);
@@ -45,10 +49,12 @@ export default function MarketplacePage() {
     const q = search.trim().toLowerCase();
     return products.filter(
       (p) =>
+        (!linked || p.id === linked) &&
         (typeFilter === 'all' || p.organizationType === typeFilter) &&
         (!q || [p.name, p.sku, p.organizationName, p.itemType ?? ''].some((v) => v.toLowerCase().includes(q))),
     );
-  }, [products, search, typeFilter]);
+  }, [products, search, typeFilter, linked]);
+  const paged = usePaged(filtered, 12);
 
   const addToCart = async (product: MarketProduct) => {
     const raw = quantities[product.id];
@@ -93,6 +99,12 @@ export default function MarketplacePage() {
       {failure && <Alert tone="danger" className="mb-4">{failure}</Alert>}
       {notice && <Alert tone="success" className="mb-4">{notice}</Alert>}
 
+      {linked && (
+        <p className="mb-4 text-sm text-ink-soft">
+          Showing one shared product. <Link href="/marketplace" className="font-medium text-signal underline">Show all products</Link>
+        </p>
+      )}
+
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <div className="relative w-full max-w-sm">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
@@ -119,8 +131,9 @@ export default function MarketplacePage() {
           Try a different search, or check back later for new inventory.
         </EmptyState>
       ) : (
+        <>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {filtered.map((product) => {
+          {paged.rows.map((product) => {
             return (
               <div key={product.id} className="flex flex-col rounded-sm border border-rail bg-surface p-5">
                 <ProductThumb productId={product.id} className="mb-3 aspect-[4/3] h-auto w-full" />
@@ -141,8 +154,13 @@ export default function MarketplacePage() {
                   {product.expiryDate ? ` · Expires ${formatDateOnly(product.expiryDate)}` : ''}
                 </p>
                 <div className="mt-auto">
+                  <Button size="sm" variant="secondary" className="mb-2 w-full" asChild>
+                    <Link href={`/chat?product=${product.id}`}>
+                      <MessageSquare className="mr-1 size-3.5" /> Share in chat
+                    </Link>
+                  </Button>
                   {canBuy ? (
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <input
                         type="number"
                         min={product.moq}
@@ -162,6 +180,8 @@ export default function MarketplacePage() {
             );
           })}
         </div>
+          <Pager {...paged} />
+        </>
       )}
     </div>
   );

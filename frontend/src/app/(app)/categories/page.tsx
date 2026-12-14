@@ -25,6 +25,7 @@ const categoriesResponseSchema = z.object({
       name: z.string(),
       description: z.string().nullable(),
       mine: z.boolean().default(false),
+      organizationName: z.string().nullable().optional(),
       createdAt: z.string(),
     }),
   ),
@@ -170,6 +171,11 @@ function CategoriesContent() {
                   <span className="font-medium text-ink">{cat.name}</span>
                   {cat.description && (
                     <p className="text-sm text-ink-soft mt-1">{cat.description}</p>
+                  )}
+                  {!cat.mine && (
+                    <p className="mt-1 text-xs text-ink-faint">
+                      {cat.organizationName ? `Added by ${cat.organizationName}. Only they can edit or delete it.` : 'Shared category'}
+                    </p>
                   )}
                 </div>
                 {cat.mine && (canUpdate || canDelete) && (

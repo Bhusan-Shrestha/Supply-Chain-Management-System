@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { createProductSchema } from '@scms/schemas';
+import { Pager, usePaged } from '@/components/pager';
 import { PageHeader } from '@/components/shell/page-header';
 import { ProductThumb } from '@/components/product-thumb';
 import { Alert } from '@/components/ui/alert';
@@ -171,8 +172,14 @@ function ProductsContent() {
     setLoading(true);
     setFailure(null);
     try {
-      const res = await api.get('/products?limit=100', productsResponseSchema);
-      setProducts(res.data);
+      // The API caps a page at 100, so read every page before filtering on the client.
+      const all = [];
+      for (let offset = 0; ; offset += 100) {
+        const res = await api.get(`/products?limit=100&offset=${offset}`, productsResponseSchema);
+        all.push(...res.data);
+        if (res.data.length < 100) break;
+      }
+      setProducts(all);
     } catch (err) {
       if (err instanceof ApiError) setFailure(err);
       else throw err;
@@ -216,6 +223,7 @@ function ProductsContent() {
       );
     });
   }, [products, search, typeFilter]);
+  const paged = usePaged(filteredProducts);
 
   const activeExistingImages = existingImages.filter((image) => !removedImageIds.includes(image.id));
   const imageCount = activeExistingImages.length + newImages.length;
@@ -509,7 +517,7 @@ function ProductsContent() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-rail">
-                {filteredProducts.map((p) => (
+                {paged.rows.map((p) => (
                   <tr key={p.id} className="transition-colors hover:bg-sunken/20">
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
@@ -568,6 +576,7 @@ function ProductsContent() {
                 ))}
               </tbody>
             </table>
+            <Pager {...paged} />
           </div>
         </Sheet>
       )}
