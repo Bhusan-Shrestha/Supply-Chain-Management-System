@@ -2,7 +2,8 @@ import { fileURLToPath } from 'node:url';
 import type { NextConfig } from 'next';
 
 // Where the browser's /api/v1 calls are forwarded. Read on the server, never sent to the browser.
-const gateway = process.env['GATEWAY_URL'] ?? 'http://localhost:4000';
+// A trailing slash would make //api/v1, which the backend answers with 404.
+const gateway = (process.env['GATEWAY_URL'] ?? 'http://localhost:4000').replace(/\/+$/, '');
 
 const config: NextConfig = {
   reactStrictMode: true,

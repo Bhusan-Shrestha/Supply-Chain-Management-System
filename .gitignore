@@ -20,3 +20,5 @@ frontend/.env.local
 frontend/.next/
 frontend/next-env.d.ts
 *.tsbuildinfo
+# Local helper that writes to the live site
+scripts/setup-live-demo.sh
