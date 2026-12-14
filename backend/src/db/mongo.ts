@@ -57,6 +57,10 @@ export async function connectMongo(): Promise<Db> {
       // Old notifications delete themselves after 90 days, so nothing has to run a cleanup job.
       db.collection('notifications').createIndex({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 }),
       db.collection('order_events').createIndex({ orderId: 1, timestamp: -1 }),
+      // Chat: one thread between two people, unread counts, and whether a product was shared with someone.
+      db.collection('messages').createIndex({ senderId: 1, recipientId: 1, createdAt: -1 }),
+      db.collection('messages').createIndex({ recipientId: 1, createdAt: -1 }),
+      db.collection('messages').createIndex({ productId: 1 }),
     ]).catch(() => undefined);
 
     client.on('close', () => {

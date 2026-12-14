@@ -12,7 +12,7 @@ Presentation   Next.js 16, React 19, Tailwind 4, TanStack Query, React Hook Form
 Application    Express 5 + TypeScript: middleware → routes → controllers → models/services (Render, Docker)
   │
 Data           PostgreSQL (Neon)  MongoDB (Atlas)        Backblaze B2      Redis (Upstash)
-               business records   notifications,         images, report    rate-limit counts
+               business records   chat, notifications,   images, report    rate-limit counts
                                   order events           files
 External       Resend (email), Google sign-in (optional)
 ```

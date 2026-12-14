@@ -8,7 +8,7 @@ Live: https://scms.bhusanshrestha.com.np
 
 ## Architecture
 
-Three tiers: a Next.js front end, one Express 5 API, and PostgreSQL (business data) with MongoDB (notifications, order events). Diagram, roles and trade rules: [docs/SCMS_TECHNOLOGY_ARCHITECTURE.md](./docs/SCMS_TECHNOLOGY_ARCHITECTURE.md).
+Three tiers: a Next.js front end, one Express 5 API, and PostgreSQL (business data) with MongoDB (chat messages, notifications, order events). Diagram, roles and trade rules: [docs/SCMS_TECHNOLOGY_ARCHITECTURE.md](./docs/SCMS_TECHNOLOGY_ARCHITECTURE.md).
 
 ## Local Development
 
