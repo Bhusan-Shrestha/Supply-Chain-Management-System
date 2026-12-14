@@ -1,7 +1,7 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import { pool } from '../db/postgres.js';
-import { camelizeRows } from '../utils/camel.js';
+import { camelizeKeys, camelizeRows } from '../utils/camel.js';
 
 export const claimModel = {
   /** List claims for an order or organization. */
@@ -28,12 +28,13 @@ export const claimModel = {
     claimantId: string | null = null,
     amount: string | null = null,
   ) {
-    await pool.query(
+    const result = await pool.query(
       `INSERT INTO claims (id, order_id, organization_id, claimant_id, reason, amount, status, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, 'pending', NOW())`,
+       VALUES ($1, $2, $3, $4, $5, $6, 'pending', NOW())
+       RETURNING *`,
       [id, orderId, orgId, claimantId, reason, amount],
     );
-    return { id, orderId, claimantId, reason, amount, status: 'pending' };
+    return camelizeKeys(result.rows[0]);
   },
 
   /** Decide on a claim (approve/reject). */

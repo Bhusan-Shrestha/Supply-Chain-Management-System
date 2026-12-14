@@ -57,7 +57,7 @@ export const shipmentModel = {
       `UPDATE shipments s SET carrier = $1, status = 'assigned', assigned_at = NOW()
        FROM orders o
        WHERE s.id = $2 AND o.id = s.order_id AND s.status = 'pending'
-         AND o.seller_organization_id = $3
+         AND o.seller_organization_id = $3 AND o.status IN ('Processing', 'Shipped')
        RETURNING s.id`,
       [carrier, id, orgId],
     );
@@ -71,7 +71,7 @@ export const shipmentModel = {
       `UPDATE shipments s SET tracking_number = $1, status = 'dispatched', dispatched_at = NOW()
        FROM orders o
        WHERE s.id = $2 AND o.id = s.order_id AND s.status = 'assigned'
-         AND o.seller_organization_id = $3
+         AND o.seller_organization_id = $3 AND o.status IN ('Processing', 'Shipped')
        RETURNING s.id`,
       [trackingNumber, id, orgId],
     );

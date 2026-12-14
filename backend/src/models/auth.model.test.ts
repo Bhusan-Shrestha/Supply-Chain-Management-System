@@ -120,7 +120,8 @@ describe('authModel.recordFailedAttempt', () => {
 
     const [sql, params] = mockQuery.mock.calls[0];
     expect(sql).toContain('UPDATE users');
-    expect(sql).toContain('failed_attempts = failed_attempts + 1');
+    // A lock that has run out starts the count again.
+    expect(sql).toContain('CASE WHEN locked_until < NOW() THEN 1 ELSE failed_attempts + 1 END');
     expect(params[0]).toBe('user-1');
     // When failures reach 5, locked_until should be set to NOW() + 15 minutes
     expect(sql).toContain("CASE WHEN failed_attempts + 1 >= 5");

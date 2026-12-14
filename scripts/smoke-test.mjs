@@ -144,9 +144,14 @@ async function main() {
   status(await w.put(`/categories/${cat.json.id}`, { name: 'x' }), 404, "another company cannot edit someone else's category");
   status(await m.put(`/categories/${cat.json.id}`, { name: 'Smoke renamed' }), 200, 'category edit');
   status(await m.del(`/categories/${cat.json.id}`), 204, 'category delete');
+  const undated = await m.post('/batches', { productId: wheat.id, batchNumber: `SMOKE-ND-${Date.now()}`, initialQuantity: 1, expiryDate: '' });
+  status(undated, 201, 'batch without an expiry date is accepted');
+  await m.del(`/batches/${undated.json.id}`);
+  status(await m.post('/batches', { productId: wheat.id, batchNumber: 'SMOKE-BAD', initialQuantity: 1, manufacturingDate: '2026-11-01', expiryDate: '2026-10-01' }), 400, 'expiry before manufacture is refused');
   const tier = await m.post('/price-tiers', { productId: wheat.id, minQuantity: 500, unitPrice: '3000.00', active: true });
   status(tier, 201, 'price tier created');
   status(await m.put(`/price-tiers/${tier.json.id}`, { unitPrice: '2990.00' }), 200, 'price tier edit');
+  status(await m.post('/price-tiers', { productId: wheat.id, minQuantity: 500, unitPrice: '2000.00', active: true }), 409, 'a second price for the same quantity is refused');
   status(await m.del(`/price-tiers/${tier.json.id}`), 204, 'price tier delete');
 
   section('Reservations and BOMs');
@@ -202,6 +207,7 @@ async function main() {
   check('the seller is notified of a new order', sellerInbox.data.some((n) => n.title === `New order ${order.json.orderNumber}` && n.link === `/orders/${order.json.id}`), `${sellerInbox.data.length} notifications`);
   check('the notification list reports an unread count', typeof sellerInbox.meta.unread === 'number');
   status(await m.post(`/orders/${order.json.id}/approve`, {}), 200, 'seller accepts the new order');
+  status(await w.post(`/orders/${order.json.id}/claims`, { reason: 'too early' }), 409, 'no claim before the goods are shipped');
   const buyerInbox = (await w.get('/notifications?limit=50')).json;
   check('the buyer is notified that the seller accepted', buyerInbox.data.some((n) => n.title === `Order ${order.json.orderNumber} accepted`));
   status(await w.post(`/orders/${order.json.id}/cancel`, { reason: 'smoke' }), 200, 'buyer cancels');

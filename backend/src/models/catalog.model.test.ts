@@ -72,6 +72,14 @@ describe('catalogModel tenant boundaries', () => {
       unitPrice: '9.00',
     })).rejects.toMatchObject({ statusCode: 404 });
 
-    expect(mockQuery.mock.calls[0][0]).toContain('p.organization_id IS NOT DISTINCT FROM $2');
+    expect(mockQuery.mock.calls[1][0]).toContain('p.organization_id IS NOT DISTINCT FROM $2');
+  });
+
+  it('refuses a second price for the same quantity', async () => {
+    mockQuery.mockResolvedValue({ rowCount: 1, rows: [{}] });
+
+    await expect(catalogModel.createPriceTier('tier-2', 'org-1', {
+      productId: 'product-1', minQuantity: 2, unitPrice: '8.00',
+    })).rejects.toMatchObject({ statusCode: 409 });
   });
 });

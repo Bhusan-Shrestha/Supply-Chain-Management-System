@@ -2,6 +2,7 @@
 
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
+import { claimModel } from '../models/claim.model.js';
 import { orderModel } from '../models/order.model.js';
 import { pool } from '../db/postgres.js';
 import { z } from 'zod';
@@ -276,7 +277,7 @@ export const orderController = {
     }).parse(req.body);
     const user = req.user;
     const orgId = user.organizationId ?? null;
-    const claim = await orderModel.createClaim(randomUUID(), orderId, orgId, { reason, amount });
+    const claim = await claimModel.create(randomUUID(), orderId, orgId, reason, user.id, amount ?? null);
     res.status(201).json(claim);
   },
 
