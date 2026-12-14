@@ -145,7 +145,17 @@ class Session {
       if (name === 'csrf_token') this.csrf = value;
     }
     const text = await response.text();
-    const payload = text ? JSON.parse(text) : null;
+    let payload = null;
+    try {
+      payload = text ? JSON.parse(text) : null;
+    } catch {
+      // A web page instead of JSON: the host's error page while the server restarts or redeploys.
+      // shortcut: a repeated POST could add a row twice; fine for demo data.
+      if (attempt > 3) throw new Error(`${method} ${path} -> ${response.status}: the server sent a web page, not data. Run the script again later.`);
+      console.log(`wait  server not ready (${response.status}), trying again in 20s`);
+      await new Promise((resolve) => setTimeout(resolve, Number(process.env.SEED_RETRY_MS ?? 20_000)));
+      return this.call(method, path, body, { auth, type, attempt: attempt + 1 });
+    }
     if (!response.ok) {
       const error = new Error(`${this.label} ${method} ${path} -> ${response.status} ${payload?.title ?? ''} ${payload?.detail ?? ''}`.trim());
       error.status = response.status;
