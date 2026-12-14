@@ -318,6 +318,14 @@ async function main() {
   status(addr, 201, 'the address form saves a new address');
   status(await m.put(`/addresses/${addr.json?.id}`, { ...form, name: 'Smoke depot 2' }), 200, 'and edits it');
   status(await m.del(`/addresses/${addr.json?.id}`), 204, 'and deletes it');
+  const defaultForm = { ...form, address: { ...form.address, isDefault: true } };
+  const older = await m.post('/addresses', defaultForm);
+  const newer = await m.post('/addresses', defaultForm);
+  const defaults = (await m.get('/addresses')).json.filter((a) => a.address.isDefault).map((a) => a.id);
+  check('only the latest default address stays default', defaults.length === 1 && defaults[0] === newer.json.id, JSON.stringify(defaults));
+  await m.del(`/addresses/${older.json.id}`);
+  await m.del(`/addresses/${newer.json.id}`);
+  check('the running version can be read', 'commit' in (await new Client('x').get('/version', { token: null })).json);
   status(await m.put('/me', { email: 'taken-over@example.com' }), 400, 'changing the email needs the password');
 
   section('Product images (object storage)');
@@ -380,6 +388,11 @@ async function main() {
   check('reviews say which ones are about your own product', written !== undefined && received !== undefined);
   status(await w.post(`/reviews/${written?.id}/reply`, { comment: 'x' }), 404, 'nobody replies to a review they wrote');
   status(await m.post(`/reviews/${received?.id}/reply`, { comment: 'smoke reply' }), 201, 'the product owner replies to a review');
+  await w.post('/reviews', { productId: received?.productId, rating: 4, reviewerName: 'Smoke Writer' });
+  check('a review keeps the name its writer typed', (await w.get('/reviews')).json.data.some((x) => x.reviewerName === 'Smoke Writer'));
+  const bought = (await r.get('/orders?limit=100')).json.data.find((o) => o.buyerOrganizationId === r.user.organization.id && ['Shipped', 'Received', 'Completed'].includes(o.status));
+  const pickup = await r.post(`/orders/${bought?.id}/returns`, { reason: 'smoke pickup', pickupRequested: true });
+  check('a return keeps the pickup request', (await r.get('/returns')).json.find((x) => x.id === pickup.json?.id)?.pickupRequested === true, pickup.text);
 
   section('Email verification, password changes and account deletion');
   const who = `smoke-mail-${Date.now()}@example.com`;

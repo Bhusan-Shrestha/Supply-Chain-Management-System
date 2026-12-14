@@ -17,7 +17,7 @@ import { RecordDialog } from '@/features/orders/record-dialog';
 import { api } from '@/lib/api';
 import { formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
-import { useCan } from '@/providers/auth';
+import { useCan, useUser } from '@/providers/auth';
 import { useOrderOptions } from '@/features/reference/use-options';
 import { useLiveRefresh } from '@/providers/live';
 
@@ -63,7 +63,8 @@ function ClaimsContent() {
   const canRequest = useCan('return.request');
   const canView = useCan('return.view');
   const canDecide = useCan('return.decide');
-  const { orders: orderOptions, byId: orderById, label: orderLabel } = useOrderOptions();
+  const { byId: orderById, label: orderLabel, afterSales } = useOrderOptions();
+  const orderOptions = afterSales(useUser().organization?.id);
 
   const loadClaims = useCallback(async () => {
     setFailure(null);
@@ -219,13 +220,13 @@ function ClaimsContent() {
                   void onRequest({
                     orderId: (fd.get('orderId') as string) ?? '',
                     reason: (fd.get('reason') as string) ?? '',
-                    amount: (fd.get('amount') as string | null) ?? undefined,
+                    amount: (fd.get('amount') as string | null) || undefined,
                   });
                 }}
                 noValidate
                 className="space-y-4"
               >
-                <Field label="Order" error={formError ?? undefined}>
+                <Field label="Order">
                   {(c) => (
                     <select
                       {...c}
@@ -242,10 +243,10 @@ function ClaimsContent() {
                     </select>
                   )}
                 </Field>
-                <Field label="Reason" error={formError ?? undefined}>
+                <Field label="Reason">
                   {(c) => <Input {...c} placeholder="Why are you filing this claim?" name="reason" required />}
                 </Field>
-                <Field label="Claim amount (optional)" error={formError ?? undefined}>
+                <Field label="Claim amount (optional)">
                   {(c) => <Input {...c} type="number" step="0.01" placeholder="0.00" name="amount" />}
                 </Field>
                 <SheetFooter className="border-t border-rail pt-4 flex justify-end gap-3">

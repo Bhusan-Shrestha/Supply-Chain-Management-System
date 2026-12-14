@@ -118,7 +118,7 @@ function CartContent() {
         <div className="space-y-6">
           {groups.map(([sellerId, group]) => {
             const total = group.lines.reduce((sum, l) => sum + unitPriceFor(l.product, l.quantity) * l.quantity, 0);
-            const short = group.lines.some((l) => l.quantity > l.product.available);
+            const short = group.lines.some((l) => l.quantity > l.product.available || l.quantity < l.product.moq);
             return (
               <Sheet key={sellerId} className="overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rail px-5 py-3">
@@ -153,7 +153,7 @@ function CartContent() {
                         <td className="px-5 py-3 text-right">
                           <input
                             type="number"
-                            min={1}
+                            min={product.moq}
                             max={product.available}
                             inputMode="numeric"
                             aria-label={`Quantity of ${product.name}`}
@@ -165,8 +165,8 @@ function CartContent() {
                             }}
                             className="h-9 w-20 rounded-sm border border-rail-strong bg-surface px-2 text-right text-sm text-ink"
                           />
-                          <span className={`mt-1 block text-xs ${quantity > product.available ? 'text-danger' : 'text-ink-faint'}`}>
-                            {product.available.toLocaleString()} left
+                          <span className={`mt-1 block text-xs ${quantity > product.available || quantity < product.moq ? 'text-danger' : 'text-ink-faint'}`}>
+                            {product.available.toLocaleString()} left{quantity < product.moq ? ` · minimum ${product.moq}` : ''}
                           </span>
                         </td>
                         <td className="px-5 py-3 text-right font-mono text-xs">{formatNpr(unitPriceFor(product, quantity) * quantity)}</td>

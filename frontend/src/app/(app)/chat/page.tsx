@@ -102,12 +102,15 @@ export default function ChatPage() {
   );
 
   const peerId = peer?.id;
+  // A slow answer for the previous chat must not land in the one now open.
+  const openPeer = useRef(peerId);
+  openPeer.current = peerId;
   usePoll(
     useCallback(async () => {
       if (!peerId) return;
       try {
         const next = await api.get(`/chat/messages/${peerId}`, messagesSchema);
-        setMessages(next);
+        if (openPeer.current === peerId) setMessages(next);
       } catch (err) {
         setFailure(message(err));
       }
@@ -147,7 +150,8 @@ export default function ChatPage() {
       await api.post(`/chat/messages/${peer.id}`, { body: draft.trim(), productId: attached?.id ?? null });
       setDraft('');
       setAttached(null);
-      setMessages(await api.get(`/chat/messages/${peer.id}`, messagesSchema));
+      const next = await api.get(`/chat/messages/${peer.id}`, messagesSchema);
+      if (openPeer.current === peer.id) setMessages(next);
     } catch (err) {
       setFailure(message(err));
     } finally {

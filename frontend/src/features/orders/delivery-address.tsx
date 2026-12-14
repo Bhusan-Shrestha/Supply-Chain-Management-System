@@ -32,7 +32,7 @@ export function DeliveryAddressDialog({ onConfirm, onClose }: { onConfirm: (addr
       .get('/addresses', z.array(saved))
       .then((list) => {
         setAddresses(list);
-        setSelected(list[0]?.id ?? '');
+        setSelected((list.find((a) => a.address.isDefault) ?? list[0])?.id ?? '');
         setAdding(list.length === 0);
       })
       .catch((err) => setFailure(message(err)));

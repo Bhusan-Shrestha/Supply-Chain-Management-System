@@ -3,6 +3,12 @@
 import { pool } from '../db/postgres.js';
 import { camelizeRows } from '../utils/camel.js';
 
+/** Only one address of an organization is the default. */
+async function clearOtherDefaults(id: string, orgId: string | null, input: Record<string, unknown>) {
+  if ((input.address as { isDefault?: unknown } | undefined)?.isDefault !== true) return;
+  await pool.query(`UPDATE addresses SET address = address - 'isDefault' WHERE organization_id = $1 AND id <> $2`, [orgId, id]);
+}
+
 export const referenceModel = {
 
   /** List districts, optionally filtered by province. */
@@ -58,6 +64,7 @@ export const referenceModel = {
     );
     const createdAt = result.rows[0]?.created_at;
     if (!createdAt) throw new Error('Address insert did not return created_at');
+    await clearOtherDefaults(id, orgId, input);
     return {
       id,
       name: input.name,
@@ -76,6 +83,7 @@ export const referenceModel = {
       `UPDATE addresses SET name = $1, type = $2, pan_vat = $3, mobile = $4, address = $5 WHERE id = $6 AND organization_id = $7`,
       [input.name, input.type, input.panVat, input.mobile, JSON.stringify(input.address ?? {}), id, orgId],
     );
+    await clearOtherDefaults(id, orgId, input);
     return { id };
   },
 

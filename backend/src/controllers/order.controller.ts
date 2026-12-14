@@ -291,10 +291,10 @@ export const orderController = {
   async createReturnFromOrder(req: Request, res: Response) {
     const { id: orderId } = z.object({ id: z.string().uuid() }).parse(req.params);
     await orderModel.assertOrderBuyer(orderId, req.user?.organizationId ?? null);
-    const { reason } = z.object({ reason: z.string().min(2).max(1000) }).parse(req.body);
+    const { reason, pickupRequested } = z.object({ reason: z.string().min(2).max(1000), pickupRequested: z.boolean().default(false) }).parse(req.body);
     const user = req.user;
     const orgId = user.organizationId ?? null;
-    const ret = await orderModel.createReturn(randomUUID(), orderId, orgId, { reason });
+    const ret = await orderModel.createReturn(randomUUID(), orderId, orgId, { reason, pickupRequested });
     res.status(201).json(ret);
   },
 };
