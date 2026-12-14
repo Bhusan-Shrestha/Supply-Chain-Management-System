@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { createProductSchema } from '@scms/schemas';
 import { PageHeader } from '@/components/shell/page-header';
+import { ProductThumb } from '@/components/product-thumb';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -512,7 +513,7 @@ function ProductsContent() {
                   <tr key={p.id} className="transition-colors hover:bg-sunken/20">
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
-                        <ProductThumb src={p.primaryImageUrl} name={p.name} />
+                        <ProductThumb productId={p.id} />
                         <div className="min-w-0">
                           <div className="truncate font-medium text-ink">{p.name}</div>
                           <div className="font-mono text-xs text-ink-soft">{p.sku}</div>
@@ -832,20 +833,6 @@ function StatCard({
         <p className="text-xs text-ink-faint">{hint}</p>
       </div>
     </Sheet>
-  );
-}
-
-function ProductThumb({ src, name }: { src?: string | null; name: string }) {
-  if (!src) {
-    return (
-      <div className="flex size-10 shrink-0 items-center justify-center rounded-sm border border-rail bg-sunken text-ink-faint">
-        <ImagePlus className="size-4" aria-hidden />
-      </div>
-    );
-  }
-  return (
-    // The image comes from our own API. alt is the product name so screen readers get context.
-    <img src={src} alt={name} className="size-10 shrink-0 rounded-sm border border-rail object-cover" />
   );
 }
 

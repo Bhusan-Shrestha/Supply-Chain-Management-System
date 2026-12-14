@@ -6,6 +6,7 @@ import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
 import { Boxes, Plus, Search, Trash2, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
+import { ProductThumb } from '@/components/product-thumb';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -181,7 +182,8 @@ function BatchesContent() {
           {filtered.map((batch) => (
             <div key={batch.id} className="p-4">
               <div className="flex items-start justify-between gap-3 mb-2">
-                <div>
+                <ProductThumb productId={batch.productId} />
+                <div className="flex-1">
                   <span className="font-medium text-ink">{batch.batchNumber}</span>
                   {batch.productName && (
                     <p className="text-sm text-ink-soft">Product: {batch.productName}</p>

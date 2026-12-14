@@ -30,7 +30,7 @@ const PUBLIC_PATHS = new Set([
 
 export function authenticate(req: Request, _res: Response, next: NextFunction): void {
   // Product images are embedded in <img> tags, which cannot send a Bearer token.
-  // The image UUID is the capability; only registered product images are exposed.
+  // The image or product UUID is the capability; only registered product images are exposed.
   const isPublic =
     PUBLIC_PATHS.has(req.path) ||
     (req.path?.startsWith('/files/public/product-images/') ?? false);

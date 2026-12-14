@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { z } from 'zod';
 import { Package } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
+import { ProductThumb } from '@/components/product-thumb';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -182,7 +183,8 @@ export default function ProductionDetailPage() {
                         key={`${line.componentProductId}-${index}`}
                         className="flex items-center justify-between gap-3 rounded-sm border border-rail bg-surface p-3"
                       >
-                        <div className="min-w-0">
+                        <ProductThumb productId={line.componentProductId} />
+                        <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-medium text-ink">
                             {productName(line.componentProductId)}
                           </p>

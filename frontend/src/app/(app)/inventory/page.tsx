@@ -12,6 +12,7 @@ import {
   type StockMovement,
 } from '@scms/schemas';
 import { PageHeader } from '@/components/shell/page-header';
+import { ProductThumb } from '@/components/product-thumb';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -90,6 +91,7 @@ const nearExpiryResponseSchema = z.array(
     batchNumber: z.string(),
     expiryDate: z.string(),
     currentQuantity: z.number(),
+    productId: z.string(),
     productName: z.string(),
   }),
 );
@@ -129,6 +131,7 @@ function InventoryContent() {
     batchNumber: string;
     expiryDate: string;
     currentQuantity: number;
+    productId: string;
     productName: string;
   }>>([]);
 
@@ -549,7 +552,8 @@ function InventoryContent() {
                       key={n.id}
                       className="flex items-start justify-between gap-3 p-3 rounded-sm border border-rail bg-surface"
                     >
-                      <div>
+                      <ProductThumb productId={n.productId} />
+                      <div className="flex-1">
                         <p className="text-sm font-medium text-ink">{n.batchNumber}</p>
                         <p className="text-xs text-ink-soft">{n.productName}</p>
                       </div>
@@ -607,10 +611,15 @@ function InventoryContent() {
                 {inView(balances).map((b, idx) => (
                   <tr key={`${b.productId}-${idx}`} className="transition-colors hover:bg-sunken/20">
                     <td className="px-5 py-3.5">
-                      <div className="font-medium text-ink">
-                        {getProductName(b.productId, b.productName)}
+                      <div className="flex items-center gap-3">
+                        <ProductThumb productId={b.productId} />
+                        <div>
+                          <div className="font-medium text-ink">
+                            {getProductName(b.productId, b.productName)}
+                          </div>
+                          <div className="font-mono text-xs text-ink-soft">{b.sku ?? '—'}</div>
+                        </div>
                       </div>
-                      <div className="font-mono text-xs text-ink-soft">{b.sku ?? '—'}</div>
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-right font-medium text-ink">
                       {b.onHand.toLocaleString()}
@@ -692,8 +701,13 @@ function InventoryContent() {
                       {m.reference ?? '—'}
                     </td>
                     <td className="px-5 py-3.5">
-                      <div className="text-ink-soft">{getProductName(m.productId, m.productName)}</div>
-                      <div className="font-mono text-xs text-ink-faint">{m.sku ?? '—'}</div>
+                      <div className="flex items-center gap-3">
+                        <ProductThumb productId={m.productId} />
+                        <div>
+                          <div className="text-ink-soft">{getProductName(m.productId, m.productName)}</div>
+                          <div className="font-mono text-xs text-ink-faint">{m.sku ?? '—'}</div>
+                        </div>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -734,9 +748,14 @@ function InventoryContent() {
                 {inView(reservations).map((r) => (
                   <tr key={r.id} className="transition-colors hover:bg-sunken/20">
                     <td className="px-5 py-3.5">
-                      <div className="font-medium text-ink">{r.productName || getProductName(r.productId)}</div>
-                      <div className="font-mono text-xs text-ink-soft">
-                        {r.sku} · {r.unit}
+                      <div className="flex items-center gap-3">
+                        <ProductThumb productId={r.productId} />
+                        <div>
+                          <div className="font-medium text-ink">{r.productName || getProductName(r.productId)}</div>
+                          <div className="font-mono text-xs text-ink-soft">
+                            {r.sku} · {r.unit}
+                          </div>
+                        </div>
                       </div>
                     </td>
                     <td className="px-5 py-3.5 text-right text-ink">
@@ -793,7 +812,7 @@ function InventoryContent() {
                 {inView(nearExpiry).map((n) => (
                   <tr key={n.id} className="transition-colors hover:bg-sunken/20">
                     <td className="px-5 py-3.5 font-mono text-xs text-ink">{n.batchNumber}</td>
-                    <td className="px-5 py-3.5 text-ink-soft">{n.productName}</td>
+                    <td className="px-5 py-3.5 text-ink-soft"><div className="flex items-center gap-3"><ProductThumb productId={n.productId} />{n.productName}</div></td>
                     <td className="px-5 py-3.5 text-right text-ink">{n.currentQuantity.toLocaleString()}</td>
                     <td className="px-5 py-3.5 text-xs text-ink-soft">{formatDateOnly(n.expiryDate)}</td>
                   </tr>

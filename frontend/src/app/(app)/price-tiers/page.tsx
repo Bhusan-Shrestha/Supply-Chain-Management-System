@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { Edit2, Percent, Plus, Search, Trash2, X } from 'lucide-react';
 import { createPriceTierSchema, type PriceTier } from '@scms/schemas';
 import { PageHeader } from '@/components/shell/page-header';
+import { ProductThumb } from '@/components/product-thumb';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -223,9 +224,14 @@ function PriceTiersContent() {
                 {filteredPriceTiers.map((pt) => (
                   <tr key={pt.id} className="transition-colors hover:bg-sunken/20">
                     <td className="px-5 py-3.5">
-                      <div className="font-medium text-ink">{productName(pt.productId)}</div>
-                      <div className="font-mono text-xs text-ink-soft">
-                        {productById.get(pt.productId)?.sku ?? '—'}
+                      <div className="flex items-center gap-3">
+                        <ProductThumb productId={pt.productId} />
+                        <div>
+                          <div className="font-medium text-ink">{productName(pt.productId)}</div>
+                          <div className="font-mono text-xs text-ink-soft">
+                            {productById.get(pt.productId)?.sku ?? '—'}
+                          </div>
+                        </div>
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-right font-medium text-ink">

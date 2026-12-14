@@ -51,7 +51,7 @@ export const dashboardModel = {
         [orgId],
       ),
       pool.query(
-        `SELECT p.name, p.sku, SUM(ol.quantity)::int as quantity,
+        `SELECT p.id as product_id, p.name, p.sku, SUM(ol.quantity)::int as quantity,
                 COALESCE(SUM(ol.line_total::numeric), 0)::text as revenue
          FROM order_lines ol
          JOIN orders o ON o.id = ol.order_id
@@ -76,7 +76,7 @@ export const dashboardModel = {
         [orgId],
       ),
       pool.query(
-        `SELECT b.id, b.batch_number, b.expiry_date, b.current_quantity,
+        `SELECT b.id, b.product_id, b.batch_number, b.expiry_date, b.current_quantity,
                 p.name AS product_name
          FROM batches b
          JOIN products p ON p.id = b.product_id
@@ -174,7 +174,10 @@ export const dashboardModel = {
   async listReviews(orgId: string | null) {
     // Reviews written by this organization, or about its products.
     const result = await pool.query(
-      `SELECT r.* FROM reviews r JOIN products p ON p.id = r.product_id
+      `SELECT r.*, rr.comment AS reply FROM reviews r JOIN products p ON p.id = r.product_id
+       LEFT JOIN LATERAL (
+         SELECT comment FROM review_replies WHERE review_id = r.id ORDER BY created_at DESC LIMIT 1
+       ) rr ON true
        WHERE r.organization_id IS NOT DISTINCT FROM $1 OR p.organization_id IS NOT DISTINCT FROM $1
        ORDER BY r.created_at DESC`,
       [orgId],
