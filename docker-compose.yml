@@ -36,12 +36,12 @@ services:
       retries: 20
       start_period: 20s
 
-  minio:
+  object-storage:
     image: pgsty/silo:latest
     restart: unless-stopped
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      MINIO_ROOT_USER: ${OBJECT_STORAGE_ACCESS_KEY:?Set OBJECT_STORAGE_ACCESS_KEY in .env}
+      MINIO_ROOT_PASSWORD: ${OBJECT_STORAGE_SECRET_KEY:?Set OBJECT_STORAGE_SECRET_KEY in .env}
       MINIO_CONSOLE_ADDRESS: ":9001"
     ports:
       - "127.0.0.1:9000:9000"   # API (S3)
@@ -90,12 +90,12 @@ services:
       NODE_ENV: ${NODE_ENV:-development}
       DATABASE_URL: postgresql://${PGUSER:?Set PGUSER in .env}:${PGPASSWORD:?Set PGPASSWORD in .env}@postgres:5432/${PGDATABASE:?Set PGDATABASE in .env}
       MONGODB_URL: mongodb://${MONGO_ROOT_USER:?Set MONGO_ROOT_USER in .env}:${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD in .env}@mongo:27017/scms?authSource=admin
-      MINIO_ENDPOINT: minio
-      MINIO_PORT: 9000
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
-      MINIO_BUCKET: scms-files
-      MINIO_USE_SSL: "false"
+      OBJECT_STORAGE_ENDPOINT: object-storage
+      OBJECT_STORAGE_PORT: 9000
+      OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:?Set OBJECT_STORAGE_ACCESS_KEY in .env}
+      OBJECT_STORAGE_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:?Set OBJECT_STORAGE_SECRET_KEY in .env}
+      OBJECT_STORAGE_BUCKET: scms-files
+      OBJECT_STORAGE_USE_SSL: "false"
       MAIL_HOST: mailpit
       REDIS_URL: redis://redis:6379
     ports:
@@ -109,7 +109,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       mongo: { condition: service_healthy }
-      minio: { condition: service_healthy }
+      object-storage: { condition: service_healthy }
       redis: { condition: service_healthy }
 
   # ===== Frontend =====

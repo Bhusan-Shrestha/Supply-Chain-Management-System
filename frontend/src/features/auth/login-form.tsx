@@ -196,7 +196,10 @@ export function LoginForm() {
         </form>
 
       <div className="mt-4">
-        <GoogleButton onCredential={(credential) => void onGoogle(credential)} />
+        <GoogleButton
+          className="before:text-sm before:text-ink-soft before:content-['or']"
+          onCredential={(credential) => void onGoogle(credential)}
+        />
       </div>
 
       <p className="mt-6 text-sm text-ink-soft">

@@ -442,7 +442,8 @@ function ProductsContent() {
         />
       </div>
 
-      <div className="mb-4 flex flex-wrap gap-2">
+      {/* One swipeable row on phones: a long type list would push the products off screen. */}
+      <div className="mb-4 flex gap-2 overflow-x-auto pb-1 sm:flex-wrap [&>button]:shrink-0">
         {[
           { value: 'all', label: 'All types' },
           ...itemTypes.map((type) => ({ value: type.name.toLowerCase(), label: type.name })),
@@ -556,7 +557,7 @@ function ProductsContent() {
                           </Button>
                         )}
                         {canDelete && (
-                          <Button size="sm" variant="danger" onClick={() => void deleteProduct(p.id)}>
+                          <Button size="sm" variant="secondary" className="text-danger" onClick={() => void deleteProduct(p.id)}>
                             <Trash2 className="size-3.5" aria-hidden /> <span className="hidden 2xl:inline">Delete</span><span className="sr-only 2xl:hidden">Delete</span>
                           </Button>
                         )}

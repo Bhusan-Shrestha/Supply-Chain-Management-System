@@ -163,7 +163,7 @@ The trade rules are implemented and enforced. To move from a development stack t
 
 ### 1. Production deployment
 - **CI/CD pipeline:** GitHub Actions or similar for lint, typecheck, test, build, and deploy on push to main.
-- **Infrastructure as Code:** Terraform or AWS CloudFormation for VPC, RDS PostgreSQL, DocumentDB/MongoDB, MinIO/S3, and ECS/EKS deployment.
+- **Infrastructure as Code:** Terraform or AWS CloudFormation for VPC, RDS PostgreSQL, DocumentDB/MongoDB, S3-compatible object storage, and ECS/EKS deployment.
 - **Secrets management:** AWS Secrets Manager or Parameter Store for database passwords, JWT secrets, and API keys. Never commit `.env` files with real values.
 - **TLS/HTTPS:** Load balancer with TLS termination, ACM certificates, and HTTPS enforcement.
 

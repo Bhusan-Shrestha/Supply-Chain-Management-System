@@ -28,9 +28,9 @@ function csrfToken(): string | undefined {
 }
 
 /**
- * Sends one image to the backend as raw bytes. The backend writes it to MinIO and returns the
+ * Sends one image to the backend as raw bytes. The backend writes it to object storage and returns the
  * stored object name, which product images reference. Sending through the API keeps the browser
- * same-origin, so MinIO CORS and presigned URLs are not involved.
+ * same-origin, so storage CORS and presigned URLs are not involved.
  */
 export async function uploadImage(
   file: File,

@@ -3,7 +3,7 @@
 import type { Request, Response } from 'express';
 import { pool } from '../db/postgres.js';
 import { randomUUID } from 'node:crypto';
-import { getMinio, uploadObject } from '../utils/minio.js';
+import { getStorage, uploadObject } from '../utils/objectStorage.js';
 import { config } from '../config/index.js';
 import { z } from 'zod';
 
@@ -34,7 +34,7 @@ function safeExtension(contentType: string) {
 export const fileController = {
   /**
    * Upload a small file in one request. The browser posts the raw bytes and the
-   * backend writes them to MinIO, so no presigned URL (or CORS setup) is needed.
+   * backend writes them to object storage, so no presigned URL (or CORS setup) is needed.
    */
   async uploadDirect(req: Request, res: Response) {
     const { filename, purpose } = z.object({
@@ -80,7 +80,7 @@ export const fileController = {
     res.status(201).json({ id, objectName, contentType, size: req.body.length });
   },
 
-  /** Serve a product image from MinIO through the API (public, no token in <img>). */
+  /** Serve a product image from object storage through the API (public, no token in <img>). */
   async getPublicProductImage(req: Request, res: Response) {
     const { imageId } = z.object({ imageId: z.string().uuid() }).parse(req.params);
     const result = await pool.query(
@@ -96,7 +96,7 @@ export const fileController = {
       throw Object.assign(new Error('Image not found'), { statusCode: 404, isOperational: true });
     }
 
-    const stream = await getMinio().getObject(config.MINIO_BUCKET, row.object_name as string);
+    const stream = await getStorage().getObject(config.OBJECT_STORAGE_BUCKET, row.object_name as string);
     res.setHeader('Content-Type', (row.content_type as string | undefined) ?? 'image/jpeg');
     res.setHeader('Cache-Control', 'public, max-age=300');
     stream.on('error', () => {

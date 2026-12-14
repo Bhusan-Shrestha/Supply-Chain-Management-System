@@ -20,7 +20,7 @@ A modular monolith is not a single giant controller. Keep clear domain boundarie
 | ORM | Raw SQL with `pg` pool (parameterized queries; no ORM abstraction) |
 | Primary database | One PostgreSQL database for transactional business data |
 | Document database | MongoDB for notifications |
-| Reports | Excel files with exceljs, PDF files with pdfmake; built at request time and stored in MinIO |
+| Reports | Excel files with exceljs, PDF files with pdfmake; built at request time and stored in object storage |
 | Email | Nodemailer provider interface; Mailpit locally |
 | Security | Argon2id, `jsonwebtoken` JWT (HS256) |
 | API contracts | OpenAPI 3.0.3 spec (`docs/openapi.json`) aligned with Zod schemas |
@@ -139,7 +139,7 @@ Rejection/cancellation releases reservations. Each transition validates state, a
 
 - Order status changes are saved with their history in one PostgreSQL transaction. Order events are also written to MongoDB (best effort, a failure is logged and does not undo the order).
 - Email (verification, password reset) is sent in the request. A failed send is logged and never blocks sign-up.
-- Reports (orders, inventory) are built in the request with exceljs (Excel) or pdfmake (PDF), stored in MinIO and downloaded through `GET /api/v1/exports/:id/download`, which checks the caller's organization.
+- Reports (orders, inventory) are built in the request with exceljs (Excel) or pdfmake (PDF), stored in object storage and downloaded through `GET /api/v1/exports/:id/download`, which checks the caller's organization.
 - Order creation uses an idempotency key scoped to the user, and order numbers come from a database sequence.
 
 ## 11. API, errors and observability

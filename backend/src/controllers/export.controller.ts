@@ -3,7 +3,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { pool } from '../db/postgres.js';
 import { camelizeKeys, camelizeRows } from '../utils/camel.js';
-import { getMinio, uploadObject } from '../utils/minio.js';
+import { getStorage, uploadObject } from '../utils/objectStorage.js';
 import { config } from '../config/index.js';
 import { logger } from '../utils/logger.js';
 import { parsePagination } from '../utils/pagination.js';
@@ -83,7 +83,7 @@ export const exportController = {
     );
     const row = result.rows[0];
     if (!row?.object_name) throw Object.assign(new Error('Export file not found'), { statusCode: 404, isOperational: true });
-    const stream = await getMinio().getObject(config.MINIO_BUCKET, row.object_name);
+    const stream = await getStorage().getObject(config.OBJECT_STORAGE_BUCKET, row.object_name);
     res.setHeader('Content-Type', row.type === 'excel'
       ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
       : 'application/pdf');
@@ -100,7 +100,7 @@ export const exportController = {
     );
     if (!result.rows[0]) throw Object.assign(new Error('Export not found'), { statusCode: 404, isOperational: true });
     if (result.rows[0].object_name) {
-      await getMinio().removeObject(config.MINIO_BUCKET, result.rows[0].object_name).catch(() => undefined);
+      await getStorage().removeObject(config.OBJECT_STORAGE_BUCKET, result.rows[0].object_name).catch(() => undefined);
     }
     res.status(204).end();
   },

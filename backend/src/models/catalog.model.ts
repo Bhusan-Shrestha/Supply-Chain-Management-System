@@ -2,7 +2,7 @@
 
 import { pool } from '../db/postgres.js';
 import { camelizeKeys, camelizeRows } from '../utils/camel.js';
-import { deleteObject } from '../utils/minio.js';
+import { deleteObject } from '../utils/objectStorage.js';
 import { rupees } from '../utils/money.js';
 
 const PRODUCT_COLUMNS: Record<string, string> = {
@@ -437,13 +437,13 @@ export const catalogModel = {
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [id, productId, orgId, objectName, input.altText ?? null, sortOrder, isPrimary || existingCount === 0],
     );
-    // Serve through the API so the browser never needs a MinIO URL (or CORS).
+    // Serve through the API so the browser never needs a storage URL (or CORS).
     const imageUrl = `/api/v1/files/public/product-images/${id}`;
     return { id, productId, imageUrl, objectName, altText: input.altText ?? null,
       sortOrder, isPrimary: isPrimary || existingCount === 0 };
   },
 
-  /** Delete a product image (scoped to org). Also removes from MinIO. */
+  /** Delete a product image (scoped to org). Also removes from object storage. */
   async deleteProductImage(imageId: string, orgId: string | null) {
     const result = await pool.query(
       `SELECT object_name FROM product_images WHERE id = $1 AND organization_id IS NOT DISTINCT FROM $2`,
@@ -457,11 +457,11 @@ export const catalogModel = {
       `DELETE FROM product_images WHERE id = $1 AND organization_id IS NOT DISTINCT FROM $2`,
       [imageId, orgId],
     );
-    // Best-effort delete from MinIO
+    // Best-effort delete from object storage
     try {
       await deleteObject(objectName);
     } catch {
-      // Ignore MinIO errors on delete
+      // Ignore storage errors on delete
     }
     return { id: imageId };
   },
