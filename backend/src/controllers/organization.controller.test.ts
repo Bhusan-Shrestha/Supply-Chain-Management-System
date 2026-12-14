@@ -4,12 +4,10 @@ import { organizationController } from './organization.controller.js';
 
 const mockFindById = vi.hoisted(() => vi.fn());
 const mockUpdate = vi.hoisted(() => vi.fn());
-const mockAuditCreate = vi.hoisted(() => vi.fn());
 
 vi.mock('../models/organization.model.js', () => ({
   organizationModel: { findById: mockFindById, update: mockUpdate },
 }));
-vi.mock('../models/audit.model.js', () => ({ auditModel: { create: mockAuditCreate } }));
 
 const makeReq = (overrides: any = {}) =>
   ({
@@ -30,16 +28,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockFindById.mockResolvedValue({ id: 'org-1', name: 'Acme', verified: true });
   mockUpdate.mockResolvedValue({ id: 'org-1', name: 'Acme Ltd' });
-  mockAuditCreate.mockResolvedValue({ id: 'audit-1' });
 });
 
 describe('organizationController.update', () => {
-  it('updates the own organization and writes an audit event', async () => {
+  it('updates the own organization', async () => {
     const res = makeRes();
     await organizationController.update(makeReq({ body: { name: 'Acme Ltd' } }), res);
 
     expect(mockUpdate).toHaveBeenCalledWith('org-1', expect.objectContaining({ name: 'Acme Ltd' }));
-    expect(mockAuditCreate).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ action: 'org.update', organizationId: 'org-1' }));
     expect(res.json).toHaveBeenCalledWith({ id: 'org-1', name: 'Acme Ltd' });
   });
 

@@ -6,17 +6,14 @@ import { camelizeRows } from '../utils/camel.js';
 export const claimModel = {
   /** List claims for an order or organization. */
   async list(orderId: string | null, orgId: string | null, _userKind: string) {
-    let queryStr = `SELECT * FROM claims WHERE 1=1`;
-    const params: unknown[] = [];
+    const params: unknown[] = [orgId];
+    let queryStr = `SELECT c.* FROM claims c JOIN orders o ON o.id = c.order_id
+      WHERE (c.organization_id = $1 OR o.seller_organization_id = $1)`;
     if (orderId) {
-      queryStr += ` AND order_id = $${params.length + 1}`;
+      queryStr += ` AND c.order_id = $2`;
       params.push(orderId);
     }
-    if (orgId) {
-      queryStr += ` AND organization_id = $${params.length + 1}`;
-      params.push(orgId);
-    }
-    queryStr += ` ORDER BY created_at DESC`;
+    queryStr += ` ORDER BY c.created_at DESC`;
     const result = await pool.query(queryStr, params);
     return camelizeRows(result.rows);
   },

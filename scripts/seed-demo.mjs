@@ -359,7 +359,7 @@ async function main() {
     const returns = await retailer.get('/returns');
     const returnList = Array.isArray(returns) ? returns : returns.data ?? [];
     if (!returnList.some((r) => r.orderId === done.id)) {
-      const ret = await tolerant('return request', () => retailer.post('/returns', { orderId: done.id, reason: 'Wrong flavour delivered' }));
+      const ret = await tolerant('return request', () => retailer.post(`/orders/${done.id}/returns`, { reason: 'Wrong flavour delivered' }));
       if (ret) {
         await tolerant('return approved', () => wholesaler.post(`/returns/${ret.id}/decide`, { decision: 'approve' }));
       }

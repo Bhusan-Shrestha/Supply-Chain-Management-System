@@ -58,7 +58,20 @@ describe('production JWT configuration', () => {
     process.env.MINIO_ROOT_PASSWORD = 'a-unique-storage-password';
     vi.resetModules();
 
-    await expect(import('./index.js')).rejects.toThrow('Default database or storage passwords');
+    await expect(import('./index.js')).rejects.toThrow('PGPASSWORD must be set');
+  });
+
+  it('starts with only DATABASE_URL for the database, as hosted Postgres gives it', async () => {
+    process.env.NODE_ENV = 'production';
+    process.env.JWT_SECRET = 'a-test-secret-that-is-long-enough-123456';
+    process.env.DATABASE_URL = 'postgresql://app:secret@db.example.com/scms?sslmode=require';
+    process.env.MINIO_ROOT_PASSWORD = 'a-unique-storage-password';
+    delete process.env.PGPASSWORD;
+    delete process.env.SEED_DEMO_USERS;
+    vi.resetModules();
+
+    await expect(import('./index.js')).resolves.toBeDefined();
+    delete process.env.DATABASE_URL;
   });
 
   it('requires an explicit password before enabling demo-user seeding', async () => {

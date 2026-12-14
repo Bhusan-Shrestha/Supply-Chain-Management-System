@@ -23,8 +23,3 @@ export const cartSchema = z.object({
   lines: z.array(z.object({ productId: z.string(), quantity: z.number() })).default([]),
 });
 export type Cart = z.infer<typeof cartSchema>;
-
-/** Which seller type may sell to which buyer type. */
-export const tradeRulesSchema = z.array(
-  z.object({ sellerOrganizationType: z.string(), buyerOrganizationType: z.string(), allowed: z.boolean() }),
-);

@@ -38,11 +38,11 @@
     },
     {
       "name": "Catalog",
-      "description": "Products, categories, batches, price tiers, unit conversions"
+      "description": "Products, categories, batches, price tiers"
     },
     {
       "name": "Inventory",
-      "description": "Warehouses, stock movements, balances, transfers, reservations"
+      "description": "Stock movements, balances, reservations"
     },
     {
       "name": "Orders",
@@ -50,7 +50,7 @@
     },
     {
       "name": "Shipments",
-      "description": "Shipments, payments, payment proofs"
+      "description": "Shipments, payments"
     },
     {
       "name": "Returns",
@@ -78,7 +78,7 @@
     },
     {
       "name": "Communication",
-      "description": "Chat messages, notifications, audit events"
+      "description": "Notifications"
     },
     {
       "name": "Files",
@@ -87,10 +87,6 @@
     {
       "name": "Dashboard",
       "description": "Organization and platform dashboards, export jobs"
-    },
-    {
-      "name": "Audit",
-      "description": "Audit events (communication service)"
     },
     {
       "name": "Email Jobs",
@@ -693,24 +689,6 @@
         "responses": {
           "200": {
             "description": "Export list"
-          }
-        }
-      }
-    },
-    "/api/v1/audit-events": {
-      "get": {
-        "tags": [
-          "Audit"
-        ],
-        "summary": "List audit events",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Audit events"
           }
         }
       }

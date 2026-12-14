@@ -88,11 +88,11 @@ async function main() {
   check('the organization type cannot be changed', (await m.get(`/organizations/${mOrg}`)).json?.type === 'manufacturer', String(typeChange.status));
   const stamp = Date.now();
   const reg = await new Client('x').post('/auth/register/organization', {
-    organization: { name: `Smoke Org ${stamp}`, type: 'retailer', panVat: `SMOKE-${stamp}`, mobile: '9800000000' },
+    organization: { name: `Smoke Org ${stamp}`, type: 'wholesaler', panVat: `SMOKE-${stamp}`, mobile: '9800000000' },
     admin: { name: 'Smoke Admin', email: `smoke${stamp}@example.com`, mobile: '9800000000', password: 'Smoke-Pass-12345' },
   }, { token: null });
   check('organization registration works', reg.status === 201, `${reg.status} ${reg.text}`);
-  check('a new organization is verified at once', ((await m.get('/organizations/directory')).json ?? []).some((o) => o.name === `Smoke Org ${stamp}`));
+  check('a new wholesaler is verified at once and visible to retailers', ((await r.get('/organizations/directory')).json ?? []).some((o) => o.name === `Smoke Org ${stamp}`));
 
   section('Products, item types and dates');
   const types = await m.get('/item-types');
@@ -151,7 +151,7 @@ async function main() {
   status(await m.post(`/stock/reservations/${resvId}/release`, {}), 200, 'the owner releases it');
   const tmpBom = await m.post('/boms', { finishedProductId: mCat0.get('FLOUR-1KG').id, version: `smoke-${Date.now()}`, lines: [{ componentProductId: wheat.id, quantity: 1 }] });
   status(tmpBom, 201, 'a BOM is created');
-  status(await w.del(`/boms/${tmpBom.json.id}`), 204, "another company's delete changes nothing");
+  status(await w.del(`/boms/${tmpBom.json.id}`), 403, 'a wholesaler cannot delete BOMs');
   check('the BOM still exists after that', ((await m.get('/boms')).json.data ?? []).some((b) => b.id === tmpBom.json.id));
   status(await m.del(`/boms/${tmpBom.json.id}`), 204, 'the owner deletes the BOM');
 
@@ -263,12 +263,51 @@ async function main() {
   check('exports list with search', list.status === 200 && list.json.items.every((e) => e.type === 'excel'));
 
   section('Other API areas respond');
-  const gets = ['/dashboards/organization', '/stock/balances', '/stock/movements', '/stock/near-expiry', '/stock/reservations', '/shipments', '/returns', '/claims', '/audit-events', '/notifications', '/boms', '/production', '/batches', '/price-tiers', '/categories', '/trade-rules', '/reviews', '/addresses', '/organizations/directory', '/reference/marketplace'];
+  const gets = ['/dashboards/organization', '/stock/balances', '/stock/movements', '/stock/near-expiry', '/stock/reservations', '/shipments', '/returns', '/claims', '/notifications', '/boms', '/production', '/batches', '/price-tiers', '/categories', '/trade-rules', '/reviews', '/addresses', '/organizations/directory', '/reference/marketplace'];
   for (const path of gets) { const res = await m.get(path); check(`GET ${path}`, res.status === 200, `${res.status} ${res.text.slice(0, 100)}`); }
   status(await new Client('x').get('/orders', { token: null }), 401, 'anonymous call is refused');
   
+  section('Each organization type only gets its own work');
+  status(await r.post('/products', {}), 403, 'a retailer cannot create products');
+  status(await r.post('/shipments', {}), 403, 'a retailer cannot create shipments');
+  status(await w.get('/production'), 403, 'a wholesaler has no production');
+  const offers = (await r.get('/reference/marketplace')).json ?? [];
+  check('a retailer is only offered wholesaler stock', offers.length > 0 && offers.every((o) => o.organizationType === 'wholesaler'), `${offers.length}`);
+  status(await new Client('x').get('/reference/marketplace', { token: null }), 401, 'the marketplace needs a sign-in');
+
+  section('Google sign-in');
+  const google = await new Client('x').get('/auth/google', { token: null });
+  check('the sign-in page can ask whether Google is on', google.status === 200 && 'clientId' in google.json, google.text);
+  const forged = await new Client('x').post('/auth/google', { credential: 'aaa.bbb.ccc' }, { token: null });
+  check('a forged Google token never signs anyone in', forged.status === (google.json.clientId ? 401 : 404), `${forged.status}`);
+
+  section('Addresses and profile');
+  const form = { name: 'Smoke depot', type: 'delivery', panVat: null, mobile: null, address: { province: 'Bagmati', ward: 5 } };
+  const addr = await m.post('/addresses', form);
+  status(addr, 201, 'the address form saves a new address');
+  status(await m.put(`/addresses/${addr.json?.id}`, { ...form, name: 'Smoke depot 2' }), 200, 'and edits it');
+  status(await m.del(`/addresses/${addr.json?.id}`), 204, 'and deletes it');
+  status(await m.put('/me', { email: 'taken-over@example.com' }), 400, 'changing the email needs the password');
+
+  section('Product images (object storage)');
+  const owned = (await m.get('/products?limit=1')).json.data[0];
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const upload = await fetch(`${API}/files/upload/direct?filename=a.png&purpose=product_image`, {
+    method: 'POST', body: png,
+    headers: { 'Content-Type': 'image/png', Authorization: `Bearer ${m.token}`, Cookie: m.cookieHeader(), 'x-csrf-token': m.csrf },
+  });
+  const file = await upload.json().catch(() => ({}));
+  check('an image uploads', upload.status === 201, `${upload.status} ${JSON.stringify(file)}`);
+  const image = await m.post(`/products/${owned.id}/images`, { objectName: file.objectName });
+  status(image, 201, 'the image is attached to a product');
+  const served = await new Client('x').raw('GET', `/files/public/product-images/${image.json?.id}`, undefined, { token: null, binary: true });
+  check('the image is served back unchanged', served.status === 200 && served.buffer.equals(png), `${served.status}`);
+  const theirs = (await w.get('/products?limit=1')).json.data[0];
+  status(await w.post(`/products/${theirs.id}/images`, { objectName: file.objectName }), 400, "another company cannot publish that upload");
+  status(await m.del(`/products/images/${image.json?.id}`), 200, 'image delete');
+
   section('Screens (frontend URLs)');
-  const pages = ['/login', '/register', '/register/organization', '/forgot-password', '/dashboard', '/products', '/orders', '/shipments', '/returns', '/claims', '/reports', '/audit', '/organizations', '/categories', '/batches', '/boms', '/production', '/price-tiers', '/addresses', '/reviews', '/tracking', '/marketplace', '/notifications', '/cart'];
+  const pages = ['/login', '/register', '/register/organization', '/forgot-password', '/dashboard', '/products', '/orders', '/shipments', '/returns', '/claims', '/reports', '/organizations', '/categories', '/batches', '/boms', '/production', '/price-tiers', '/addresses', '/reviews', '/tracking', '/marketplace', '/notifications', '/cart'];
   for (const p of pages) { const res = await new Client('x').raw('GET', p, undefined, { base: BASE, token: null }); check(`page ${p}`, res.status === 200 || (res.status >= 300 && res.status < 400), String(res.status)); }
 
   console.log(`\n${passed} passed, ${failures.length} failed`);

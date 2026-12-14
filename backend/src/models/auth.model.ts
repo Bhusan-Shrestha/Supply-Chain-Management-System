@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { camelizeKeys } from '../utils/camel.js';
 import { sha256 } from '../utils/crypto.js';
 import type { DbUser, DbSession } from '../types/db.types.js';
+import { permissionsForOrgType } from '../utils/permissions.js';
 
 export const authModel = {
   /** Find a user by email with their organization. */
@@ -75,6 +76,16 @@ export const authModel = {
 
 
 
+
+  /** The email's owner proved themselves: whoever set the password before loses it. */
+  async claimUnverified(userId: string, passwordHash: string): Promise<void> {
+    await pool.query(
+      `UPDATE users SET verified = true, password_hash = $1, verification_token_hash = NULL,
+         reset_token_hash = NULL, reset_token_expires_at = NULL WHERE id = $2`,
+      [passwordHash, userId],
+    );
+    await this.revokeAllSessions(userId);
+  },
 
   /** Create a session. */
   async createSession(userId: string, rememberMe: boolean): Promise<string> {
@@ -147,8 +158,13 @@ export const authModel = {
 
   /** Get user permissions. */
   async getPermissions(userId: string): Promise<string[]> {
-    const result = await pool.query(`SELECT permissions FROM users WHERE id = $1`, [userId]);
-    return result.rows[0]?.permissions ?? [];
+    const result = await pool.query(
+      `SELECT u.permissions, o.type AS organization_type
+       FROM users u LEFT JOIN organizations o ON o.id = u.organization_id WHERE u.id = $1`,
+      [userId],
+    );
+    const row = result.rows[0];
+    return permissionsForOrgType(row?.organization_type, row?.permissions ?? []);
   },
 
 

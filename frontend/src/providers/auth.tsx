@@ -16,6 +16,7 @@ type Manager = typeof sessions;
 interface AuthContextValue {
   state: AuthState;
   login: Manager['login'];
+  loginWithGoogle: Manager['loginWithGoogle'];
   logout: Manager['logout'];
   refresh: Manager['refresh'];
 }
@@ -44,6 +45,7 @@ export function AuthProvider({
     () => ({
       state,
       login: (email, password, rememberMe) => manager.login(email, password, rememberMe),
+      loginWithGoogle: (credential, rememberMe) => manager.loginWithGoogle(credential, rememberMe),
       logout: () => manager.logout(),
       refresh: () => manager.refresh(),
     }),

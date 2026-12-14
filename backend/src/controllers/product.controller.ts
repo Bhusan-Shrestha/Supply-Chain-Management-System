@@ -112,7 +112,7 @@ export const productController = {
 
   async getById(req: Request, res: Response) {
     const product = await catalogModel.getProduct(req.params.id as string);
-    if (!product) throw Object.assign(new Error('Product not found'), { statusCode: 404, isOperational: true });
+    if (!product || product.organizationId !== req.user?.organizationId) throw Object.assign(new Error('Product not found'), { statusCode: 404, isOperational: true });
     res.json(product);
   },
 
@@ -307,6 +307,10 @@ export const productController = {
       isPrimary: z.boolean().optional(),
     }).parse(req.body);
     const orgId = req.user?.organizationId ?? null;
+    // Product images are served publicly, so only this organization's own image upload qualifies.
+    if (!objectName.startsWith(`product_image/${String(orgId)}/`) || objectName.includes('..')) {
+      throw Object.assign(new Error('Upload the image first'), { statusCode: 400, isOperational: true, code: 'invalid_object' });
+    }
     const id = crypto.randomUUID();
     const created = await catalogModel.createProductImage(id, productId, orgId, {
       objectName, altText: altText ?? null, isPrimary: isPrimary ?? false,

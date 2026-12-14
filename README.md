@@ -8,7 +8,7 @@ SCMS (Supply Chain Management System) is a modular monolith application for mana
 
 **Backend:** Express 5 modular monolith with:
 - Raw SQL (pg pool) over PostgreSQL — transactional business data
-- MongoDB — chat/messages and communication data
+- MongoDB — notifications
 
 **Frontend:** Next.js App Router with TypeScript, Tailwind CSS, shadcn/ui, TanStack Query, React Hook Form + Zod.
 
@@ -40,19 +40,20 @@ Copy-Item frontend/.env.example frontend/.env
 ```
 
 Edit the values as needed for your environment.
-Set unique database, cache, storage and JWT credentials in `backend/.env`; Compose requires them and binds published ports to localhost only.
+The database and storage credentials in `.env` and `backend/.env` must match; Compose requires them and binds published ports to localhost only.
 Demo accounts are disabled by default. To seed them for local development, set `SEED_DEMO_USERS=true` and choose a unique `DEMO_USER_PASSWORD`.
 For production, set `JWT_SECRET` to a unique secret of at least 32 characters; the development example secret is rejected in production.
 
 ### 3. Start local services
 
 ```bash
-docker compose --env-file backend/.env up -d
+docker compose --env-file .env up -d --build
 ```
 
 This starts the local-only development stack:
 - **PostgreSQL** (port 5432)
 - **MongoDB** (port 27017)
+- **MinIO** object storage (ports 9000, 9001)
 - **Mailpit** (SMTP: 1025, Web UI: 8025)
 - **Backend** (port 4000)
 - **Frontend** (port 3000)
@@ -76,9 +77,9 @@ scms/
 
 ## API
 
-103 endpoints, all used by the web app. The full list with the permission each needs is in [docs/endpoints.md](./docs/endpoints.md) (generated from the route files), and the OpenAPI summary is in `docs/openapi.json`.
+All endpoints are used by the web app. The full list with the permission each needs is in [docs/endpoints.md](./docs/endpoints.md) (generated from the route files), and a partial OpenAPI summary is in `docs/openapi.json`.
 
-Main areas: sign in and sessions, organizations and profile, catalog (products, item types, categories, batches, price tiers), inventory and stock reservations, orders (cart, status flow, claims, returns), shipments, production and bills of materials, notifications, reports (PDF and Excel exports), audit log, reference data and addresses.
+Main areas: sign in and sessions, organizations and profile, catalog (products, item types, categories, batches, price tiers), inventory and stock reservations, orders (cart, status flow, claims, returns), shipments, production and bills of materials, notifications, reports (PDF and Excel exports), reference data and addresses.
 
 Rules worth knowing:
 - Who may sell to whom is fixed (manufacturer to manufacturer or wholesaler, wholesaler to wholesaler or retailer). There is no API to change it; `GET /api/v1/trade-rules` only lists it.
@@ -102,6 +103,10 @@ node scripts/smoke-test.mjs
 
 Options: `SEED_BASE_URL` (default `http://localhost:3000`) and `SEED_PASSWORD` (the demo users' password, default `Demo-Pass-123!`). Demo logins: `manufacturer@scms.test`, `wholesaler@scms.test`, `retailer@scms.test`.
 The login endpoint allows 10 tries a minute per IP, so wait a minute between repeated smoke runs.
+
+## Deployment
+
+See [docs/deployment.md](./docs/deployment.md) for the free hosting setup.
 
 ## Testing
 

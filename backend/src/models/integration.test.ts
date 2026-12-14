@@ -84,10 +84,8 @@ async function runMigrations(): Promise<void> {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      // pg runs a multi-statement string as one implicit transaction body, which keeps
-      // dollar-quoted DO blocks (016_remove_warehouses.sql) intact.
       await client.query(sql);
-      await client.query('INSERT INTO schema_migrations (filename) VALUES ($1)', [filename]);
+      await client.query('INSERT INTO schema_migrations (filename) VALUES ($1) ON CONFLICT DO NOTHING', [filename]);
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK');
@@ -149,7 +147,7 @@ const adminUserId = randomUUID();
 const productId = randomUUID();
 
 describe('Integration — Organization Lifecycle', () => {
-  it('creates an organization and audits the approval decision', async () => {
+  it('creates an organization and verifies it', async () => {
     if (!pool) return;
 
     await pool.query(
@@ -187,8 +185,8 @@ describe('Integration — Order State Machine', () => {
     );
 
     await pool.query(
-      `INSERT INTO products (id, organization_id, sku, name, unit, price, vat_applicable, moq, active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true)`,
+      `INSERT INTO products (id, organization_id, sku, name, unit, price, vat_applicable, moq, active, manufacturing_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, CURRENT_DATE)`,
       [productId, orgId, 'SKU-001', 'Test Product', 'piece', '10.00', true, 1],
     );
   });
@@ -299,8 +297,8 @@ describe('Integration — Stock and FEFO', () => {
     );
 
     await pool.query(
-      `INSERT INTO products (id, organization_id, sku, name, unit, price, vat_applicable, moq, active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true)`,
+      `INSERT INTO products (id, organization_id, sku, name, unit, price, vat_applicable, moq, active, manufacturing_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, CURRENT_DATE)`,
       [productId, orgId, 'SKU-002', 'Test Product 2', 'piece', '10.00', true, 1],
     );
   });
@@ -394,8 +392,8 @@ describe('Integration — Concurrency Tests', () => {
       [adminUserId, 'Admin User', 'admin@test.org', 'hash', 'org_admin', orgId, '[]'],
     );
     await pool.query(
-      `INSERT INTO products (id, organization_id, sku, name, unit, price, vat_applicable, moq, active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true)`,
+      `INSERT INTO products (id, organization_id, sku, name, unit, price, vat_applicable, moq, active, manufacturing_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, CURRENT_DATE)`,
       [productId, orgId, 'SKU-CONC', 'Concurrency Product', 'piece', '10.00', true, 1],
     );
     await pool.query(

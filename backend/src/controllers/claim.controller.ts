@@ -9,10 +9,7 @@ import { orderModel } from '../models/order.model.js';
 export const claimController = {
   async list(req: Request, res: Response) {
     const user = req.user;
-    const orderId =
-      (req.params.id as string | undefined) ??
-      (req.query.orderId as string | undefined) ??
-      null;
+    const orderId = z.string().uuid().nullable().parse(req.params.id ?? req.query.orderId ?? null);
     const claims = await claimModel.list(orderId, user.organizationId, user.kind);
     res.json(claims);
   },
@@ -24,7 +21,7 @@ export const claimController = {
       reason: z.string().min(1).max(500),
       amount: z.string().regex(/^\d+(\.\d{1,2})?$/).optional(),
     }).parse(req.body);
-    await orderModel.assertOrderParty(orderId, req.user?.organizationId ?? null, req.user.id);
+    await orderModel.assertOrderBuyer(orderId, req.user?.organizationId ?? null);
     const id = randomUUID();
     const orgId = req.user?.organizationId ?? null;
     const claimantId = req.user?.id ?? null;

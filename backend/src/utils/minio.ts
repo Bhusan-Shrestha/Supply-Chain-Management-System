@@ -12,6 +12,7 @@ export function getMinio(): MinioClient {
       endPoint: config.MINIO_ENDPOINT,
       port: config.MINIO_PORT,
       useSSL: config.MINIO_USE_SSL,
+      region: config.MINIO_REGION,
       accessKey: config.MINIO_ROOT_USER,
       secretKey: config.MINIO_ROOT_PASSWORD,
     });
@@ -24,7 +25,7 @@ export async function ensureBucket(): Promise<void> {
   const client = getMinio();
   const exists = await client.bucketExists(config.MINIO_BUCKET);
   if (!exists) {
-    await client.makeBucket(config.MINIO_BUCKET, 'us-east-1');
+    await client.makeBucket(config.MINIO_BUCKET, config.MINIO_REGION);
   }
   bucketInitialized = true;
 }

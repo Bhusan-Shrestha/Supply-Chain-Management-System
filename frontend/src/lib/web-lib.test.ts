@@ -232,7 +232,7 @@ describe('navigation by permission', () => {
   ) => session({ kind, permissions: perms, organization: org }).user;
   const labels = (u: ReturnType<typeof user>) =>
     visibleNav(u).flatMap((g) => g.items.map((i) => i.label));
-  const org = (type: 'manufacturer' | 'retailer') => ({ id: uuidv7(), name: 'X', type });
+  const org = (type: 'manufacturer' | 'wholesaler' | 'retailer') => ({ id: uuidv7(), name: 'X', type });
 
   it('shows a user with only cart permissions the dashboard and account, nothing from trade menus', () => {
     const items = labels(
@@ -245,7 +245,8 @@ describe('navigation by permission', () => {
   });
   it('limits retailers to what they hold, and shows Production to manufacturers only', () => {
     const member = labels(user('retailer', ['product.view', 'order.view'], org('retailer')));
-    expect(member).toEqual(expect.arrayContaining(['Products', 'Orders']));
+    expect(member).toContain('Orders');
+    expect(member).not.toContain('Products');
     expect(member).not.toContain('People');
     expect(member).not.toContain('Production');
     const maker = labels(user('manufacturer', ['production.view'], org('manufacturer')));
@@ -258,7 +259,15 @@ describe('navigation by permission', () => {
     const all = visibleNav(user('retailer', ['order.view'], org('retailer'))).flatMap(
       (g) => g.items,
     );
-    expect(all.find((i) => i.id === 'orders')).toMatchObject({ status: 'ready', href: '/orders' });
+    expect(all.find((i) => i.id === 'orders')).toMatchObject({ href: '/orders' });
+  });
+  it('gives retailers no catalog screens even though they may read products', () => {
+    const ids = (type: 'retailer' | 'wholesaler') =>
+      visibleNav(user(type, ['product.view'], org(type))).flatMap((g) => g.items.map((i) => i.id));
+    for (const id of ['products', 'categories', 'batches', 'price-tiers']) {
+      expect(ids('retailer')).not.toContain(id);
+      expect(ids('wholesaler')).toContain(id);
+    }
   });
 });
 

@@ -14,6 +14,7 @@ import { jwt } from '../utils/jwt.js';
  * PUBLIC_PATHS must use mount-relative paths to match req.path.
  */
 const PUBLIC_PATHS = new Set([
+  '/auth/google',
   '/auth/login',
   '/auth/refresh',
   '/auth/logout',
@@ -25,7 +26,6 @@ const PUBLIC_PATHS = new Set([
   '/reference/provinces',
   '/reference/districts',
   '/reference/local-levels',
-  '/reference/marketplace',
 ]);
 
 export function authenticate(req: Request, _res: Response, next: NextFunction): void {

@@ -4,9 +4,9 @@ services:
     image: postgres:17
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${PGUSER:?Set PGUSER in backend/.env}
-      POSTGRES_PASSWORD: ${PGPASSWORD:?Set PGPASSWORD in backend/.env}
-      POSTGRES_DB: ${PGDATABASE:?Set PGDATABASE in backend/.env}
+      POSTGRES_USER: ${PGUSER:?Set PGUSER in .env}
+      POSTGRES_PASSWORD: ${PGPASSWORD:?Set PGPASSWORD in .env}
+      POSTGRES_DB: ${PGDATABASE:?Set PGDATABASE in .env}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -22,8 +22,8 @@ services:
     image: mongo:8
     restart: unless-stopped
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?Set MONGO_ROOT_USER in backend/.env}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD in backend/.env}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?Set MONGO_ROOT_USER in .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD in .env}
     ports:
       - "127.0.0.1:27017:27017"
     volumes:
@@ -40,16 +40,13 @@ services:
     image: pgsty/silo:latest
     restart: unless-stopped
     environment:
-      MINIO_ACCESS_KEY_FILE: /etc/minio/access_key
-      MINIO_SECRET_KEY_FILE: /etc/minio/secret_key
-      MINIO_ROOT_USER_FILE: /etc/minio/access_key
-      MINIO_ROOT_PASSWORD_FILE: /etc/minio/secret_key
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
       MINIO_CONSOLE_ADDRESS: ":9001"
     ports:
       - "127.0.0.1:9000:9000"   # API (S3)
       - "127.0.0.1:9001:9001"   # Console
     volumes:
-      - ./minio:/etc/minio:ro
       - minio-data:/data
     command: ["silo", "server", "--console-address", ":9001", "/data"]
     healthcheck:
@@ -72,6 +69,15 @@ services:
       retries: 12
       start_period: 10s
 
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   # ===== Backend (single Express app) =====
   backend:
     build:
@@ -82,15 +88,16 @@ services:
       - backend/.env
     environment:
       NODE_ENV: ${NODE_ENV:-development}
-      DATABASE_URL: postgresql://${PGUSER:?Set PGUSER in backend/.env}:${PGPASSWORD:?Set PGPASSWORD in backend/.env}@postgres:5432/${PGDATABASE:?Set PGDATABASE in backend/.env}
-      MONGODB_URL: mongodb://${MONGO_ROOT_USER:?Set MONGO_ROOT_USER in backend/.env}:${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD in backend/.env}@mongo:27017/scms?authSource=admin
+      DATABASE_URL: postgresql://${PGUSER:?Set PGUSER in .env}:${PGPASSWORD:?Set PGPASSWORD in .env}@postgres:5432/${PGDATABASE:?Set PGDATABASE in .env}
+      MONGODB_URL: mongodb://${MONGO_ROOT_USER:?Set MONGO_ROOT_USER in .env}:${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD in .env}@mongo:27017/scms?authSource=admin
       MINIO_ENDPOINT: minio
       MINIO_PORT: 9000
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in backend/.env}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in backend/.env}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
       MINIO_BUCKET: scms-files
       MINIO_USE_SSL: "false"
       MAIL_HOST: mailpit
+      REDIS_URL: redis://redis:6379
     ports:
       - "127.0.0.1:4000:4000"
     healthcheck:
@@ -103,6 +110,7 @@ services:
       postgres: { condition: service_healthy }
       mongo: { condition: service_healthy }
       minio: { condition: service_healthy }
+      redis: { condition: service_healthy }
 
   # ===== Frontend =====
   frontend:

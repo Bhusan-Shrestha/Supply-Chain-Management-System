@@ -98,6 +98,10 @@ export function createSessionManager(request: Request = rawRequest) {
       return { status: 'authenticated' as const };
     },
 
+    async loginWithGoogle(credential: string, rememberMe = false): Promise<void> {
+      apply(await request('/auth/google', { method: 'POST', body: { credential, rememberMe } }, loginResponseSchema) as never);
+    },
+
     async logout(): Promise<void> {
       const token = manager.getToken();
       try {

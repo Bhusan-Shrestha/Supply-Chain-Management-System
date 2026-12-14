@@ -12,9 +12,9 @@ Set `SEED_DEMO_USERS=true` only for local development. Do not use shared demo cr
 
 | Email | Role | Kind | Organization | Organization Type | Can Access |
 |-------|------|------|--------------|-------------------|------------|
-| `manufacturer@scms.test` | Organization Admin | `org_admin` | Himalayan Foods Pvt. Ltd. | manufacturer | Products, inventory, orders, shipments, payments, returns, chat |
-| `wholesaler@scms.test` | Organization Admin | `org_admin` | Kathmandu Wholesale Hub | wholesaler | Products, inventory, orders, shipments, payments, returns, chat |
-| `retailer@scms.test` | Organization Admin | `org_admin` | Valley Retail Mart | retailer | Products, inventory, orders, payments, chat, dashboard |
+| `manufacturer@scms.test` | Organization Admin | `Manufacturer` | Himalayan Foods Pvt. Ltd. | manufacturer | Products, inventory, orders, shipments, payments, returns |
+| `wholesaler@scms.test` | Organization Admin | `Wholesaler` | Kathmandu Wholesale Hub | wholesaler | Products, inventory, orders, shipments, payments, returns |
+| `retailer@scms.test` | Organization Admin | `Retailer` | Valley Retail Mart | retailer | Products, inventory, orders, payments, dashboard |
 
 ## Sign in locally
 
@@ -30,12 +30,8 @@ Do not use these shared development credentials outside a local development envi
 ### Permissions by Role
 
 **Organization Admin** (`manufacturer@scms.test`, `wholesaler@scms.test`, `retailer@scms.test`):
-- All `ORG_PERMISSIONS` including: `order.view`, `order.create`, `order.approve`, `order.reject`, `order.cancel`, `order.process`, `order.receive`
-- `shipment.view`, `shipment.create`, `shipment.assign`, `shipment.dispatch`, `shipment.deliver`
-- `return.request`, `return.view`, `return.decide`, `return.receive`
-- `product.view`, `product.create`, `product.update`, `product.delete`
-- `inventory.view`, `stock.receive`, `stock.adjust`, `stock.transfer`
-- `audit.view`, `dashboard.view`, `report.view`, `report.export`
+- Every organization permission that applies to their organization type. The list is in
+  `backend/src/utils/permissions.ts` (`permissionsForOrgType`).
 
 ## Other real accounts
 
@@ -94,10 +90,6 @@ The items below are historical manual-test results, not a live check of the curr
 - Manufacturer cannot read wholesaler's orders
 - Wholesaler cannot read manufacturer's shipments
 - Each org only sees its own data
-
-### Audit
-- Organization admin can view audit log for own org
-- All state changes create audit events
 
 ## Demo accounts (development only)
 

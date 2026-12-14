@@ -67,7 +67,7 @@ describe('passwordController.forgotPassword', () => {
     await passwordController.forgotPassword(req, res);
 
     expect(mockSendPasswordReset).toHaveBeenCalledWith(EMAIL, expect.any(String), USER.name);
-    expect(res.body.message).toBe('Password reset link sent.');
+    expect(res.body.message).toBe('If the account exists, a reset link has been sent.');
   });
 
   it('does not reveal whether email exists when not found', async () => {
@@ -82,7 +82,7 @@ describe('passwordController.forgotPassword', () => {
     expect(mockSendPasswordReset).not.toHaveBeenCalled();
   });
 
-  it('asks to verify email first when user is not verified', async () => {
+  it('gives an unverified account the same answer and no reset link', async () => {
     mockFindByEmail.mockResolvedValue({ ...USER, verified: false });
 
     const req = makeReq({ body: { email: EMAIL } });
@@ -90,7 +90,7 @@ describe('passwordController.forgotPassword', () => {
 
     await passwordController.forgotPassword(req, res);
     expect(res.statusCode).toBe(200);
-    expect(res.body.message).toBe('Please verify your email first.');
+    expect(res.body.message).toBe('If the account exists, a reset link has been sent.');
     expect(mockSendPasswordReset).not.toHaveBeenCalled();
   });
 });

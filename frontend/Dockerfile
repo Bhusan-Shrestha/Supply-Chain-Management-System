@@ -37,6 +37,9 @@ COPY --from=builder /app/frontend/next.config.ts ./frontend/next.config.ts
 COPY --from=builder /app/node_modules ./frontend/node_modules
 
 WORKDIR /app/frontend
+# next start writes its image cache here
+RUN mkdir -p .next/cache && chown -R node:node .next/cache
+USER node
 
 EXPOSE 3000
 

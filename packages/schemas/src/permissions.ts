@@ -37,7 +37,6 @@ export const PERMISSION_CATALOG = {
     'dashboard.view',
     'report.view',
     'report.export',
-    'audit.view',
     'notification.view',
     'address.manage',
     'review.write',

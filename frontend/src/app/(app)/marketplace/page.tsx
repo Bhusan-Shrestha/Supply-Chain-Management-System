@@ -12,11 +12,10 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { api } from '@/lib/api';
 import { formatDateOnly, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
-import { useCan, useUser } from '@/providers/auth';
-import { cartSchema, marketplaceSchema, tradeRulesSchema, type MarketProduct } from '@/features/cart/schemas';
+import { useCan } from '@/providers/auth';
+import { cartSchema, marketplaceSchema, type MarketProduct } from '@/features/cart/schemas';
 
 export default function MarketplacePage() {
-  const me = useUser();
   const canBuy = useCan('order.create');
   const [products, setProducts] = useState<MarketProduct[]>([]);
   const [loading, setLoading] = useState(true);
@@ -26,43 +25,29 @@ export default function MarketplacePage() {
   const [typeFilter, setTypeFilter] = useState('all');
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
-  // Seller types this organization is allowed to buy from (trade rules).
-  const [allowedSellers, setAllowedSellers] = useState<Set<string> | null>(null);
-
   const load = useCallback(async () => {
     try {
-      const [market, rules] = await Promise.all([
-        api.get('/reference/marketplace', marketplaceSchema),
-        api.get('/trade-rules', tradeRulesSchema).catch(() => null),
-      ]);
-      setProducts(market);
-      if (rules && me.organization) {
-        setAllowedSellers(new Set(rules.filter((r) => r.allowed && r.buyerOrganizationType === me.organization?.type).map((r) => r.sellerOrganizationType)));
-      }
+      setProducts(await api.get('/reference/marketplace', marketplaceSchema));
     } catch (err) {
       setFailure(err instanceof ApiError ? err.userMessage : 'Failed to load products');
     } finally {
       setLoading(false);
     }
-  }, [me.organization]);
+  }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const buyable = useMemo(
-    () => (allowedSellers ? products.filter((p) => allowedSellers.has(p.organizationType)) : products),
-    [products, allowedSellers],
-  );
-  const sellers = useMemo(() => [...new Set(buyable.map((p) => p.organizationType))], [buyable]);
+  const sellers = useMemo(() => [...new Set(products.map((p) => p.organizationType))], [products]);
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return buyable.filter(
+    return products.filter(
       (p) =>
         (typeFilter === 'all' || p.organizationType === typeFilter) &&
         (!q || [p.name, p.sku, p.organizationName, p.itemType ?? ''].some((v) => v.toLowerCase().includes(q))),
     );
-  }, [buyable, search, typeFilter]);
+  }, [products, search, typeFilter]);
 
   const addToCart = async (product: MarketProduct) => {
     const raw = quantities[product.id];
@@ -135,7 +120,6 @@ export default function MarketplacePage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filtered.map((product) => {
-            const own = product.organizationId === me.organization?.id;
             return (
               <div key={product.id} className="flex flex-col rounded-sm border border-rail bg-surface p-5">
                 <div className="mb-2 flex items-start justify-between gap-2">
@@ -155,9 +139,7 @@ export default function MarketplacePage() {
                   {product.expiryDate ? ` · Expires ${formatDateOnly(product.expiryDate)}` : ''}
                 </p>
                 <div className="mt-auto">
-                  {own ? (
-                    <p className="text-xs text-ink-soft">This is your own product.</p>
-                  ) : canBuy ? (
+                  {canBuy ? (
                     <div className="flex gap-2">
                       <input
                         type="number"

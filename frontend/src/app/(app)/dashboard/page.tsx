@@ -166,6 +166,8 @@ function CardLink({ href, children }: { href: string; children: ReactNode }) {
 export default function DashboardPage() {
   const user = useUser();
   const firstName = user.name.split(' ')[0] ?? user.name;
+  // Retailers sell to no organization, so their order totals are purchases.
+  const sells = user.organization?.type !== 'retailer';
 
   const [loading, setLoading] = useState(true);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
@@ -192,7 +194,7 @@ export default function DashboardPage() {
   const growth = dashboard?.revenue.growthPercent;
   const growthText =
     growth === null || growth === undefined
-      ? 'No sales last month to compare'
+      ? 'Nothing last month to compare'
       : `${growth >= 0 ? '+' : ''}${growth}% vs last month`;
   const growthTone: Tone = growth === null || growth === undefined ? 'neutral' : growth >= 0 ? 'ok' : 'danger';
   const maxMonthly = Math.max(1, ...(dashboard?.monthlyOrders.map((month) => month.count) ?? [0]));
@@ -201,14 +203,16 @@ export default function DashboardPage() {
     <>
       <PageHeader
         title={`Welcome, ${firstName}`}
-        description="A live view of sales, stock and orders for your organization."
+        description="A live view of orders and stock for your organization."
         actions={
           <div className="flex flex-wrap gap-2">
+            {sells && (
             <Button variant="secondary" size="sm" asChild>
               <Link href="/products">
                 <Plus className="size-4" /> Add product
               </Link>
             </Button>
+            )}
             <Button size="sm" asChild>
               <Link href="/orders">
                 <ShoppingCart className="size-4" /> New order
@@ -241,7 +245,7 @@ export default function DashboardPage() {
         ) : (
           <>
             <KpiCard
-              title="Monthly revenue"
+              title={sells ? 'Monthly revenue' : 'Monthly purchases'}
               value={formatNpr(dashboard.revenue.currentMonth)}
               delta={
                 <span className="inline-flex items-center gap-1">
@@ -447,6 +451,7 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
 
+        {sells && (
         <Card>
           <CardHeader className="pb-3">
             <CardTitle>Top products</CardTitle>
@@ -484,6 +489,7 @@ export default function DashboardPage() {
             )}
           </CardContent>
         </Card>
+        )}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -557,11 +563,13 @@ export default function DashboardPage() {
                 <ShoppingCart className="size-4" /> Create an order
               </Link>
             </Button>
+            {sells && (
             <Button variant="secondary" className="w-full justify-start" asChild>
               <Link href="/products">
                 <Package className="size-4" /> Add a product
               </Link>
             </Button>
+            )}
             <Button variant="secondary" className="w-full justify-start" asChild>
               <Link href="/inventory">
                 <Boxes className="size-4" /> Record stock movement

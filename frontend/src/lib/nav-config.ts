@@ -6,7 +6,6 @@ import {
   CircleUser,
   ClipboardList,
   Factory,
-  FileClock,
   Layers,
   LayoutDashboard,
   MapPin,
@@ -25,20 +24,11 @@ import {
 } from 'lucide-react';
 import type { OrgType, Permission, RoleKind, SessionUser } from '@scms/schemas';
 
-/**
- * ready  the screen exists and the item is a link
- * soon   the screen is not built yet: shown so people can see where things will live, never clickable
- *
- * When a screen ships, give its item an href and flip the status. Nothing else changes.
- */
-export type NavStatus = 'ready' | 'soon';
-
 export interface NavItem {
   id: string;
   label: string;
   icon: LucideIcon;
-  href: Route | null;
-  status: NavStatus;
+  href: Route;
   /** Shown when the user holds at least one of these permissions. */
   anyOf?: readonly Permission[];
   kinds?: readonly RoleKind[];
@@ -52,12 +42,6 @@ export interface NavGroup {
 }
 
 const ALL_KINDS: readonly RoleKind[] = ['manufacturer', 'wholesaler', 'retailer'];
-const soon = (item: Omit<NavItem, 'href' | 'status'>): NavItem => ({
-  ...item,
-  href: null,
-  status: 'soon',
-});
-
 export const NAV: NavGroup[] = [
   {
     id: 'overview',
@@ -67,7 +51,6 @@ export const NAV: NavGroup[] = [
         label: 'Dashboard',
         icon: LayoutDashboard,
         href: '/dashboard',
-        status: 'ready',
         kinds: ALL_KINDS,
       },
     ],
@@ -81,8 +64,8 @@ export const NAV: NavGroup[] = [
         label: 'Products',
         icon: Package,
         href: '/products',
-        status: 'ready',
         kinds: ALL_KINDS,
+        orgTypes: ['manufacturer', 'wholesaler'],
         anyOf: ['product.view'],
       },
       {
@@ -90,8 +73,8 @@ export const NAV: NavGroup[] = [
         label: 'Categories',
         icon: Tags,
         href: '/categories',
-        status: 'ready',
         kinds: ALL_KINDS,
+        orgTypes: ['manufacturer', 'wholesaler'],
         anyOf: ['product.view'],
       },
       {
@@ -99,8 +82,8 @@ export const NAV: NavGroup[] = [
         label: 'Batches',
         icon: Layers,
         href: '/batches',
-        status: 'ready',
         kinds: ALL_KINDS,
+        orgTypes: ['manufacturer', 'wholesaler'],
         anyOf: ['product.view'],
       },
       {
@@ -108,8 +91,8 @@ export const NAV: NavGroup[] = [
         label: 'Price tiers',
         icon: Percent,
         href: '/price-tiers',
-        status: 'ready',
         kinds: ALL_KINDS,
+        orgTypes: ['manufacturer', 'wholesaler'],
         anyOf: ['product.view'],
       },
       {
@@ -117,7 +100,6 @@ export const NAV: NavGroup[] = [
         label: 'Inventory',
         icon: Boxes,
         href: '/inventory',
-        status: 'ready',
         kinds: ALL_KINDS,
         anyOf: ['inventory.view'],
       },
@@ -126,7 +108,6 @@ export const NAV: NavGroup[] = [
         label: 'Production',
         icon: Factory,
         href: '/production',
-        status: 'ready',
         kinds: ['manufacturer'],
         anyOf: ['production.view'],
       },
@@ -135,7 +116,6 @@ export const NAV: NavGroup[] = [
         label: 'Bills of Materials',
         icon: Package,
         href: '/boms',
-        status: 'ready',
         kinds: ['manufacturer'],
         anyOf: ['bom.manage'],
       },
@@ -144,7 +124,6 @@ export const NAV: NavGroup[] = [
         label: 'Orders',
         icon: ClipboardList,
         href: '/orders',
-        status: 'ready',
         kinds: ALL_KINDS,
         anyOf: ['order.view'],
       },
@@ -153,7 +132,6 @@ export const NAV: NavGroup[] = [
         label: 'Marketplace',
         icon: Store,
         href: '/marketplace',
-        status: 'ready',
         kinds: ALL_KINDS,
         anyOf: ['order.view', 'order.create'],
       },
@@ -162,7 +140,6 @@ export const NAV: NavGroup[] = [
         label: 'Cart',
         icon: ShoppingCart,
         href: '/cart',
-        status: 'ready',
         kinds: ALL_KINDS,
         anyOf: ['order.create'],
       },
@@ -171,7 +148,6 @@ export const NAV: NavGroup[] = [
         label: 'Shipments',
         icon: Truck,
         href: '/shipments',
-        status: 'ready',
         kinds: ALL_KINDS,
         anyOf: ['shipment.view'],
       },
@@ -180,7 +156,6 @@ export const NAV: NavGroup[] = [
         label: 'Returns',
         icon: Undo2,
         href: '/returns',
-        status: 'ready',
         kinds: ALL_KINDS,
         anyOf: ['return.view'],
       },
@@ -189,7 +164,6 @@ export const NAV: NavGroup[] = [
         label: 'Claims',
         icon: ClipboardList,
         href: '/claims',
-        status: 'ready',
         kinds: ALL_KINDS,
         anyOf: ['return.view', 'return.request', 'return.decide'],
       },
@@ -198,7 +172,6 @@ export const NAV: NavGroup[] = [
         label: 'Reviews',
         icon: Star,
         href: '/reviews',
-        status: 'ready',
         kinds: ALL_KINDS,
         anyOf: ['product.view'],
       },
@@ -207,7 +180,6 @@ export const NAV: NavGroup[] = [
         label: 'Tracking',
         icon: Search,
         href: '/tracking',
-        status: 'ready',
         kinds: ALL_KINDS,
         anyOf: ['order.view'],
       },
@@ -216,7 +188,6 @@ export const NAV: NavGroup[] = [
         label: 'Reports',
         icon: BarChart,
         href: '/reports',
-        status: 'ready',
         kinds: ALL_KINDS,
         anyOf: ['report.view', 'dashboard.view'],
       },
@@ -231,25 +202,14 @@ export const NAV: NavGroup[] = [
         label: 'Addresses',
         icon: MapPin,
         href: '/addresses',
-        status: 'ready',
         kinds: ALL_KINDS,
         anyOf: ['address.manage'],
-      },
-      {
-        id: 'audit',
-        label: 'Audit log',
-        icon: FileClock,
-        href: '/audit',
-        status: 'ready',
-        kinds: ALL_KINDS,
-        anyOf: ['audit.view'],
       },
       {
         id: 'organization',
         label: 'Organizations',
         icon: Building2,
         href: '/organizations',
-        status: 'ready',
         kinds: ALL_KINDS,
         anyOf: ['org.view'],
       },
@@ -258,7 +218,7 @@ export const NAV: NavGroup[] = [
   {
     id: 'account',
     items: [
-      { id: 'account', label: 'Account', icon: CircleUser, href: '/account', status: 'ready', kinds: ALL_KINDS },
+      { id: 'account', label: 'Account', icon: CircleUser, href: '/account', kinds: ALL_KINDS },
     ],
   },
 ];

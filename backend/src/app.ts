@@ -29,7 +29,6 @@ import claimRoutes from './routes/claims.js';
 import tradeRuleRoutes from './routes/tradeRules.js';
 import bomRoutes from './routes/boms.js';
 import productionRoutes from './routes/production.js';
-import auditRoutes from './routes/audit.js';
 import settingsRoutes from './routes/settings.js';
 import fileRoutes from './routes/files.js';
 
@@ -44,7 +43,6 @@ export async function buildApp(): Promise<express.Application> {
   app.set('trust proxy', config.TRUST_PROXY);
 
   app.use(express.json({ limit: '1mb' }));
-  app.use(express.urlencoded({ extended: true }));
   app.use(compression());
   app.use(securityHeaders);
   app.use(requestLogger);
@@ -123,7 +121,6 @@ export async function buildApp(): Promise<express.Application> {
   app.use('/api/v1', tradeRuleRoutes);
   app.use('/api/v1', bomRoutes);
   app.use('/api/v1', productionRoutes);
-  app.use('/api/v1', auditRoutes);
   app.use('/api/v1', fileRoutes);
 
   app.use(notFound);

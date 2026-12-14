@@ -1,4 +1,5 @@
 import type { DbUser } from '../types/db.types.js';
+import { permissionsForOrgType } from './permissions.js';
 
 /**
  * Shapes a user row may leave the server in.
@@ -24,6 +25,6 @@ export function toSessionProfile(user: DbUser) {
           type: user.organizationType ?? '',
         }
       : null,
-    permissions: user.permissions,
+    permissions: permissionsForOrgType(user.organizationType, user.permissions ?? []),
   };
 }

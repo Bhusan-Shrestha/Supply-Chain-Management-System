@@ -2,6 +2,7 @@
 
 import rateLimit from 'express-rate-limit';
 import { logger } from '../utils/logger.js';
+import { rateLimitStore } from '../utils/rate-limit-store.js';
 
 /**
  * General API rate limiter: 300 requests per 1 minute per IP.
@@ -29,6 +30,8 @@ export const apiRateLimiter = rateLimit({
  * Applied to login, register, and password reset endpoints.
  */
 export const authRateLimiter = rateLimit({
+  store: rateLimitStore('rl:auth:'),
+  passOnStoreError: true,
   windowMs: 1 * 60 * 1000, // 1 minute
   max: 10, // limit each IP to 10 requests per windowMs
   standardHeaders: true,
@@ -64,6 +67,8 @@ export const refreshRateLimiter = rateLimit({
  * Applied to organization/customer registration endpoints.
  */
 export const registerRateLimiter = rateLimit({
+  store: rateLimitStore('rl:register:'),
+  passOnStoreError: true,
   windowMs: 1 * 60 * 1000, // 1 minute
   max: 5, // limit each IP to 5 registration attempts per windowMs
   standardHeaders: true,

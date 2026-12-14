@@ -9,6 +9,8 @@ const mockAuthController = vi.hoisted(() => ({
   logout: vi.fn(),
   me: vi.fn(),
   registerOrganization: vi.fn(),
+  googleConfig: vi.fn(),
+  googleSignIn: vi.fn(),
 }));
 const mockPasswordController = vi.hoisted(() => ({
   verifyEmail: vi.fn(),

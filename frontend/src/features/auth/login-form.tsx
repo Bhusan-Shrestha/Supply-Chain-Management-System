@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
+import { GoogleButton } from '@/features/auth/google-button';
 import { publicApi } from '@/lib/api';
 import { ApiError } from '@/lib/problem';
 import { safeNextPath } from '@/lib/safe-next';
@@ -20,7 +21,7 @@ import { useAuth } from '@/providers/auth';
 type Input = z.input<typeof loginRequestSchema>;
 
 export function LoginForm() {
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
   const router = useRouter();
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [resending, setResending] = useState(false);
@@ -92,6 +93,18 @@ export function LoginForm() {
       setFailure(err);
     }
   });
+
+  const onGoogle = async (credential: string) => {
+    setFailure(null);
+    try {
+      const rememberMe = getValues('rememberMe');
+      await loginWithGoogle(credential, rememberMe);
+      router.replace(safeNextPath(nextPath));
+    } catch (err) {
+      if (!(err instanceof ApiError)) throw err;
+      setFailure(err);
+    }
+  };
 
   const isEmailNotVerified = failure?.code === 'email_not_verified';
 
@@ -182,11 +195,15 @@ export function LoginForm() {
           </Button>
         </form>
 
+      <div className="mt-4">
+        <GoogleButton onCredential={(credential) => void onGoogle(credential)} />
+      </div>
+
       <p className="mt-6 text-sm text-ink-soft">
         New to SCMS?{' '}
         <Link
           href="/register"
-          className="font-medium text-ink underline underline-offset-4 hover:text-spruce dark:hover:text-signal"
+          className="font-medium text-ink underline underline-offset-4 hover:text-signal"
         >
           Create an account
         </Link>

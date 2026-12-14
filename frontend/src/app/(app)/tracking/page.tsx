@@ -198,8 +198,12 @@ function TrackingContent() {
             <Select value={show} onValueChange={(v) => setShow(v as typeof show)} aria-label="Which orders to see">
               <option value="active">Orders still on the way</option>
               <option value="all">All my orders</option>
-              <option value="buying">Orders I am buying</option>
-              <option value="selling">Orders I am selling</option>
+              {me.organization?.type !== 'retailer' && (
+                <>
+                  <option value="buying">Orders I am buying</option>
+                  <option value="selling">Orders I am selling</option>
+                </>
+              )}
             </Select>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />

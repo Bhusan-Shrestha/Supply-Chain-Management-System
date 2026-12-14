@@ -20,17 +20,6 @@ function Item({
   const Icon = item.icon;
   const base = 'relative flex h-10 items-center gap-3 rounded-sm px-3 text-sm';
 
-  if (item.status === 'soon' || item.href === null) {
-    return (
-      <div aria-disabled="true" className={cn(base, 'cursor-not-allowed text-spruce-soft/70')}>
-        <Icon className="size-4 shrink-0" aria-hidden />
-        <span className="truncate">{item.label}</span>
-        <span className="ml-auto rounded-[2px] border border-spruce-rail px-1.5 text-[11px] leading-5 text-spruce-soft">
-          Soon
-        </span>
-      </div>
-    );
-  }
   return (
     <Link
       href={item.href}
@@ -89,7 +78,7 @@ export function Sidebar({ user, onNavigate }: { user: SessionUser; onNavigate?: 
                 <li key={item.id}>
                   <Item
                     item={item}
-                    active={item.href !== null && (pathname === item.href || pathname.startsWith(`${item.href}/`))}
+                    active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
                     onNavigate={onNavigate}
                   />
                 </li>

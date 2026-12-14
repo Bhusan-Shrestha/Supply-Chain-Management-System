@@ -28,7 +28,7 @@ router.post('/cart', authenticate, requireAuth, requirePermission('order.create'
 router.post('/cart/lines', authenticate, requireAuth, requirePermission('order.create'), asyncHandler(orderController.addCartLine.bind(orderController)));
 router.delete('/cart/lines/:productId', authenticate, requireAuth, asyncHandler(orderController.removeCartLine.bind(orderController)));
 
-router.post('/orders/:id/claims', authenticate, requireAuth, asyncHandler(orderController.createClaim.bind(orderController)));
+router.post('/orders/:id/claims', authenticate, requireAuth, requirePermission('return.request'), asyncHandler(orderController.createClaim.bind(orderController)));
 router.get('/orders/:id/claims', authenticate, requireAuth, asyncHandler(orderController.listClaims.bind(orderController)));
 router.post('/orders/:id/returns', authenticate, requireAuth, requirePermission('return.request'), asyncHandler(orderController.createReturnFromOrder.bind(orderController)));
 

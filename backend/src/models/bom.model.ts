@@ -6,13 +6,8 @@ import { camelizeRows } from '../utils/camel.js';
 export const bomModel = {
   /** List BOMs for an organization. */
   async list(orgId: string | null, _userKind: string) {
-    let queryStr = `SELECT * FROM boms WHERE 1=1`;
-    const params: unknown[] = [];
-    if (orgId) {
-      queryStr += ` AND organization_id = $${params.length + 1}`;
-      params.push(orgId);
-    }
-    queryStr += ` ORDER BY created_at DESC`;
+    const params: unknown[] = [orgId];
+    const queryStr = `SELECT * FROM boms WHERE organization_id = $1 ORDER BY created_at DESC`;
     const result = await pool.query(queryStr, params);
     const rows = camelizeRows(result.rows);
     return { data: rows, items: rows, meta: { total: rows.length, page: 1, limit: rows.length } };

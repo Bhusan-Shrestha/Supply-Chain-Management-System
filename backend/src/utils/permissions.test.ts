@@ -1,16 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import {
-  ORG_PERMISSIONS,
-} from '../../../packages/schemas/src/permissions.js';
-import { isPermissionAssignable } from './permissions.js';
+import { ORGANIZATION_PERMISSIONS, permissionsForOrgType } from './permissions.js';
 
-describe('permission assignment policy', () => {
-  it('accepts only catalog permissions valid for the target account kind', () => {
-    expect(ORG_PERMISSIONS.every((permission) => isPermissionAssignable('org_admin', permission))).toBe(true);
+describe('permissions by organization type', () => {
+  const all = [...ORGANIZATION_PERMISSIONS];
+
+  it('leaves a manufacturer with everything', () => {
+    expect(permissionsForOrgType('manufacturer', all)).toEqual(all);
   });
 
-  it('rejects unknown and cross-role permissions', () => {
-    expect(isPermissionAssignable('org_admin', 'not.a.real.permission')).toBe(false);
-    expect(isPermissionAssignable('org_admin', 'platform.organization.review')).toBe(false);
+  it('takes production away from wholesalers but keeps selling', () => {
+    const got = permissionsForOrgType('wholesaler', all);
+    expect(got).not.toContain('production.run');
+    expect(got).toContain('order.approve');
+  });
+
+  it('lets retailers buy, receive and adjust stock but never sell', () => {
+    const got = permissionsForOrgType('retailer', all);
+    for (const denied of ['product.create', 'order.approve', 'shipment.dispatch', 'return.decide']) {
+      expect(got).not.toContain(denied);
+    }
+    for (const kept of ['order.create', 'order.receive', 'shipment.deliver', 'stock.adjust', 'return.request']) {
+      expect(got).toContain(kept);
+    }
   });
 });

@@ -23,6 +23,7 @@ const mockCreateOrgUser = vi.hoisted(() => vi.fn());
 const mockOrgCreate = vi.hoisted(() => vi.fn());
 const mockSignAccessToken = vi.hoisted(() => vi.fn(() => 'access-token-123'));
 const mockSignRefreshToken = vi.hoisted(() => vi.fn(() => 'refresh-token-456'));
+const mockClaimUnverified = vi.hoisted(() => vi.fn());
 
 vi.mock('../models/auth.model.js', () => ({
   authModel: {
@@ -38,9 +39,13 @@ vi.mock('../models/auth.model.js', () => ({
     findById: mockFindById,
     emailTaken: mockEmailTaken,
     createOrgUser: mockCreateOrgUser,
+    claimUnverified: mockClaimUnverified,
     setVerificationToken: mockSetVerificationToken,
   },
 }));
+
+vi.mock('../utils/google.js', () => ({ verifyGoogleCredential: async () => ({ email: 'a@example.com', name: 'A' }) }));
+vi.mock('../config/index.js', () => ({ config: { NODE_ENV: 'test', GOOGLE_CLIENT_ID: 'my-client' } }));
 
 vi.mock('../models/organization.model.js', () => ({
   organizationModel: {
@@ -226,5 +231,35 @@ describe('authController.registerOrganization', () => {
         makeRes(),
       ),
     ).rejects.toMatchObject({ statusCode: 409, code: 'pan_vat_taken' });
+  });
+});
+
+describe('authController.googleSignIn', () => {
+  const signIn = () => authController.googleSignIn(makeReq({ body: { credential: 'token' } }), makeRes());
+  const user = { id: USER_ID, email: 'a@example.com', active: true, verified: true, locked: false };
+
+  beforeEach(() => {
+    mockGetPermissions.mockResolvedValue([]);
+    mockCreateSession.mockResolvedValue(SESSION_ID);
+  });
+
+  it('drops the password someone else may have set on an unverified account', async () => {
+    mockFindByEmail.mockResolvedValue({ ...user, verified: false });
+    await signIn();
+    expect(mockClaimUnverified).toHaveBeenCalledWith(USER_ID, expect.stringContaining('hash:'));
+  });
+
+  it('leaves a verified account password alone', async () => {
+    mockFindByEmail.mockResolvedValue(user);
+    await signIn();
+    expect(mockClaimUnverified).not.toHaveBeenCalled();
+    expect(mockCreateSession).toHaveBeenCalled();
+  });
+
+  it('creates no session for a deactivated account or an unknown email', async () => {
+    mockFindByEmail.mockResolvedValueOnce({ ...user, active: false }).mockResolvedValueOnce(null);
+    await expect(signIn()).rejects.toMatchObject({ code: 'account_deactivated' });
+    await expect(signIn()).rejects.toMatchObject({ code: 'google_no_account' });
+    expect(mockCreateSession).not.toHaveBeenCalled();
   });
 });

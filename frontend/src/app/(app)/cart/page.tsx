@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Sheet } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
-import { cartSchema, marketplaceSchema, tradeRulesSchema, type Cart, type MarketProduct } from '@/features/cart/schemas';
+import { cartSchema, marketplaceSchema, type Cart, type MarketProduct } from '@/features/cart/schemas';
 import { api } from '@/lib/api';
 import { formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
@@ -24,26 +24,21 @@ function CartContent() {
   const [failure, setFailure] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [allowedSellers, setAllowedSellers] = useState<Set<string> | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [c, market, rules] = await Promise.all([
+      const [c, market] = await Promise.all([
         api.get('/cart', cartSchema),
         api.get('/reference/marketplace', marketplaceSchema),
-        api.get('/trade-rules', tradeRulesSchema).catch(() => null),
       ]);
       setCart(c);
-      if (rules && me.organization) {
-        setAllowedSellers(new Set(rules.filter((r) => r.allowed && r.buyerOrganizationType === me.organization?.type).map((r) => r.sellerOrganizationType)));
-      }
       setProducts(new Map(market.map((p) => [p.id, p])));
     } catch (err) {
       setFailure(err instanceof ApiError ? err.userMessage : 'Unable to load your cart');
     } finally {
       setLoading(false);
     }
-  }, [me.organization]);
+  }, []);
 
   useEffect(() => {
     void load();
@@ -115,21 +110,15 @@ function CartContent() {
       ) : (
         <div className="space-y-6">
           {groups.map(([sellerId, group]) => {
-            const blocked = allowedSellers !== null && !allowedSellers.has(group.type);
             const total = group.lines.reduce((sum, l) => sum + Number(l.product.price) * l.quantity, 0);
             return (
               <Sheet key={sellerId} className="overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rail px-5 py-3">
                   <h2 className="font-display text-lg">{group.name}</h2>
-                  <Button loading={busy === `order-${sellerId}`} disabled={blocked} onClick={() => void placeOrder(sellerId, group)}>
+                  <Button loading={busy === `order-${sellerId}`} onClick={() => void placeOrder(sellerId, group)}>
                     Place order · {formatNpr(total)}
                   </Button>
                 </div>
-                {blocked && (
-                  <p className="border-b border-rail bg-warn-soft px-5 py-2 text-sm text-warn">
-                    Your organization is not allowed to buy from a {group.type}. Remove these items to continue.
-                  </p>
-                )}
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-rail bg-sunken/40 text-xs font-semibold uppercase tracking-wider text-ink-soft">
                     <tr>

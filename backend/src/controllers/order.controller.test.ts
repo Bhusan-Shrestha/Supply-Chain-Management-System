@@ -49,6 +49,7 @@ vi.mock('../models/order.model.js', () => ({
     reserveOrderStock: mockReserveOrderStock,
     nextOrderNumber: mockNextOrderNumber,
     assertOrderParty: mockAssertOrderParty,
+    assertOrderBuyer: mockAssertOrderParty,
   },
 }));
 
