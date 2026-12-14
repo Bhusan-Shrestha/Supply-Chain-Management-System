@@ -61,14 +61,17 @@ export default function ChatPage() {
   const [failure, setFailure] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const end = useRef<HTMLDivElement>(null);
-  const [alerts, setAlerts] = useState<NotificationPermission>('denied');
-  useEffect(() => {
-    if ('Notification' in window) setAlerts(Notification.permission);
-  }, []);
-
   // Arriving from "Chat" on a product or an order: open the person at that company, with the product attached.
   const shared = params.get('product');
   const company = params.get('org');
+  // Arriving from a message notification: open that conversation.
+  const sender = params.get('with');
+  useEffect(() => {
+    if (!sender) return;
+    api.get('/chat/conversations', conversationsSchema)
+      .then((all) => setPeer(all.find((c) => c.id === sender) ?? null))
+      .catch((err) => setFailure(message(err)));
+  }, [sender]);
   useEffect(() => {
     if (!shared && !company) return;
     const start = async () => {
@@ -186,13 +189,6 @@ export default function ChatPage() {
       <PageHeader
         title="Chat"
         description="Your conversations with suppliers and buyers."
-        actions={
-          alerts === 'default' ? (
-            <Button variant="secondary" onClick={() => void Notification.requestPermission().then(setAlerts)}>
-              <Bell className="mr-1.5 size-4" /> Turn on desktop alerts
-            </Button>
-          ) : undefined
-        }
       />
       {failure && <Alert tone="danger" className="mb-4">{failure}</Alert>}
       {attached && !peer && <Alert tone="success" className="mb-4">Choose who to send “{attached.name}” to.</Alert>}

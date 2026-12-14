@@ -15,12 +15,16 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { api } from '@/lib/api';
 import { formatDateOnly, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
-import { useCan } from '@/providers/auth';
+import { useCan, useUser } from '@/providers/auth';
+import { SendToMarketplace } from '@/features/cart/send-to-marketplace';
 import { cartSchema, marketplaceSchema, type MarketProduct } from '@/features/cart/schemas';
 import { useLiveRefresh } from '@/providers/live';
 
 export default function MarketplacePage() {
   const canBuy = useCan('order.create');
+  const orgType = useUser().organization?.type;
+  const canSell = useCan('product.update') && orgType !== 'retailer';
+  const [adding, setAdding] = useState(false);
   // Set when a product link from chat brought the person here.
   const linked = useSearchParams().get('product');
   const [products, setProducts] = useState<MarketProduct[]>([]);
@@ -92,15 +96,26 @@ export default function MarketplacePage() {
         title="Marketplace"
         description="Browse products from verified suppliers and add them to your cart."
         actions={
-          canBuy ? (
-            <Button variant="secondary" asChild>
-              <Link href="/cart">
-                <ShoppingCart className="mr-1.5 size-4" /> Open cart
-              </Link>
-            </Button>
-          ) : undefined
+          <div className="flex flex-wrap gap-2">
+            {canSell && <Button onClick={() => setAdding(true)}>Add item</Button>}
+            {canSell && <Button variant="secondary" asChild><Link href="/listings">My listings</Link></Button>}
+            {canBuy && (
+              <Button variant="secondary" asChild>
+                <Link href="/cart">
+                  <ShoppingCart className="mr-1.5 size-4" /> Open cart
+                </Link>
+              </Button>
+            )}
+          </div>
         }
       />
+
+      {adding && (
+        <SendToMarketplace
+          onClose={() => setAdding(false)}
+          onSent={(name) => { setAdding(false); setNotice(`${name} is now on the marketplace.`); }}
+        />
+      )}
 
       {failure && <Alert tone="danger" className="mb-4">{failure}</Alert>}
       {notice && <Alert tone="success" className="mb-4">{notice}</Alert>}

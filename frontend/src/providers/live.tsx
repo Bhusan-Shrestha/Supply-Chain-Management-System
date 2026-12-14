@@ -12,7 +12,8 @@ const liveSchema = z.object({
   reviews: z.number(),
   returns: z.number(),
   claims: z.number(),
-  chat: z.object({ unread: z.number(), id: z.string().nullable(), from: z.string().nullable(), text: z.string().nullable() }),
+  chat: z.object({ unread: z.number() }),
+  note: z.object({ id: z.string(), title: z.string(), message: z.string(), link: z.string().nullable(), createdAt: z.string() }).nullable(),
 });
 
 // shortcut: polling, because the site's proxy does not keep a socket open. 12 of the 300 requests a minute allowed.
@@ -37,7 +38,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const { toast } = useToast();
   const pathname = usePathname();
   const [live, setLive] = useState<z.infer<typeof liveSchema> | null>(null);
-  const lastMessage = useRef<string | null | undefined>(undefined);
+  const lastNote = useRef<string | null>(null);
   const path = useRef(pathname);
   path.current = pathname;
 
@@ -48,15 +49,16 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         const next = await api.get('/live', liveSchema);
         if (!current) return;
         setLive(next);
-        const { id, from, text } = next.chat;
-        // Announce a message once; the ones already waiting at sign-in only show as a number.
-        if (lastMessage.current !== undefined && id && id !== lastMessage.current) {
-          if (path.current !== '/chat') toast({ title: `New message from ${from}`, description: text });
+        const { note } = next;
+        // Announce each arrival once; what was already waiting at sign-in only shows in the bell.
+        const at = note?.createdAt ?? '';
+        if (note && lastNote.current !== null && at > lastNote.current) {
+          if (!(path.current === '/chat' && note.link?.startsWith('/chat'))) toast({ title: note.title, description: note.message });
           if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-            new Notification(`New message from ${from}`, { body: text ?? '' });
+            new Notification(note.title, { body: note.message });
           }
         }
-        lastMessage.current = id;
+        if (lastNote.current === null || at > lastNote.current) lastNote.current = at;
       } catch {
         // Offline or signed out: try again on the next turn.
       }

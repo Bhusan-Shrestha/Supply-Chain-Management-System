@@ -54,6 +54,7 @@ export async function connectMongo(): Promise<Db> {
     // The bell reads the newest notifications of one organization on every page load.
     void Promise.all([
       db.collection('notifications').createIndex({ organizationId: 1, createdAt: -1 }),
+      db.collection('notifications').createIndex({ userId: 1, createdAt: -1 }),
       // Old notifications delete themselves after 90 days, so nothing has to run a cleanup job.
       db.collection('notifications').createIndex({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 }),
       db.collection('order_events').createIndex({ orderId: 1, timestamp: -1 }),

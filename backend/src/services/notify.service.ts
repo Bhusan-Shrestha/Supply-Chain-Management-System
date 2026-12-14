@@ -28,6 +28,34 @@ export async function notifyOrg(
   }
 }
 
+/** What one person may see: their organization's notifications and their own. */
+export const mine = (user: { id: string; organizationId?: string | null | undefined }) => ({
+  $or: [{ organizationId: user.organizationId ?? null, userId: null }, { userId: user.id }],
+});
+
+/** One unread entry for each sender, moved to the top by every new message. */
+export async function notifyMessage(recipientId: string, sender: { id: string; name: string }, text: string): Promise<void> {
+  try {
+    await getMongo().collection('notifications').updateOne(
+      { userId: recipientId, link: `/chat?with=${sender.id}`, read: false },
+      {
+        $set: { title: `New message from ${sender.name}`, message: text.slice(0, 200), createdAt: new Date() },
+        $setOnInsert: { id: randomUUID(), organizationId: null },
+      },
+      { upsert: true },
+    );
+  } catch (err) {
+    logger.warn({ event: 'notification.failed', recipientId, error: String(err) }, 'Could not save notification');
+  }
+}
+
+/** Opening a chat also clears its notification. */
+export async function readMessages(userId: string, senderId: string): Promise<void> {
+  await getMongo().collection('notifications')
+    .updateMany({ userId, link: `/chat?with=${senderId}`, read: false }, { $set: { read: true } })
+    .catch((err: unknown) => logger.warn({ event: 'notification.failed', userId, error: String(err) }, 'Could not mark as read'));
+}
+
 /** Tells the supplier of an order that the buyer did something with it. */
 export async function notifyOrderSeller(orderId: string, note: Parameters<typeof notifyOrg>[1]): Promise<void> {
   // The claim or return is already saved, so a failed lookup must not turn it into an error.

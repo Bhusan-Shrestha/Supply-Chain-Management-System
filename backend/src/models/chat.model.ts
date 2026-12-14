@@ -39,6 +39,11 @@ export const chatModel = {
     return camelizeRows(result.rows);
   },
 
+  async nameOf(userId: string) {
+    const result = await pool.query<{ name: string }>('SELECT name FROM users WHERE id = $1', [userId]);
+    return result.rows[0]?.name ?? 'Someone';
+  },
+
   /** How many messages wait for this person, and who sent the newest one. */
   async unread(userId: string) {
     const waiting = { recipientId: userId, readAt: null };
