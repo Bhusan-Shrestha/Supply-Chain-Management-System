@@ -7,12 +7,15 @@ export function zodResolver<T extends z.ZodTypeAny>(schema: T) {
     if (result.success) {
       return { values: result.data, errors: {} };
     }
-    const errors: Record<string, { type: string; message: string }> = {};
+    // react-hook-form reads errors by their full path: errors.admin.email, errors.lines[0].quantity.
+    const errors: Record<string, any> = {};
     for (const issue of result.error.issues) {
-      const path = issue.path[0];
-      if (typeof path === 'string' && !errors[path]) {
-        errors[path] = { type: 'validation', message: issue.message };
-      }
+      let node = errors;
+      issue.path.forEach((part, i) => {
+        const key = String(part);
+        if (i === issue.path.length - 1) node[key] ??= { type: 'validation', message: issue.message };
+        else node = node[key] ??= typeof issue.path[i + 1] === 'number' ? [] : {};
+      });
     }
     return { errors, values: {} };
   };

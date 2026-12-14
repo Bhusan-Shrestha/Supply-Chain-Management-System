@@ -77,7 +77,7 @@ export function LoginForm() {
       await publicApi.post('/auth/request-verify-email', { email });
       setResendSent(true);
     } catch (err) {
-      setResendError(err instanceof ApiError ? err.userMessage : 'Unable to resend verification email.');
+      setResendError(err instanceof ApiError ? err.userMessage : 'Unable to send a new code.');
     } finally {
       setResending(false);
     }
@@ -132,8 +132,10 @@ export function LoginForm() {
           </Alert>
           {resendSent ? (
             <p className="mt-4 text-sm text-ok">
-              A new verification email has been sent to{' '}
-              <strong className="text-ink">{getValues('email')}</strong>. Check your inbox.
+              A new code has been sent to <strong className="text-ink">{getValues('email')}</strong>.{' '}
+              <Link href={`/verify-email?email=${encodeURIComponent(getValues('email'))}`} className="font-medium underline underline-offset-4">
+                Enter the code
+              </Link>
             </p>
           ) : (
             <form onSubmit={onResendVerify} noValidate className="mt-4 space-y-2">
@@ -156,8 +158,11 @@ export function LoginForm() {
                 </Alert>
               )}
               <Button type="submit" size="sm" loading={resending} disabled={resending || !getValues('email')}>
-                {resending ? 'Sending…' : 'Resend verification email'}
+                {resending ? 'Sending…' : 'Send a new code'}
               </Button>
+              <Link href={`/verify-email?email=${encodeURIComponent(getValues('email'))}`} className="ml-3 text-sm font-medium text-ink underline underline-offset-4">
+                I already have a code
+              </Link>
             </form>
           )}
         </>
@@ -181,6 +186,11 @@ export function LoginForm() {
               <PasswordInput {...c} autoComplete="current-password" {...register('password')} />
             )}
           </Field>
+          <p className="-mt-2 text-right text-sm">
+            <Link href="/forgot-password" className="font-medium text-ink underline underline-offset-4 hover:text-signal">
+              Forgot password?
+            </Link>
+          </p>
           <label htmlFor="rememberMe" className="flex items-center gap-2 text-sm text-ink-soft cursor-pointer">
             <input
               id="rememberMe"

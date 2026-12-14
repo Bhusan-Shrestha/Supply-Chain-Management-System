@@ -6,7 +6,7 @@ import { getMongo } from '../db/mongo.js';
 import { randomUUID } from 'node:crypto';
 import { camelizeKeys, camelizeRows } from '../utils/camel.js';
 import { logger } from '../utils/logger.js';
-import { notifyOrg, orderStatusNote } from '../services/notify.service.js';
+import { notifyOrderSeller, notifyOrg, orderStatusNote } from '../services/notify.service.js';
 
 /** Nepal standard VAT. */
 const VAT_RATE_PERCENT = 13;
@@ -82,7 +82,7 @@ async function ensureBuyerProduct(client: PoolClient, sellerProductId: string, b
   const created = await client.query<{ id: string }>(
     `INSERT INTO products (id, organization_id, category_id, sku, name, description, unit, price,
         vat_applicable, moq, active, item_type, manufacturing_date, expiry_date)
-     SELECT $3, $2, category_id, sku, name, description, unit, price,
+     SELECT $3, $2, NULL, sku, name, description, unit, price,
         vat_applicable, 1, true, item_type, manufacturing_date, expiry_date
      FROM products WHERE id = $1
      RETURNING id`,
@@ -197,6 +197,19 @@ export const orderModel = {
 
 
 
+  /** A copy of where the goods go, taken when the order is placed: the chosen address, or the newest one. */
+  async deliveryAddress(orgId: string, addressId: string | undefined) {
+    const result = await pool.query<{ name: string; address: Record<string, unknown>; district: string | null }>(
+      `SELECT a.name, a.address, d.name AS district
+       FROM addresses a LEFT JOIN reference_districts d ON d.id::text = a.address->>'districtId'
+       WHERE a.organization_id = $1 AND ($2::uuid IS NULL OR a.id = $2)
+       ORDER BY a.created_at DESC LIMIT 1`,
+      [orgId, addressId ?? null],
+    );
+    const row = result.rows[0];
+    return row ? { ...row.address, name: row.name, district: row.district } : null;
+  },
+
   /** Create an order, its lines, its stock reservations and its first history
    * row in one transaction. If any step fails (for example not enough stock),
    * nothing is saved, so a failed request never leaves a phantom order. */
@@ -206,6 +219,7 @@ export const orderModel = {
       sellerOrgId: string; sellerOrgType: string; buyerOrgId: string | null;
       buyerOrgType: string | null; subtotal: string;
       vatAmount: string; total: string; idempotencyKey: string;
+      deliveryAddress?: unknown;
     },
     lines: PricedOrderLine[],
     history: { actorId: string; actorName: string },
@@ -217,11 +231,12 @@ export const orderModel = {
       await client.query(
         `INSERT INTO orders (id, order_number, organization_id, seller_organization_id, seller_organization_type,
           buyer_organization_id, buyer_organization_type, created_by, status,
-          subtotal, vat_amount, total, idempotency_key)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Pending', $9, $10, $11, $12)`,
+          subtotal, vat_amount, total, idempotency_key, delivery_address)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Pending', $9, $10, $11, $12, $13)`,
         [order.id, order.orderNumber, order.orgId, order.sellerOrgId, order.sellerOrgType,
           order.buyerOrgId, order.buyerOrgType, order.createdBy, order.subtotal,
-          order.vatAmount, order.total, order.idempotencyKey],
+          order.vatAmount, order.total, order.idempotencyKey,
+          order.deliveryAddress ? JSON.stringify(order.deliveryAddress) : null],
       );
 
       for (const line of lines) {
@@ -310,6 +325,11 @@ export const orderModel = {
            FROM order_lines WHERE order_id = $1`,
           [id],
         );
+        if (lines.rows.some((line) => (receivedQuantities.find((rq) => rq.productId === line.product_id)?.quantity ?? 0) > line.shipped_quantity)) {
+          throw Object.assign(new Error('Received quantity cannot be more than was shipped'), {
+            statusCode: 400, isOperational: true, code: 'over_received',
+          });
+        }
         let hasDiscrepancy = false;
         for (const line of lines.rows) {
           const received = receivedQuantities.find((rq) => rq.productId === line.product_id)?.quantity ?? 0;
@@ -329,7 +349,23 @@ export const orderModel = {
             [randomUUID(), id, fromStatus, 'Shipped', actor, actorId, actorName, 'Partial receipt - discrepancy reported, order remains in Shipped'],
           );
           await client.query('COMMIT');
+          await notifyOrg(currentOrder.seller_organization_id, {
+            title: `Order ${currentOrder.order_number} received short`,
+            message: reason ?? 'The buyer reported missing or damaged goods.',
+            link: `/orders/${id}`,
+          });
           return { id, status: 'Shipped', discrepancy: true };
+        }
+      }
+
+      if (status === 'Cancelled' || status === 'Rejected') {
+        const moving = await client.query(
+          `SELECT 1 FROM shipments WHERE order_id = $1 AND status IN ('dispatched', 'delivered')`, [id],
+        );
+        if (moving.rows.length) {
+          throw Object.assign(new Error('The goods are already on the way, so this order cannot be cancelled'), {
+            statusCode: 409, isOperational: true, code: 'goods_in_transit',
+          });
         }
       }
 
@@ -649,9 +685,15 @@ export const orderModel = {
 
   /** Claims and returns are the buyer's to open; the seller decides them. */
   async assertOrderBuyer(orderId: string, orgId: string | null) {
-    const result = await pool.query(`SELECT 1 FROM orders WHERE id = $1 AND buyer_organization_id = $2`, [orderId, orgId]);
-    if (result.rowCount === 0) {
+    const result = await pool.query<{ status: string }>(`SELECT status FROM orders WHERE id = $1 AND buyer_organization_id = $2`, [orderId, orgId]);
+    const order = result.rows[0];
+    if (!order) {
       throw Object.assign(new Error('Order not found, or you are not its buyer'), { statusCode: 404, isOperational: true });
+    }
+    if (!['Shipped', 'Received', 'Completed'].includes(order.status)) {
+      throw Object.assign(new Error('You can open a claim or return only after the order has been shipped'), {
+        statusCode: 409, isOperational: true, code: 'order_not_shipped',
+      });
     }
   },
 
@@ -683,18 +725,18 @@ export const orderModel = {
     const quantities = lines.map((l) => l.quantity);
 
     const result = await pool.query(
-      `SELECT p.id, p.sku, p.name, p.unit, p.vat_applicable,
+      `SELECT p.id, p.sku, p.name, p.unit, p.vat_applicable, p.moq,
               COALESCE(
                 (SELECT pt.unit_price
                  FROM price_tiers pt
-                 WHERE pt.product_id = p.id AND pt.min_quantity <= l.quantity
+                 WHERE pt.product_id = p.id AND pt.active AND pt.min_quantity <= l.quantity
                  ORDER BY pt.min_quantity DESC
                  LIMIT 1),
                 p.price
               ) as unit_price
        FROM products p
        JOIN LATERAL (SELECT quantity FROM unnest($2::uuid[], $3::int[]) WITH ORDINALITY AS t(productId, quantity, ord) WHERE t.productId = p.id LIMIT 1) l ON true
-       WHERE p.id = ANY($1) AND p.organization_id = $4 AND p.active = true`,
+       WHERE p.id = ANY($1) AND p.organization_id = $4 AND p.active AND p.listed`,
       // $1 feeds ANY(), $2/$3 feed unnest(uuid[], int[]), $4 scopes the seller catalog.
       [productIds, productIds, quantities, sellerOrgId],
     );
@@ -705,6 +747,13 @@ export const orderModel = {
     if (missing.length > 0) {
       throw Object.assign(new Error(`Product not available from this seller: ${missing.join(', ')}`), {
         statusCode: 400, isOperational: true, code: 'invalid_product',
+      });
+    }
+
+    const small = result.rows.find((row) => (lines.find((l) => l.productId === row.id)?.quantity ?? 0) < Number(row.moq));
+    if (small) {
+      throw Object.assign(new Error(`The minimum order for ${String(small.name)} is ${String(small.moq)} ${String(small.unit)}`), {
+        statusCode: 400, isOperational: true, code: 'below_minimum_quantity',
       });
     }
 
@@ -791,15 +840,6 @@ export const orderModel = {
 
 
   /** Claims methods */
-  async createClaim(id: string, orderId: string, orgId: string | null, input: Record<string, unknown>) {
-    await pool.query(
-      `INSERT INTO claims (id, order_id, organization_id, status, reason, created_at)
-       VALUES ($1, $2, $3, 'pending', $4, NOW())`,
-      [id, orderId, orgId, input.reason],
-    );
-    return { id, orderId, status: 'pending', reason: input.reason, createdAt: new Date() };
-  },
-
   async listClaimsByOrder(orderId: string) {
     const result = await pool.query(`SELECT * FROM claims WHERE order_id = $1 ORDER BY created_at DESC`, [orderId]);
     return camelizeRows(result.rows);
@@ -808,10 +848,15 @@ export const orderModel = {
   /** Returns methods */
   async createReturn(id: string, orderId: string, orgId: string | null, input: Record<string, unknown>) {
     await pool.query(
-      `INSERT INTO returns (id, order_id, organization_id, status, reason, created_at)
-       VALUES ($1, $2, $3, 'pending', $4, NOW())`,
-      [id, orderId, orgId, input.reason],
+      `INSERT INTO returns (id, order_id, organization_id, status, reason, pickup_requested, created_at)
+       VALUES ($1, $2, $3, 'pending', $4, $5, NOW())`,
+      [id, orderId, orgId, input.reason, input.pickupRequested === true],
     );
-    return { id, orderId, status: 'pending', reason: input.reason, createdAt: new Date() };
+    await notifyOrderSeller(orderId, {
+      title: input.pickupRequested === true ? 'Return requested, with pickup' : 'Return requested',
+      message: String(input.reason),
+      link: '/returns',
+    });
+    return { id, orderId, status: 'pending', reason: input.reason, pickupRequested: input.pickupRequested === true, createdAt: new Date() };
   },
 };

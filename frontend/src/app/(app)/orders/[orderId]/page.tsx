@@ -4,10 +4,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { z } from 'zod';
-import { ArrowLeft, CheckCircle2, FileText, RefreshCw, Truck } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, FileText, MessageSquare, RefreshCw, Truck } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { ProductThumb } from '@/components/product-thumb';
 import { OrderActions } from '@/features/orders/order-actions';
+import { OrderProgress } from '@/features/orders/order-progress';
+import { useUser } from '@/providers/auth';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +19,7 @@ import { RequirePermission } from '@/features/auth/guards';
 import { api } from '@/lib/api';
 import { formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
+import { useLiveRefresh } from '@/providers/live';
 
 const orderSchema = z.object({
   id: z.string(),
@@ -69,6 +72,7 @@ const orderSchema = z.object({
     .optional(),
   subtotal: z.string(),
   vatAmount: z.string(),
+  deliveryAddress: z.record(z.string(), z.unknown()).nullable().optional(),
   total: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -76,8 +80,6 @@ const orderSchema = z.object({
 
 type Order = z.infer<typeof orderSchema>;
 type BadgeTone = 'neutral' | 'ok' | 'warn' | 'danger' | 'info' | 'signal';
-
-const STATUS_STEPS = ['Pending', 'Approved', 'Processing', 'Shipped', 'Received', 'Completed'] as const;
 
 const STATUS_BADGE: Record<Order['status'], BadgeTone> = {
   Pending: 'neutral',
@@ -98,6 +100,7 @@ const TYPE_LABEL: Record<string, string> = {
 
 function OrderDetailContent() {
   const { orderId } = useParams<{ orderId: string }>();
+  const user = useUser();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -113,6 +116,7 @@ function OrderDetailContent() {
       setLoading(false);
     }
   }, [orderId]);
+  useLiveRefresh(loadOrder);
 
   useEffect(() => {
     void loadOrder();
@@ -121,8 +125,9 @@ function OrderDetailContent() {
   if (loading) return <ListSkeleton label="Loading order..." />;
   if (errorMsg || !order) return <Alert tone="danger">{errorMsg || 'Failed to load order'}</Alert>;
 
-  const currentStepIndex = STATUS_STEPS.indexOf(order.status as (typeof STATUS_STEPS)[number]);
-  const isCancelled = order.status === 'Rejected' || order.status === 'Cancelled';
+  const me = user.organization?.id;
+  const other = order.sellerOrganizationId === me ? order.buyerOrganizationId : order.sellerOrganizationId;
+  const where = order.deliveryAddress;
 
   return (
     <div>
@@ -144,30 +149,20 @@ function OrderDetailContent() {
       />
 
       <Sheet className="mb-6 p-5">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="mb-4 flex flex-wrap items-center gap-2">
           <Badge tone={STATUS_BADGE[order.status]} dot>
             {order.status}
           </Badge>
           <span className="text-sm text-ink-soft">Current status</span>
-          {!isCancelled && (
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              {STATUS_STEPS.map((step, index) => (
-                <div key={step} className="flex items-center gap-2">
-                  <span
-                    className={
-                      index <= currentStepIndex
-                        ? 'rounded-sm bg-signal-soft px-2 py-1 text-xs font-medium text-ink'
-                        : 'rounded-sm bg-sunken px-2 py-1 text-xs text-ink-soft'
-                    }
-                  >
-                    {step}
-                  </span>
-                  {index < STATUS_STEPS.length - 1 && <span className="text-ink-faint">→</span>}
-                </div>
-              ))}
-            </div>
+          {other && (
+            <Button size="sm" variant="secondary" className="ml-auto" asChild>
+              <Link href={`/chat?org=${other}`}>
+                <MessageSquare className="mr-1 size-3.5" /> Chat with {order.sellerOrganizationId === me ? 'buyer' : 'seller'}
+              </Link>
+            </Button>
           )}
         </div>
+        <OrderProgress status={order.status} />
       </Sheet>
 
       <div className="grid gap-6 lg:grid-cols-4">
@@ -190,6 +185,13 @@ function OrderDetailContent() {
                 }
               />
               <Detail label="Order number" value={order.orderNumber} mono />
+              {where && (
+                <Detail
+                  label="Deliver to"
+                  value={String(where.name ?? '')}
+                  note={[where.tole, where.localLevelId, where.ward ? `Ward ${String(where.ward)}` : null, where.district, where.province].filter(Boolean).join(', ')}
+                />
+              )}
               <Detail label="Created by" value={order.createdByName ?? 'System'} />
               <Detail label="Created" value={formatDateTime(order.createdAt)} />
               <Detail label="Last updated" value={formatDateTime(order.updatedAt)} />

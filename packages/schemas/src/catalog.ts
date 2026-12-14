@@ -62,6 +62,7 @@ export const productSchema = z.strictObject({
   manufacturingDate: dateOnlySchema,
   expiryDate: dateOnlySchema.nullable().optional(),
   primaryImageUrl: z.string().nullable().optional(),
+  listed: z.boolean().optional(),
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema.optional(),
 });

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft, MessageSquare, Package, Search, Send, X } from 'lucide-react';
+import { ArrowLeft, Bell, MessageSquare, Package, Search, Send, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { ProductThumb } from '@/components/product-thumb';
 import { Alert } from '@/components/ui/alert';
@@ -48,7 +48,6 @@ function usePoll(task: () => Promise<void>, everyMs: number) {
 export default function ChatPage() {
   const me = useUser();
   const params = useSearchParams();
-  const [people, setPeople] = useState<Person[]>([]);
   const [conversations, setConversations] = useState<z.infer<typeof conversationsSchema>>([]);
   const [search, setSearch] = useState('');
   const [peer, setPeer] = useState<Person | null>(null);
@@ -62,13 +61,37 @@ export default function ChatPage() {
   const [failure, setFailure] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const end = useRef<HTMLDivElement>(null);
-
-  // Arriving from "Share in chat" on the marketplace.
+  // Arriving from "Chat" on a product or an order: open the person at that company, with the product attached.
   const shared = params.get('product');
+  const company = params.get('org');
+  // Arriving from a message notification: open that conversation.
+  const sender = params.get('with');
   useEffect(() => {
-    if (!shared) return;
-    api.get(`/chat/products/${shared}`, chatProductSchema).then(setAttached).catch((err) => setFailure(message(err)));
-  }, [shared]);
+    if (!sender) return;
+    api.get('/chat/conversations', conversationsSchema)
+      .then((all) => setPeer(all.find((c) => c.id === sender) ?? null))
+      .catch((err) => setFailure(message(err)));
+  }, [sender]);
+  useEffect(() => {
+    if (!shared && !company) return;
+    const start = async () => {
+      let organizationId = company;
+      if (shared) {
+        const product = await api.get(`/chat/products/${shared}`, chatProductSchema);
+        setAttached(product);
+        organizationId = product.mine ? null : product.organizationId;
+      }
+      if (!organizationId) return;
+      const [people, earlier] = await Promise.all([
+        api.get(`/chat/people?organization=${organizationId}`, peopleSchema),
+        api.get('/chat/conversations', conversationsSchema),
+      ]);
+      const contact = earlier.find((c) => people.some((p) => p.id === c.id)) ?? people[0];
+      if (contact) setPeer(contact);
+      else setFailure('Nobody at this company can receive messages yet.');
+    };
+    start().catch((err) => setFailure(message(err)));
+  }, [shared, company]);
 
   usePoll(
     useCallback(async () => {
@@ -82,25 +105,21 @@ export default function ChatPage() {
   );
 
   const peerId = peer?.id;
+  // A slow answer for the previous chat must not land in the one now open.
+  const openPeer = useRef(peerId);
+  openPeer.current = peerId;
   usePoll(
     useCallback(async () => {
       if (!peerId) return;
       try {
         const next = await api.get(`/chat/messages/${peerId}`, messagesSchema);
-        setMessages(next);
+        if (openPeer.current === peerId) setMessages(next);
       } catch (err) {
         setFailure(message(err));
       }
     }, [peerId]),
     MESSAGES_MS,
   );
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      api.get(`/chat/people?search=${encodeURIComponent(search)}`, peopleSchema).then(setPeople).catch((err) => setFailure(message(err)));
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [search]);
 
   useEffect(() => {
     if (!picker) return;
@@ -134,7 +153,8 @@ export default function ChatPage() {
       await api.post(`/chat/messages/${peer.id}`, { body: draft.trim(), productId: attached?.id ?? null });
       setDraft('');
       setAttached(null);
-      setMessages(await api.get(`/chat/messages/${peer.id}`, messagesSchema));
+      const next = await api.get(`/chat/messages/${peer.id}`, messagesSchema);
+      if (openPeer.current === peer.id) setMessages(next);
     } catch (err) {
       setFailure(message(err));
     } finally {
@@ -142,9 +162,8 @@ export default function ChatPage() {
     }
   };
 
-  // While searching show matching people, otherwise recent chats first and then everyone else.
-  const recent = search ? [] : conversations;
-  const others = people.filter((p) => !recent.some((c) => c.id === p.id));
+  const q = search.trim().toLowerCase();
+  const shownConversations = conversations.filter((c) => !q || `${c.name} ${c.organizationName ?? ''}`.toLowerCase().includes(q));
 
   const row = (p: Person, extra?: { text: string; unread: number }) => (
     <li key={p.id}>
@@ -167,7 +186,10 @@ export default function ChatPage() {
 
   return (
     <div>
-      <PageHeader title="Chat" description="Message anyone on SCMS and share products with them." />
+      <PageHeader
+        title="Chat"
+        description="Your conversations with suppliers and buyers."
+      />
       {failure && <Alert tone="danger" className="mb-4">{failure}</Alert>}
       {attached && !peer && <Alert tone="success" className="mb-4">Choose who to send “{attached.name}” to.</Alert>}
 
@@ -175,19 +197,22 @@ export default function ChatPage() {
         <Sheet className={cn('p-3', peer && 'hidden lg:block')}>
           <div className="relative mb-2">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
-            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search people or companies…" aria-label="Search people" className={cn(input, 'pl-9')} />
+            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search your chats…" aria-label="Search your chats" className={cn(input, 'pl-9')} />
           </div>
           <ul className="max-h-[65dvh] space-y-1 overflow-y-auto">
-            {recent.map((c) => row(c, { text: c.body || 'Shared a product', unread: c.unread }))}
-            {others.map((p) => row(p))}
-            {recent.length + others.length === 0 && <li className="p-3 text-sm text-ink-soft">No people found.</li>}
+            {shownConversations.map((c) => row(c, { text: c.body || 'Shared a product', unread: c.unread }))}
+            {shownConversations.length === 0 && (
+              <li className="p-3 text-sm text-ink-soft">
+                {q ? 'No chats match.' : 'No chats yet. Start one with the Chat button on a product or an order.'}
+              </li>
+            )}
           </ul>
         </Sheet>
 
         <Sheet className={cn('flex h-[70dvh] flex-col', !peer && 'hidden lg:flex')}>
           {!peer ? (
-            <EmptyState icon={MessageSquare} title="Choose someone">
-              Pick a person on the left to start chatting.
+            <EmptyState icon={MessageSquare} title="Choose a chat">
+              Pick a conversation on the left.
             </EmptyState>
           ) : (
             <>

@@ -18,6 +18,7 @@ import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
+import { useLiveRefresh } from '@/providers/live';
 
 const bomsResponseSchema = z.object({
   data: z.array(
@@ -124,7 +125,6 @@ function ProductionContent() {
   const canRun = useCan('production.run');
 
   const load = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       const [bomsRes, prodRes, productRes, batchRes] = await Promise.all([
@@ -144,6 +144,7 @@ function ProductionContent() {
       setLoading(false);
     }
   }, []);
+  useLiveRefresh(load);
 
   useEffect(() => {
     void load();
@@ -481,7 +482,7 @@ function ProductionContent() {
                           }))
                         }
                         disabled={bomForm.lines.length <= 1}
-                        className="self-end rounded-sm p-2 text-ink-soft hover:bg-sunken disabled:opacity-40"
+                        className="self-end rounded-sm p-2 text-danger hover:bg-danger hover:text-surface disabled:opacity-40"
                         aria-label="Remove component"
                       >
                         <Trash2 className="size-4" />

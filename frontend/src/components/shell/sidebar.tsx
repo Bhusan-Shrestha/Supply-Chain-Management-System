@@ -7,14 +7,17 @@ import { Logo } from '@/components/ui/logo';
 import { cn } from '@/lib/cn';
 import { ORG_TYPE_LABEL, ROLE_LABEL } from '@/lib/labels';
 import { visibleNav, type NavItem } from '@/lib/nav-config';
+import { useLive } from '@/providers/live';
 
 function Item({
   item,
   active,
   onNavigate,
+  unseen,
 }: {
   item: NavItem;
   active: boolean;
+  unseen: number;
   onNavigate?: (() => void) | undefined;
 }) {
   const Icon = item.icon;
@@ -41,6 +44,11 @@ function Item({
       )}
       <Icon className="size-4 shrink-0" aria-hidden />
       <span className="truncate">{item.label}</span>
+      {unseen > 0 && (
+        <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-bold text-white" aria-label={`${unseen} unseen`}>
+          {unseen > 99 ? '99+' : unseen}
+        </span>
+      )}
     </Link>
   );
 }
@@ -49,6 +57,7 @@ function Item({
 export function Sidebar({ user, onNavigate }: { user: SessionUser; onNavigate?: () => void }) {
   const pathname = usePathname();
   const groups = visibleNav(user);
+  const badges: Record<string, number> = useLive().badges;
 
   return (
     <div className="flex h-full flex-col border-r border-spruce-rail bg-spruce text-spruce-ink">
@@ -80,6 +89,7 @@ export function Sidebar({ user, onNavigate }: { user: SessionUser; onNavigate?: 
                     item={item}
                     active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
                     onNavigate={onNavigate}
+                    unseen={badges[item.id] ?? 0}
                   />
                 </li>
               ))}

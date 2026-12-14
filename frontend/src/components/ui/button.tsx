@@ -13,7 +13,7 @@ const button = cva(
         primary: 'bg-signal text-signal-ink shadow-sm hover:bg-signal-strong hover:shadow-md',
         secondary: 'border border-rail-strong bg-surface text-ink hover:bg-sunken',
         ghost: 'text-ink hover:bg-sunken',
-        danger: 'bg-danger text-surface hover:brightness-95',
+        danger: 'border border-danger bg-surface text-danger hover:bg-danger hover:text-surface',
         onSpruce: 'text-spruce-ink hover:bg-spruce-raised',
       },
       size: {

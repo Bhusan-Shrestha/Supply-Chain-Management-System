@@ -1,15 +1,15 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call
 
 import type { Request, Response } from 'express';
-import { createHash, randomUUID, randomBytes } from 'node:crypto';
+import { randomUUID, randomBytes } from 'node:crypto';
 import { sha256 } from '../utils/crypto.js';
 import { verifyGoogleCredential } from '../utils/google.js';
 import type { DbUser } from '../types/db.types.js';
 import { authModel } from '../models/auth.model.js';
 import { organizationModel } from '../models/organization.model.js';
-import { jwt, signAccessToken, signRefreshToken, signEmailVerificationToken } from '../utils/jwt.js';
+import { jwt, signAccessToken, signRefreshToken } from '../utils/jwt.js';
 import { comparePassword, hashPassword } from '../utils/crypto.js';
-import { sendVerifyEmail } from '../utils/mail.js';
+import { sendEmailCode } from '../services/email-code.service.js';
 import { ORGANIZATION_PERMISSIONS } from '../utils/permissions.js';
 import { config } from '../config/index.js';
 import { z } from 'zod';
@@ -119,7 +119,7 @@ export const authController = {
       throw Object.assign(new Error('Account locked'), { statusCode: 401, isOperational: true, code: 'account_locked' });
     }
     if (!user.verified) {
-      const err: any = new Error('Email not verified. Request a verification email instead.');
+      const err: any = new Error('Email not verified. Enter the code we emailed you, or ask for a new one.');
       err.statusCode = 401;
       err.isOperational = true;
       err.code = 'email_not_verified';
@@ -246,20 +246,16 @@ export const authController = {
     await organizationModel.create(orgId, organization.name, organization.type, organization.panVat,
       organization.mobile ?? null, organization.address ?? {});
     // Org admin is not verified until they verify email; not approved until org is approved
-    await authModel.createOrgUser(userId, orgId, admin.name, admin.email, passwordHash, ORGANIZATION_PERMISSIONS, organization.type, Boolean(google), admin.mobile);
+    try {
+      await authModel.createOrgUser(userId, orgId, admin.name, admin.email, passwordHash, ORGANIZATION_PERMISSIONS, organization.type, Boolean(google), admin.mobile);
+    } catch (err) {
+      await organizationModel.remove(orgId);
+      throw err;
+    }
 
     if (google) return void res.status(201).json({ status: 'pending', emailVerificationRequired: false });
 
-    // Generate email verification token for the org admin
-    const token = signEmailVerificationToken(userId, admin.email);
-    const tokenHash = createHash('sha256').update(token).digest('hex');
-    await authModel.setVerificationToken(userId, tokenHash);
-    // Email is best-effort: do not fail registration if SMTP is unavailable
-    try {
-      await sendVerifyEmail(admin.email, token, admin.name);
-    } catch {
-      // Email delivery failure should not block account creation
-    }
+    await sendEmailCode(userId, admin.email, admin.name);
 
     res.status(201).json({
       status: 'pending',

@@ -67,8 +67,6 @@ vi.mock('../utils/crypto.js', () => ({
 vi.mock('../utils/jwt.js', () => ({
   signAccessToken: mockSignAccessToken,
   signRefreshToken: mockSignRefreshToken,
-  signEmailVerificationToken: vi.fn(() => 'verify-token'),
-  verifyEmailVerificationToken: vi.fn(() => ({ payload: { sub: 'user-1', type: 'email_verification' } })),
   signPasswordResetToken: vi.fn(() => 'reset-token'),
   verifyPasswordResetToken: vi.fn(() => ({ payload: { sub: 'user-1', type: 'password_reset' } })),
 }));

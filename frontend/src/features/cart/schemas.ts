@@ -8,6 +8,8 @@ export const marketProductSchema = z.object({
   unit: z.string(),
   price: z.string(),
   moq: z.number().int().default(1),
+  available: z.number().default(0),
+  tiers: z.array(z.object({ minQuantity: z.number(), unitPrice: z.string() })).default([]),
   organizationId: z.string(),
   organizationName: z.string(),
   organizationType: z.string(),
@@ -15,6 +17,10 @@ export const marketProductSchema = z.object({
   expiryDate: z.string().nullable().optional(),
 });
 export const marketplaceSchema = z.array(marketProductSchema);
+
+/** The price for this quantity: the highest volume tier it reaches, as the server prices the order. */
+export const unitPriceFor = (product: MarketProduct, quantity: number) =>
+  Number(product.tiers.findLast((t) => quantity >= t.minQuantity)?.unitPrice ?? product.price);
 export type MarketProduct = z.infer<typeof marketProductSchema>;
 
 /** The organization's cart: only product ids and quantities are stored. */

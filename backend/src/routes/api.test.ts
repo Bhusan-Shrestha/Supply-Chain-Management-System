@@ -17,6 +17,7 @@ const mockPasswordController = vi.hoisted(() => ({
   requestVerifyEmail: vi.fn(),
   forgotPassword: vi.fn(),
   resetPassword: vi.fn(),
+  checkResetToken: vi.fn(),
 }));
 const mockProductController = vi.hoisted(() => ({
   list: vi.fn(),
@@ -31,6 +32,7 @@ const mockProductController = vi.hoisted(() => ({
   removeCategory: vi.fn(),
   updatePriceTier: vi.fn(),
   removePriceTier: vi.fn(),
+  updateBatch: vi.fn(),
   removeBatch: vi.fn(),
   listCategories: vi.fn(),
   createCategory: vi.fn(),

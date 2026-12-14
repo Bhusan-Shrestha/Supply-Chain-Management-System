@@ -58,9 +58,8 @@ export const authModel = {
   async recordFailedAttempt(userId: string): Promise<void> {
     await pool.query(
       `UPDATE users
-         SET failed_attempts = failed_attempts + 1,
-             locked_until = CASE WHEN failed_attempts + 1 >= 5
-               THEN NOW() + interval '15 minutes' ELSE NULL END
+         SET failed_attempts = CASE WHEN locked_until < NOW() THEN 1 ELSE failed_attempts + 1 END,
+             locked_until = CASE WHEN failed_attempts + 1 >= 5 AND (locked_until IS NULL OR locked_until >= NOW()) THEN NOW() + interval '15 minutes' ELSE NULL END
          WHERE id = $1`,
       [userId],
     );
@@ -182,12 +181,28 @@ export const authModel = {
     return result.rows.length > 0;
   },
 
-  /** Set email verification token hash. */
+  /** Store the emailed code: it lasts one hour and replaces any earlier one. The guess count carries
+   * over for an hour, so asking for new codes never buys more guesses. */
   async setVerificationToken(userId: string, tokenHash: string): Promise<void> {
     await pool.query(
-      `UPDATE users SET verification_token_hash = $1 WHERE id = $2`,
+      `UPDATE users SET verification_token_hash = $1, verification_expires_at = NOW() + interval '1 hour',
+         verification_attempts = CASE WHEN verification_window_at > NOW() - interval '1 hour' THEN verification_attempts ELSE 0 END,
+         verification_window_at = CASE WHEN verification_window_at > NOW() - interval '1 hour' THEN verification_window_at ELSE NOW() END
+       WHERE id = $2`,
       [tokenHash, userId],
     );
+  },
+
+  /** Counts one guess and returns the stored hash, or null once the code has expired or the hour's 10 are used. */
+  async takeVerificationAttempt(userId: string): Promise<string | null> {
+    const result = await pool.query<{ verification_token_hash: string }>(
+      `UPDATE users SET verification_attempts = verification_attempts + 1
+       WHERE id = $1 AND verification_expires_at > NOW() AND verification_attempts < 10
+         AND verification_token_hash IS NOT NULL
+       RETURNING verification_token_hash`,
+      [userId],
+    );
+    return result.rows[0]?.verification_token_hash ?? null;
   },
 
   /** Clear email verification token after successful verification. */

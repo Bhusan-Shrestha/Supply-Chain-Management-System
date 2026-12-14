@@ -32,6 +32,8 @@ import productionRoutes from './routes/production.js';
 import settingsRoutes from './routes/settings.js';
 import fileRoutes from './routes/files.js';
 import chatRoutes from './routes/chat.js';
+import liveRoutes from './routes/live.js';
+import { trackChanges } from './services/live.service.js';
 
 export async function buildApp(): Promise<express.Application> {
   await connectMongo();
@@ -90,6 +92,8 @@ export async function buildApp(): Promise<express.Application> {
   // Health endpoints live at the root path so the Docker / compose healthcheck
   // (/health/ready) works without a gateway.
   app.use(healthRoutes);
+  // Which commit is serving (Render sets the variable). scripts/deploy.sh waits for it.
+  app.get('/api/v1/version', (_req, res) => { res.json({ commit: config.RENDER_GIT_COMMIT ?? null }); });
 
   // API versioning and deprecation headers
   app.use('/api/v1', apiVersioning);
@@ -103,6 +107,7 @@ export async function buildApp(): Promise<express.Application> {
 
   // CSRF protection (double-submit cookie) for state-changing requests
   app.use('/api/v1', csrfProtection);
+  app.use('/api/v1', trackChanges);
 
 
   // Settings is mounted before authRoutes: both used to define GET /me and the
@@ -124,6 +129,7 @@ export async function buildApp(): Promise<express.Application> {
   app.use('/api/v1', productionRoutes);
   app.use('/api/v1', fileRoutes);
   app.use('/api/v1', chatRoutes);
+  app.use('/api/v1', liveRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

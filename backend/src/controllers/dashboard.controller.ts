@@ -24,26 +24,29 @@ export const dashboardController = {
 
   /** Create a review. */
   async createReview(req: Request, res: Response) {
-    const { productId, orderId, rating, comment } = z.object({
+    const { productId, orderId, rating, comment, reviewerName } = z.object({
       productId: z.string().uuid(), orderId: z.string().uuid().optional(),
       rating: z.number().int().min(1).max(5), comment: z.string().max(1000).optional(),
+      reviewerName: z.string().trim().min(2).max(120).optional(),
     }).parse(req.body);
     const id = crypto.randomUUID();
     const orgId = req.user?.organizationId ?? null;
     const user = req.user;
     const created = await dashboardModel.createReview(id, orgId, {
       productId, orderId, rating, comment,
-    }, user.id, user.email);
+    }, user.id, reviewerName ?? user.email);
     res.status(201).json(created);
   },
 
   /** Reply to a review. */
   async replyReview(req: Request, res: Response) {
-    const { comment } = z.object({ comment: z.string().min(1).max(1000) }).parse(req.body);
+    const { comment, reviewerName } = z.object({
+      comment: z.string().min(1).max(1000), reviewerName: z.string().trim().min(2).max(120).optional(),
+    }).parse(req.body);
     const id = crypto.randomUUID();
     const orgId = req.user?.organizationId ?? null;
     const user = req.user;
-    const created = await dashboardModel.replyReview(id, req.params.id as string, orgId, comment, user.id, user.email);
+    const created = await dashboardModel.replyReview(id, req.params.id as string, orgId, comment, user.id, reviewerName ?? user.email);
     res.status(201).json(created);
   },
 };

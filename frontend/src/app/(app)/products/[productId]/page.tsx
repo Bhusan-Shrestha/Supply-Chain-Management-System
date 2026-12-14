@@ -22,6 +22,7 @@ import { formatDateOnly, formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { uploadImage } from '@/lib/upload';
 import { useCan } from '@/providers/auth';
+import { useLiveRefresh } from '@/providers/live';
 
 const productResponseSchema = z.object({
   id: z.string(),
@@ -84,7 +85,6 @@ function ProductDetailContent() {
   const canUpdate = useCan('product.update');
 
   const loadProduct = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       const [productResult, imageResult] = await Promise.all([
@@ -100,6 +100,7 @@ function ProductDetailContent() {
       setLoading(false);
     }
   }, [productId]);
+  useLiveRefresh(loadProduct);
 
   useEffect(() => {
     void loadProduct();
@@ -140,14 +141,14 @@ function ProductDetailContent() {
   };
 
   const handleDeleteImage = async (imageId: string) => {
-    if (!window.confirm('Delete this image?')) return;
+    if (!window.confirm('Remove this image?')) return;
     try {
       await api.delete(`/products/images/${imageId}`);
       toast({ title: 'Image deleted' });
       await loadProduct();
     } catch (err) {
       if (err instanceof ApiError) {
-        toast({ title: 'Delete failed', description: err.userMessage, variant: 'destructive' });
+        toast({ title: 'Remove failed', description: err.userMessage, variant: 'destructive' });
       }
     }
   };
@@ -253,8 +254,8 @@ function ProductDetailContent() {
                       <button
                         type="button"
                         onClick={() => void handleDeleteImage(image.id)}
-                        className="rounded-sm p-1 text-paper hover:bg-danger"
-                        aria-label="Delete image"
+                        className="rounded-sm bg-surface p-1 text-danger hover:bg-danger hover:text-surface"
+                        aria-label="Remove image"
                       >
                         <Trash2 className="size-3.5" />
                       </button>
@@ -342,7 +343,7 @@ function ProductDetailContent() {
             <SheetBody className="space-y-4">
               {images.length >= 2 ? (
                 <Alert tone="warning">
-                  Maximum 2 images allowed per product. Delete an image to add another.
+                  Maximum 2 images allowed per product. Remove an image to add another.
                 </Alert>
               ) : (
                 <>

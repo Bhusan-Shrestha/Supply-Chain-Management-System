@@ -25,6 +25,7 @@ const CSRF_EXEMPT_PATHS = new Set([
   '/auth/request-verify-email',
   '/auth/forgot-password',
   '/auth/reset-password',
+  '/auth/reset-password/check',
 ]);
 
 function generateToken(): string {

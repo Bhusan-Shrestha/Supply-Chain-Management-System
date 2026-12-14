@@ -119,12 +119,7 @@ async function runMigrations(): Promise<void> {
       .sort();
 
     for (const filename of filenames) {
-      const applied = await client.query(
-        'SELECT 1 FROM schema_migrations WHERE filename = $1',
-        [filename],
-      );
-      if (applied.rowCount) continue;
-
+      // Each file is safe to repeat, so changes to it reach a database that has run it before.
       const migration = await readFile(new URL(filename, directory), 'utf8');
       await client.query('BEGIN');
       try {
