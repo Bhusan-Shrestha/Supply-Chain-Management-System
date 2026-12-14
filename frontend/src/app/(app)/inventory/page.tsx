@@ -22,7 +22,6 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
-import { SendToMarketplace } from '@/features/inventory/send-to-marketplace';
 import { api } from '@/lib/api';
 import { formatDateOnly, formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
@@ -48,7 +47,6 @@ const productsResponseSchema = z.object({
       id: z.string(),
       name: z.string(),
       price: z.string(),
-      listed: z.boolean(),
     }),
   ),
   meta: z.object({ total: z.number(), page: z.number(), limit: z.number() }),
@@ -106,8 +104,7 @@ function InventoryContent() {
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<'balances' | 'movements' | 'reservations' | 'nearexpiry'>('balances');
   const [balances, setBalances] = useState<StockBalance[]>([]);
-  const [products, setProducts] = useState<{ id: string; name: string; price: string; listed: boolean }[]>([]);
-  const [sending, setSending] = useState<{ id: string; name: string; price: string } | null>(null);
+  const [products, setProducts] = useState<{ id: string; name: string; price: string }[]>([]);
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<ApiError | null>(null);
@@ -140,17 +137,6 @@ function InventoryContent() {
   }>>([]);
 
   const canAdjust = useCan('stock.adjust');
-  const canList = useCan('product.update');
-
-  const unlist = async (productId: string) => {
-    setFailure(null);
-    try {
-      await api.put(`/products/${productId}`, { listed: false });
-      await loadData();
-    } catch (err) {
-      if (err instanceof ApiError) setFailure(err);
-    }
-  };
 
   const movementForm = useForm<MovementInput>({
     resolver: zodResolver(recordStockMovementSchema),
@@ -185,7 +171,7 @@ function InventoryContent() {
         api.get('/stock/near-expiry', nearExpiryResponseSchema).catch(() => []),
       ]);
       setBalances(balRes);
-      setProducts((prodRes.data ?? []).map((p) => ({ id: p.id, name: p.name, price: p.price, listed: p.listed })));
+      setProducts((prodRes.data ?? []).map((p) => ({ id: p.id, name: p.name, price: p.price })));
       setMovements(
         movRes.map((m) => ({
           ...m,
@@ -356,14 +342,6 @@ function InventoryContent() {
       </div>
 
       {renderTabContent()}
-
-      {sending && (
-        <SendToMarketplace
-          product={sending}
-          onClose={() => { setSending(null); void loadData(); }}
-          onSent={() => { setSending(null); void loadData(); }}
-        />
-      )}
 
       {movementModal && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
@@ -628,7 +606,6 @@ function InventoryContent() {
                   <th className="px-5 py-3.5 text-right">Available</th>
                   <th className="px-5 py-3.5">Status</th>
                   <th className="px-5 py-3.5">Last Updated</th>
-                  {canList && <th className="px-5 py-3.5">Marketplace</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-rail">
@@ -664,15 +641,6 @@ function InventoryContent() {
                     <td className="whitespace-nowrap px-5 py-3.5 text-xs text-ink-soft">
                       {formatDateTime(b.updatedAt)}
                     </td>
-                    {canList && (
-                      <td className="whitespace-nowrap px-5 py-3.5">
-                        {products.filter((p) => p.id === b.productId).map((p) => p.listed ? (
-                          <Button key={p.id} size="sm" variant="secondary" onClick={() => void unlist(p.id)}>Remove from marketplace</Button>
-                        ) : (
-                          <Button key={p.id} size="sm" onClick={() => setSending(p)}>Send to marketplace</Button>
-                        ))}
-                      </td>
-                    )}
                   </tr>
                 ))}
               </tbody>

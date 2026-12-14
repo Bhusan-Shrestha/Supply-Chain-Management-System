@@ -199,11 +199,14 @@ async function main() {
   const tooMany = await w.post('/orders', { sellerOrganizationId: mOrg, buyerOrganizationId: wOrg, lines: [{ productId: flour.id, quantity: listed.available + 1 }], idempotencyKey: `${key}-s` });
   check('nobody can order more than is left', tooMany.status === 409, String(tooMany.status));
   check('raw materials are not on the marketplace', !market.some((p) => p.sku === 'WHEAT-50KG'));
+  const stockOfFlour = async () => JSON.stringify((await m.get('/stock/balances')).json.filter((b) => b.productId === flour.id).map((b) => [b.onHand, b.reserved, b.available]));
+  const stockBefore = await stockOfFlour();
   status(await m.put(`/products/${flour.id}`, { listed: false }), 200, 'the seller takes a product off the marketplace');
   check('it disappears for buyers', !(await w.get('/reference/marketplace')).json.some((p) => p.id === flour.id));
   const offShelf = await w.post('/orders', { sellerOrganizationId: mOrg, buyerOrganizationId: wOrg, lines: [{ productId: flour.id, quantity: 1 }], idempotencyKey: `${key}-off` });
   check('and cannot be ordered', offShelf.status === 400, String(offShelf.status));
   status(await m.put(`/products/${flour.id}`, { listed: true }), 200, 'and sends it back');
+  check('listing a product does not change its stock', (await stockOfFlour()) === stockBefore, stockBefore);
   const tracked = (await w.get(`/orders/${order.json.id}/tracking`)).json;
   check('tracking shows the order history and shipments', Array.isArray(tracked?.statusHistory) && tracked.statusHistory.length >= 1 && Array.isArray(tracked.shipments));
   status(await r.get(`/orders/${order.json.id}`), 404, 'a third company cannot read it');
@@ -363,7 +366,10 @@ async function main() {
   status(await w.post(`/chat/messages/${r.user.id}`, { body: text, productId: shareable[0]?.id }), 201, 'a message with a product is sent');
   const liveNow = async () => (await r.get('/live')).json;
   const waiting = await liveNow();
-  check('the recipient is told about the new message', waiting.chat.unread > 0 && waiting.chat.text === text && Boolean(waiting.chat.from), JSON.stringify(waiting.chat));
+  check('the recipient is told about the new message', waiting.chat.unread > 0 && waiting.note?.message === text && waiting.note.title.startsWith('New message from'), JSON.stringify(waiting.note));
+  const inbox = async (client) => (await client.get('/notifications?limit=100')).json.data.filter((n) => n.link === `/chat?with=${w.user.id}`);
+  check('the message is in the notifications', (await inbox(r)).some((n) => !n.read && n.message === text));
+  check("nobody else sees that notification", (await inbox(m)).length === 0 && (await inbox(w)).length === 0);
   await w.post(`/chat/messages/${r.user.id}`, { body: 'one more' });
   check('the data version moves when something is written', (await liveNow()).version !== waiting.version);
   await w.post(`/chat/messages/${r.user.id}`, { body: text, productId: shareable[0]?.id });
@@ -372,6 +378,7 @@ async function main() {
   check('the recipient sees it as unread', fresh?.body === text && fresh.unread > 0, JSON.stringify(fresh));
   check('the recipient reads it', ((await r.get(`/chat/messages/${w.user.id}`)).json ?? []).some((x) => x.body === text));
   check('opening it clears the unread count', (await convo()).unread === 0);
+  check('and its notification', (await inbox(r)).every((n) => n.read));
   status(await r.get(`/chat/products/${shareable[0]?.id}`), 200, 'the shared product can be previewed');
   check('a third person sees none of it', !((await m.get(`/chat/messages/${w.user.id}`)).json ?? []).some((x) => x.body === text));
   status(await r.post(`/chat/messages/${r.user.id}`, { body: 'hi' }), 404, 'nobody can message themselves');
@@ -461,7 +468,7 @@ async function main() {
   const chart = (await m.get('/dashboards/organization')).json;
   const days = (chart.data ?? chart).dailyOrders;
   check('dashboard chart has one labelled bar for each of the last 10 days', days.length === 10 && days.every((d) => d.day));
-  const pages = ['/login', '/register', '/register/organization', '/forgot-password', '/dashboard', '/products', '/orders', '/shipments', '/returns', '/claims', '/reports', '/organizations', '/categories', '/batches', '/boms', '/production', '/price-tiers', '/addresses', '/reviews', '/tracking', '/marketplace', '/notifications', '/cart', '/', '/inventory', '/chat', '/account', '/verify-email', '/reset-password'];
+  const pages = ['/login', '/register', '/register/organization', '/forgot-password', '/dashboard', '/products', '/orders', '/shipments', '/returns', '/claims', '/reports', '/organizations', '/categories', '/batches', '/boms', '/production', '/price-tiers', '/addresses', '/reviews', '/tracking', '/marketplace', '/notifications', '/cart', '/', '/inventory', '/listings', '/chat', '/account', '/verify-email', '/reset-password'];
   for (const p of pages) { const res = await new Client('x').raw('GET', p, undefined, { base: BASE, token: null }); check(`page ${p}`, res.status === 200 || (res.status >= 300 && res.status < 400), String(res.status)); }
 
   console.log(`\n${passed} passed, ${failures.length} failed`);
