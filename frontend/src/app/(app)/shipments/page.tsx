@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { z } from 'zod';
 import { ClipboardList, Plus, Search, Truck, X } from 'lucide-react';
@@ -48,6 +49,7 @@ const STATUS_BADGE: Record<string, BadgeTone> = {
 };
 
 function ShipmentsContent() {
+  const router = useRouter();
   const [shipments, setShipments] = useState<Shipment[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -165,14 +167,15 @@ function ShipmentsContent() {
                   <th className="px-5 py-3.5">Tracking #</th>
                   <th className="px-5 py-3.5">Status</th>
                   <th className="px-5 py-3.5">Created</th>
-                  <th className="px-5 py-3.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-rail">
                 {filtered.map((s) => (
-                  <tr key={s.id} className="transition-colors hover:bg-sunken/20">
+                  <tr key={s.id} onClick={() => router.push(`/shipments/${s.id}`)} className="cursor-pointer transition-colors hover:bg-sunken/40">
                     <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-bold text-ink">
-                      {s.id.slice(0, 8)}
+                      <Link href={`/shipments/${s.id}`} onClick={(e) => e.stopPropagation()} className="underline-offset-4 hover:underline">
+                        {s.id.slice(0, 8)}
+                      </Link>
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 font-medium text-ink-soft">
                       {orderLabel(s.orderId)}
@@ -188,14 +191,6 @@ function ShipmentsContent() {
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-xs text-ink-soft">
                       {formatDateTime(s.createdAt)}
-                    </td>
-                    <td className="whitespace-nowrap px-5 py-3.5 text-right">
-                      <Link
-                        href={`/shipments/${s.id}`}
-                        className="text-sm text-signal underline underline-offset-4"
-                      >
-                        Open
-                      </Link>
                     </td>
                   </tr>
                 ))}
