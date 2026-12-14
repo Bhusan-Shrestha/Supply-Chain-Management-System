@@ -4,7 +4,7 @@ import { getMongo } from '../db/mongo.js';
 import { camelizeKeys, camelizeRows } from '../utils/camel.js';
 
 /** A product this user's organization ($2) owns or is allowed to buy. */
-const CAN_SHARE = `(p.organization_id = $2 OR (p.active AND o.verified AND EXISTS (
+const CAN_SHARE = `(p.organization_id = $2 OR (p.active AND p.listed AND o.verified AND EXISTS (
   SELECT 1 FROM organizations buyer
   JOIN trade_rules tr ON tr.buyer_organization_type = buyer.type AND tr.seller_organization_type = o.type AND tr.allowed
   WHERE buyer.id = $2)))`;

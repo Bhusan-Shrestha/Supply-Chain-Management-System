@@ -8,6 +8,7 @@ import { Sidebar } from './sidebar';
 import { ThemeMenu } from './theme-menu';
 import { UserMenu } from './user-menu';
 import { TableLabeler } from './table-labeler';
+import { HeaderBadges } from './header-badges';
 import { NotificationMenu } from './notification-menu';
 import { LiveProvider } from '@/providers/live';
 
@@ -28,7 +29,8 @@ function AppShellInner({ children }: { children: ReactNode }) {
       <div className="min-w-0">
         <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-rail bg-paper/90 px-3 backdrop-blur sm:px-6 lg:px-10">
           <MobileNav user={user} />
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex items-center gap-1 sm:gap-3">
+            <HeaderBadges user={user} />
             <ThemeMenu />
             <NotificationMenu />
             <UserMenu user={user} />

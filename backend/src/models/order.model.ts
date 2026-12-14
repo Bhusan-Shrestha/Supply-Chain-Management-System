@@ -6,7 +6,7 @@ import { getMongo } from '../db/mongo.js';
 import { randomUUID } from 'node:crypto';
 import { camelizeKeys, camelizeRows } from '../utils/camel.js';
 import { logger } from '../utils/logger.js';
-import { notifyOrg, orderStatusNote } from '../services/notify.service.js';
+import { notifyOrderSeller, notifyOrg, orderStatusNote } from '../services/notify.service.js';
 
 /** Nepal standard VAT. */
 const VAT_RATE_PERCENT = 13;
@@ -736,7 +736,7 @@ export const orderModel = {
               ) as unit_price
        FROM products p
        JOIN LATERAL (SELECT quantity FROM unnest($2::uuid[], $3::int[]) WITH ORDINALITY AS t(productId, quantity, ord) WHERE t.productId = p.id LIMIT 1) l ON true
-       WHERE p.id = ANY($1) AND p.organization_id = $4 AND p.active = true`,
+       WHERE p.id = ANY($1) AND p.organization_id = $4 AND p.active AND p.listed`,
       // $1 feeds ANY(), $2/$3 feed unnest(uuid[], int[]), $4 scopes the seller catalog.
       [productIds, productIds, quantities, sellerOrgId],
     );
@@ -852,6 +852,11 @@ export const orderModel = {
        VALUES ($1, $2, $3, 'pending', $4, $5, NOW())`,
       [id, orderId, orgId, input.reason, input.pickupRequested === true],
     );
+    await notifyOrderSeller(orderId, {
+      title: input.pickupRequested === true ? 'Return requested, with pickup' : 'Return requested',
+      message: String(input.reason),
+      link: '/returns',
+    });
     return { id, orderId, status: 'pending', reason: input.reason, pickupRequested: input.pickupRequested === true, createdAt: new Date() };
   },
 };

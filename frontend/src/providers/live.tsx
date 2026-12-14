@@ -10,13 +10,15 @@ const liveSchema = z.object({
   version: z.string(),
   orders: z.number(),
   reviews: z.number(),
+  returns: z.number(),
+  claims: z.number(),
   chat: z.object({ unread: z.number(), id: z.string().nullable(), from: z.string().nullable(), text: z.string().nullable() }),
 });
 
 // shortcut: polling, because the site's proxy does not keep a socket open. 12 of the 300 requests a minute allowed.
 const EVERY_MS = 5000;
 
-const LiveContext = createContext({ version: '', badges: { orders: 0, chat: 0, reviews: 0 } });
+const LiveContext = createContext({ version: '', badges: { orders: 0, chat: 0, reviews: 0, returns: 0, claims: 0 } });
 export const useLive = () => useContext(LiveContext);
 
 /** Reloads a screen's data when something has changed on the server. The first load stays with the screen. */
@@ -68,7 +70,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   }, [toast]);
 
   // Opening a screen counts as having seen what it announced.
-  const section = pathname.startsWith('/orders') ? 'orders' : pathname.startsWith('/reviews') ? 'reviews' : null;
+  const section = (['orders', 'reviews', 'returns', 'claims'] as const).find((s) => pathname.startsWith(`/${s}`)) ?? null;
   const waiting = section ? (live?.[section] ?? 0) : 0;
   useEffect(() => {
     if (section && waiting > 0) void api.post(`/notifications/read-all?section=${section}`, {}).catch(() => undefined);
@@ -78,7 +80,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     <LiveContext.Provider
       value={{
         version: live?.version ?? '',
-        badges: { orders: live?.orders ?? 0, chat: live?.chat.unread ?? 0, reviews: live?.reviews ?? 0 },
+        badges: { orders: live?.orders ?? 0, chat: live?.chat.unread ?? 0, reviews: live?.reviews ?? 0, returns: live?.returns ?? 0, claims: live?.claims ?? 0 },
       }}
     >
       {children}

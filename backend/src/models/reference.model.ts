@@ -41,7 +41,7 @@ export const referenceModel = {
         JOIN organizations buyer ON buyer.id = $1
         JOIN trade_rules tr ON tr.seller_organization_type = o.type
           AND tr.buyer_organization_type = buyer.type AND tr.allowed
-        WHERE p.active = true AND o.verified = true AND o.id <> buyer.id
+        WHERE p.active AND p.listed AND o.verified = true AND o.id <> buyer.id
         ORDER BY p.created_at DESC LIMIT 500`,
       [buyerOrgId],
     );

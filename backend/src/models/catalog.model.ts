@@ -18,6 +18,7 @@ const PRODUCT_COLUMNS: Record<string, string> = {
   itemType: 'item_type',
   manufacturingDate: 'manufacturing_date',
   expiryDate: 'expiry_date',
+  listed: 'listed',
 };
 
 interface ProductRow extends Record<string, unknown> {
@@ -45,7 +46,7 @@ function withPrimaryImage(row: ProductRow) {
 
 const PRODUCT_SELECT = `
   SELECT p.id, p.organization_id, p.category_id, p.sku, p.name, p.description,
-         p.unit, p.price, p.vat_applicable, p.moq, p.active,
+         p.unit, p.price, p.vat_applicable, p.moq, p.active, p.listed,
          p.item_type,
          to_char(p.manufacturing_date, 'YYYY-MM-DD') AS manufacturing_date,
          to_char(p.expiry_date, 'YYYY-MM-DD') AS expiry_date,

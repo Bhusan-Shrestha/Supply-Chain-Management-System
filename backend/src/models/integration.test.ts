@@ -186,8 +186,8 @@ describe('Integration — Order State Machine', () => {
     );
 
     await pool.query(
-      `INSERT INTO products (id, organization_id, sku, name, unit, price, vat_applicable, moq, active, manufacturing_date)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, CURRENT_DATE)`,
+      `INSERT INTO products (id, organization_id, sku, name, unit, price, vat_applicable, moq, active, manufacturing_date, listed)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, CURRENT_DATE, true)`,
       [productId, orgId, 'SKU-001', 'Test Product', 'piece', '10.00', true, 1],
     );
   });
@@ -298,8 +298,8 @@ describe('Integration — Stock and FEFO', () => {
     );
 
     await pool.query(
-      `INSERT INTO products (id, organization_id, sku, name, unit, price, vat_applicable, moq, active, manufacturing_date)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, CURRENT_DATE)`,
+      `INSERT INTO products (id, organization_id, sku, name, unit, price, vat_applicable, moq, active, manufacturing_date, listed)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, CURRENT_DATE, true)`,
       [productId, orgId, 'SKU-002', 'Test Product 2', 'piece', '10.00', true, 1],
     );
   });
@@ -393,8 +393,8 @@ describe('Integration — Concurrency Tests', () => {
       [adminUserId, 'Admin User', 'admin@test.org', 'hash', 'org_admin', orgId, '[]'],
     );
     await pool.query(
-      `INSERT INTO products (id, organization_id, sku, name, unit, price, vat_applicable, moq, active, manufacturing_date)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, CURRENT_DATE)`,
+      `INSERT INTO products (id, organization_id, sku, name, unit, price, vat_applicable, moq, active, manufacturing_date, listed)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, CURRENT_DATE, true)`,
       [productId, orgId, 'SKU-CONC', 'Concurrency Product', 'piece', '10.00', true, 1],
     );
     await pool.query(

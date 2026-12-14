@@ -110,6 +110,13 @@ function CartContent() {
         </Alert>
       )}
 
+      {cart.lines.filter((line) => !products.has(line.productId)).map((line) => (
+        <Alert key={line.productId} tone="warning" className="mb-4">
+          A product in your cart is no longer on the marketplace.{' '}
+          <button type="button" className="underline underline-offset-4" onClick={() => void removeLine(line.productId)}>Remove it</button>
+        </Alert>
+      ))}
+
       {groups.length === 0 ? (
         <EmptyState icon={ShoppingCart} title="Your cart is empty" action={<Button asChild><Link href="/marketplace">Browse the marketplace</Link></Button>}>
           Add products from the marketplace to start an order.

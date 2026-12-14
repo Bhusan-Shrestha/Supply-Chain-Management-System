@@ -38,6 +38,7 @@ const updateProductInput = z.strictObject({
   vatApplicable: z.boolean().optional(),
   moq: z.number().int().min(1).optional(),
   active: z.boolean().optional(),
+  listed: z.boolean().optional(),
   itemType: itemTypeSchema.optional(),
   manufacturingDate: dateSchema.optional(),
   expiryDate: dateSchema.nullable().optional(),
