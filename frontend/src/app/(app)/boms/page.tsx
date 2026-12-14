@@ -18,6 +18,7 @@ import { RequirePermission } from '@/features/auth/guards';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
+import { useLiveRefresh } from '@/providers/live';
 
 const productSchema = z.object({
   id: z.string(),
@@ -84,7 +85,6 @@ function BomsContent() {
   };
 
   const loadData = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       const [bomResult, productResult] = await Promise.all([
@@ -100,6 +100,7 @@ function BomsContent() {
       setLoading(false);
     }
   }, []);
+  useLiveRefresh(loadData);
 
   useEffect(() => {
     void loadData();

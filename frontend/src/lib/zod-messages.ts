@@ -18,8 +18,8 @@ z.config({
       }
       return 'This value is not in the right format';
     }
-    if (issue.code === 'too_small' && issue.origin === 'string' && Number(issue.minimum) <= 1) {
-      return 'This field is required';
+    if (issue.code === 'too_small' && issue.origin === 'string') {
+      return issue.input === '' || Number(issue.minimum) <= 1 ? 'This field is required' : `Enter at least ${String(issue.minimum)} characters`;
     }
     if (issue.code === 'invalid_value') return 'Choose an option';
     if (issue.code === 'invalid_format' && issue.format === 'email') {

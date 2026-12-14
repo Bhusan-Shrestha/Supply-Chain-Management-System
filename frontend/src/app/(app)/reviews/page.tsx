@@ -21,6 +21,7 @@ import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan, useUser } from '@/providers/auth';
 import { useOrderOptions } from '@/features/reference/use-options';
+import { useLiveRefresh } from '@/providers/live';
 
 const reviewsResponseSchema = z.object({
   data: z.array(
@@ -109,7 +110,6 @@ function ReviewsContent() {
   const { errors: rrErrors, isSubmitting: rrIsSubmitting } = rrFormState;
 
   const loadReviews = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       const res = await api.get('/reviews', reviewsResponseSchema);
@@ -122,6 +122,7 @@ function ReviewsContent() {
       setLoading(false);
     }
   }, []);
+  useLiveRefresh(loadReviews);
 
   useEffect(() => {
     void loadReviews();

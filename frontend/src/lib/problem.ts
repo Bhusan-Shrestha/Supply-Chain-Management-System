@@ -12,7 +12,7 @@ const FRIENDLY: Record<string, string> = {
   organization_rejected:
     'This organization was not approved. Contact the platform team for details.',
   organization_suspended: 'This organization is suspended. Contact the platform team.',
-  email_not_verified: 'Verify your email first. We sent you a link when you signed up.',
+  email_not_verified: 'Verify your email first. We emailed you a 6-digit code when you signed up.',
   rate_limited: 'Too many attempts. Wait a moment and try again.',
   network_error: "We can't reach the server. Check your connection and try again.",
   service_unavailable: 'The service is temporarily unavailable. Try again in a few minutes.',

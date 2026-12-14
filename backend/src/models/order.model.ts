@@ -197,6 +197,19 @@ export const orderModel = {
 
 
 
+  /** A copy of where the goods go, taken when the order is placed: the chosen address, or the newest one. */
+  async deliveryAddress(orgId: string, addressId: string | undefined) {
+    const result = await pool.query<{ name: string; address: Record<string, unknown>; district: string | null }>(
+      `SELECT a.name, a.address, d.name AS district
+       FROM addresses a LEFT JOIN reference_districts d ON d.id::text = a.address->>'districtId'
+       WHERE a.organization_id = $1 AND ($2::uuid IS NULL OR a.id = $2)
+       ORDER BY a.created_at DESC LIMIT 1`,
+      [orgId, addressId ?? null],
+    );
+    const row = result.rows[0];
+    return row ? { ...row.address, name: row.name, district: row.district } : null;
+  },
+
   /** Create an order, its lines, its stock reservations and its first history
    * row in one transaction. If any step fails (for example not enough stock),
    * nothing is saved, so a failed request never leaves a phantom order. */
@@ -206,6 +219,7 @@ export const orderModel = {
       sellerOrgId: string; sellerOrgType: string; buyerOrgId: string | null;
       buyerOrgType: string | null; subtotal: string;
       vatAmount: string; total: string; idempotencyKey: string;
+      deliveryAddress?: unknown;
     },
     lines: PricedOrderLine[],
     history: { actorId: string; actorName: string },
@@ -217,11 +231,12 @@ export const orderModel = {
       await client.query(
         `INSERT INTO orders (id, order_number, organization_id, seller_organization_id, seller_organization_type,
           buyer_organization_id, buyer_organization_type, created_by, status,
-          subtotal, vat_amount, total, idempotency_key)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Pending', $9, $10, $11, $12)`,
+          subtotal, vat_amount, total, idempotency_key, delivery_address)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Pending', $9, $10, $11, $12, $13)`,
         [order.id, order.orderNumber, order.orgId, order.sellerOrgId, order.sellerOrgType,
           order.buyerOrgId, order.buyerOrgType, order.createdBy, order.subtotal,
-          order.vatAmount, order.total, order.idempotencyKey],
+          order.vatAmount, order.total, order.idempotencyKey,
+          order.deliveryAddress ? JSON.stringify(order.deliveryAddress) : null],
       );
 
       for (const line of lines) {
@@ -687,7 +702,7 @@ export const orderModel = {
               COALESCE(
                 (SELECT pt.unit_price
                  FROM price_tiers pt
-                 WHERE pt.product_id = p.id AND pt.min_quantity <= l.quantity
+                 WHERE pt.product_id = p.id AND pt.active AND pt.min_quantity <= l.quantity
                  ORDER BY pt.min_quantity DESC
                  LIMIT 1),
                 p.price

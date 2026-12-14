@@ -38,6 +38,7 @@ import { formatDateOnly, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { uploadImage } from '@/lib/upload';
 import { useCan } from '@/providers/auth';
+import { useLiveRefresh } from '@/providers/live';
 
 const productListSchema = z.object({
   id: z.string(),
@@ -169,7 +170,6 @@ function ProductsContent() {
   }, []);
 
   const loadProducts = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       // The API caps a page at 100, so read every page before filtering on the client.
@@ -187,6 +187,7 @@ function ProductsContent() {
       setLoading(false);
     }
   }, []);
+  useLiveRefresh(loadProducts);
 
   useEffect(() => {
     void loadProducts();

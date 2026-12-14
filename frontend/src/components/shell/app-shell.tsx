@@ -9,6 +9,7 @@ import { ThemeMenu } from './theme-menu';
 import { UserMenu } from './user-menu';
 import { TableLabeler } from './table-labeler';
 import { NotificationMenu } from './notification-menu';
+import { LiveProvider } from '@/providers/live';
 
 /** Inner shell that requires authentication — only rendered when signed in. */
 function AppShellInner({ children }: { children: ReactNode }) {
@@ -50,5 +51,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     return <AppSkeleton />;
   }
 
-  return <AppShellInner>{children}</AppShellInner>;
+  return (
+    <LiveProvider>
+      <AppShellInner>{children}</AppShellInner>
+    </LiveProvider>
+  );
 }

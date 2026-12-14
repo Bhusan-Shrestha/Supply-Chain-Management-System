@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { PasswordInput, PasswordRequirements } from '@/components/ui/password-input';
 import { Sheet } from '@/components/ui/sheet';
 import { DeleteAccount } from '@/features/auth/delete-account';
-import { api } from '@/lib/api';
+import { api, publicApi } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { ORG_TYPE_LABEL, ROLE_LABEL } from '@/lib/labels';
 import { ApiError } from '@/lib/problem';
@@ -127,6 +127,21 @@ export default function AccountPage() {
       else setFailure(new ApiError({ status: 0, code: 'unknown', title: 'Unable to update profile' }));
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const [sendingReset, setSendingReset] = useState(false);
+  const sendReset = async () => {
+    if (!user) return;
+    setFailure(null);
+    setSendingReset(true);
+    try {
+      await publicApi.post('/auth/forgot-password', { email: user.email });
+      setSuccess(`We emailed a reset link to ${user.email}. It works once, for one hour.`);
+    } catch (err) {
+      if (err instanceof ApiError) setFailure(err);
+    } finally {
+      setSendingReset(false);
     }
   };
 
@@ -342,7 +357,7 @@ export default function AccountPage() {
                   <h2 className="font-display text-xl text-ink">Change password</h2>
                   <p className="mt-1 text-sm text-ink-soft">
                     Changing your password signs you out of every device. If you signed up with Google,
-                    use “Forgot password” on the sign-in page to set one.
+                    use “Forgot password?” below to set one.
                   </p>
                 </div>
 
@@ -383,6 +398,9 @@ export default function AccountPage() {
                 </Field>
 
                 <div className="flex flex-col-reverse gap-3 border-t border-rail pt-5 sm:flex-row sm:justify-end">
+                  <Button type="button" variant="ghost" className="sm:mr-auto" loading={sendingReset} onClick={() => void sendReset()}>
+                    Forgot password?
+                  </Button>
                   <Button type="button" variant="secondary" onClick={resetPassword}>
                     Cancel
                   </Button>

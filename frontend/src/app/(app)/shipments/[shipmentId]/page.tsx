@@ -15,6 +15,7 @@ import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useOrderOptions } from '@/features/reference/use-options';
+import { useLiveRefresh } from '@/providers/live';
 
 const shipmentSchema = z.object({
   id: z.string(),
@@ -64,7 +65,6 @@ export default function ShipmentDetailPage() {
   const [trackingNumber, setTrackingNumber] = useState('');
 
   const load = useCallback(async () => {
-    setLoading(true);
     setNotFound(null);
     try {
       const res = await api.get(`/shipments/${shipmentId}`, shipmentSchema);
@@ -77,6 +77,7 @@ export default function ShipmentDetailPage() {
       setLoading(false);
     }
   }, [shipmentId]);
+  useLiveRefresh(load);
 
   useEffect(() => {
     void load();

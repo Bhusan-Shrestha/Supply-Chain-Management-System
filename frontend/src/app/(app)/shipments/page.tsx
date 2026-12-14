@@ -20,6 +20,7 @@ import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
 import { useOrderOptions } from '@/features/reference/use-options';
+import { useLiveRefresh } from '@/providers/live';
 
 const shipmentsResponseSchema = z.object({
   data: z.array(
@@ -60,7 +61,6 @@ function ShipmentsContent() {
   const canView = useCan('shipment.view');
   const { orders: orderOptions, byId: orderById, label: orderLabel } = useOrderOptions();
   const loadShipments = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       const res = await api.get(
@@ -75,6 +75,7 @@ function ShipmentsContent() {
       setLoading(false);
     }
   }, [search]);
+  useLiveRefresh(loadShipments);
 
   useEffect(() => {
     void loadShipments();

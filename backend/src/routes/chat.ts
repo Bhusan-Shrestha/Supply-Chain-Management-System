@@ -29,7 +29,7 @@ const messageSchema = z
   .refine((m) => m.body !== '' || m.productId, { message: 'Write a message or add a product', path: ['body'] });
 
 router.get('/chat/people', ...handle(async (req, res) => {
-  res.json(await chatModel.listPeople(req.user!.id, searchText(req.query.search)));
+  res.json(await chatModel.listPeople(req.user!.id, z.string().uuid().parse(req.query.organization)));
 }));
 
 router.get('/chat/conversations', ...handle(async (req, res) => {

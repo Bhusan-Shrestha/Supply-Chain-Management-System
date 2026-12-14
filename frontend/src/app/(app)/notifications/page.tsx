@@ -15,6 +15,7 @@ import { notificationsResponseSchema, type NotificationItem } from '@/features/n
 import { api } from '@/lib/api';
 import { formatDateTime, timeAgo } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
+import { useLiveRefresh } from '@/providers/live';
 
 function NotificationsContent() {
   const [items, setItems] = useState<NotificationItem[]>([]);
@@ -32,6 +33,7 @@ function NotificationsContent() {
       setLoading(false);
     }
   }, []);
+  useLiveRefresh(load);
 
   useEffect(() => {
     void load();

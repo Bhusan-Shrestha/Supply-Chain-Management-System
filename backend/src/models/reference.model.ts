@@ -25,8 +25,12 @@ export const referenceModel = {
     const result = await pool.query(
       `SELECT p.id, p.sku, p.name, p.unit, p.price, p.moq, p.vat_applicable,
                p.organization_id, p.item_type, p.expiry_date,
-               o.name AS organization_name, o.type AS organization_type
+               o.name AS organization_name, o.type AS organization_type,
+               COALESCE(sb.available, 0) AS available,
+               COALESCE((SELECT json_agg(json_build_object('minQuantity', pt.min_quantity, 'unitPrice', pt.unit_price) ORDER BY pt.min_quantity)
+                         FROM price_tiers pt WHERE pt.product_id = p.id AND pt.active), '[]') AS tiers
         FROM products p
+        LEFT JOIN stock_balances sb ON sb.product_id = p.id
         JOIN organizations o ON p.organization_id = o.id
         JOIN organizations buyer ON buyer.id = $1
         JOIN trade_rules tr ON tr.seller_organization_type = o.type

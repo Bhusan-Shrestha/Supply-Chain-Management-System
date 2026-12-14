@@ -22,6 +22,7 @@ import { formatDateOnly, formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { uploadImage } from '@/lib/upload';
 import { useCan } from '@/providers/auth';
+import { useLiveRefresh } from '@/providers/live';
 
 const productResponseSchema = z.object({
   id: z.string(),
@@ -84,7 +85,6 @@ function ProductDetailContent() {
   const canUpdate = useCan('product.update');
 
   const loadProduct = useCallback(async () => {
-    setLoading(true);
     setFailure(null);
     try {
       const [productResult, imageResult] = await Promise.all([
@@ -100,6 +100,7 @@ function ProductDetailContent() {
       setLoading(false);
     }
   }, [productId]);
+  useLiveRefresh(loadProduct);
 
   useEffect(() => {
     void loadProduct();

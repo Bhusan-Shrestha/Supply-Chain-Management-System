@@ -79,7 +79,8 @@ export function OrganizationRegisterForm() {
       },
       admin: { name: '', email: '', mobile: '', password: '', confirmPassword: '' },
     },
-    mode: 'onTouched',
+    // Nothing is judged before the first submit: empty boxes then each say “<label> is required”.
+    mode: 'onSubmit',
   });
   const { register, handleSubmit, setValue, setError, watch, formState } = form;
   const { errors, isSubmitting } = formState;
@@ -149,19 +150,26 @@ export function OrganizationRegisterForm() {
             <p className="mt-3 text-ink-soft">
               Your organization registration was received, but we could not send the confirmation
               email to <strong className="text-ink">{done.email}</strong>. Please request a new
-              verification email below.
+              code below.
             </p>
             <ResendVerifyEmail email={done.email} />
           </>
         ) : (
           <p className="mt-3 text-ink-soft">
-            We sent a verification link to the administrator&apos;s email. Open it to verify your
-            account, then sign in.
+            We emailed a 6-digit code to <strong className="text-ink">{done.email}</strong>. Enter it to
+            verify your account, then sign in. The code lasts one hour.
           </p>
         )}
-        <Button asChild size="lg" className="mt-6">
-          <Link href="/login">Back to sign in</Link>
-        </Button>
+        <div className="mt-6 flex flex-wrap gap-3">
+          {!googleCredential && (
+            <Button asChild size="lg">
+              <Link href={`/verify-email?email=${encodeURIComponent(done.email)}`}>Enter the code</Link>
+            </Button>
+          )}
+          <Button asChild size="lg" variant={googleCredential ? 'primary' : 'secondary'}>
+            <Link href="/login">Back to sign in</Link>
+          </Button>
+        </div>
       </div>
     );
   }
@@ -224,6 +232,8 @@ export function OrganizationRegisterForm() {
                   <input
                     type="radio"
                     value={type}
+                    required
+                    data-label="Organization type"
                     className="mt-1 size-4 accent-[var(--spruce)] dark:accent-[var(--signal)]"
                     {...register('organization.type')}
                   />
@@ -281,7 +291,7 @@ export function OrganizationRegisterForm() {
                   autoComplete="address-level1"
                   value={watch('organization.address.province') || ''}
                   onValueChange={(value) => {
-                    setValue('organization.address.province', value as typeof PROVINCES[number]);
+                    setValue('organization.address.province', value as typeof PROVINCES[number], { shouldValidate: formState.isSubmitted });
                     setValue('organization.address.districtId', EMPTY);
                     setValue('organization.address.localLevelId', EMPTY);
                     setValue('organization.address.ward', EMPTY);
@@ -301,10 +311,10 @@ export function OrganizationRegisterForm() {
               {(c) => (
                 <Select
                   {...c}
-                  disabled={!districts.data || districts.isFetching}
+                  disabled={districts.isFetching}
                   value={watch('organization.address.districtId') || ''}
                   onValueChange={(value) => {
-                    setValue('organization.address.districtId', value);
+                    setValue('organization.address.districtId', value, { shouldValidate: formState.isSubmitted });
                     setValue('organization.address.localLevelId', EMPTY);
                     setValue('organization.address.ward', EMPTY);
                   }}
@@ -488,7 +498,7 @@ function blankToUndefined(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value : undefined;
 }
 
-/** Small form to re-request a verification email for an address. */
+/** Small form to re-request a verification code for an address. */
 function ResendVerifyEmail({ email }: { email: string }) {
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -502,7 +512,7 @@ function ResendVerifyEmail({ email }: { email: string }) {
       await publicApi.post('/auth/request-verify-email', { email });
       setSent(true);
     } catch (error) {
-      setErr(error instanceof ApiError ? error.userMessage : 'Could not resend verification email.');
+      setErr(error instanceof ApiError ? error.userMessage : 'Could not send a new code.');
     } finally {
       setSending(false);
     }
@@ -511,7 +521,7 @@ function ResendVerifyEmail({ email }: { email: string }) {
   if (sent) {
     return (
       <p className="mt-4 text-sm text-ok">
-        A new verification email has been sent to <strong className="text-ink">{email}</strong>.
+        A new code has been sent to <strong className="text-ink">{email}</strong>.
       </p>
     );
   }
@@ -525,7 +535,7 @@ function ResendVerifyEmail({ email }: { email: string }) {
       )}
       <form onSubmit={onSubmit} className="mt-4 space-y-2" noValidate>
         <Button type="submit" size="sm" loading={sending} disabled={sending}>
-          {sending ? 'Sending…' : 'Resend verification email'}
+          {sending ? 'Sending…' : 'Send a new code'}
         </Button>
       </form>
     </>

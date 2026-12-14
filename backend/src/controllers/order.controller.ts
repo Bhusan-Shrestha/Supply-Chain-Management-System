@@ -45,10 +45,11 @@ export const orderController = {
   async create(req: Request, res: Response) {
     const user = req.user;
     const {
-      sellerOrganizationId, buyerOrganizationId, lines, idempotencyKey,
+      sellerOrganizationId, buyerOrganizationId, lines, idempotencyKey, deliveryAddressId,
     } = z.strictObject({
       sellerOrganizationId: z.string().uuid(),
       buyerOrganizationId: z.string().uuid().nullable().optional(),
+      deliveryAddressId: z.string().uuid().optional(),
       lines: z.array(z.strictObject({
         productId: z.string().uuid(), quantity: z.number().int().min(1).max(1_000_000),
       })).min(1).max(100).refine(
@@ -97,6 +98,15 @@ export const orderController = {
     await orderModel.validateTrade(sellerOrganizationType, buyerOrganizationType);
     const pricedOrder = await orderModel.priceOrderLines(sellerOrganizationId, lines);
 
+    const deliveryAddress = buyerOrgId
+      ? await orderModel.deliveryAddress(buyerOrgId, deliveryAddressId)
+      : null;
+    if (buyerOrgId && !deliveryAddress) {
+      throw Object.assign(new Error('Add a delivery address before placing an order'), {
+        statusCode: 400, isOperational: true, code: 'address_required',
+      });
+    }
+
     const id = crypto.randomUUID();
     const orderNumber = await orderModel.nextOrderNumber();
     const orgId = buyerOrgId ?? sellerOrganizationId;
@@ -108,7 +118,7 @@ export const orderController = {
         sellerOrgId: sellerOrganizationId, sellerOrgType: sellerOrganizationType,
         buyerOrgId, buyerOrgType: buyerOrganizationType,
         subtotal: pricedOrder.subtotal, vatAmount: pricedOrder.vatAmount,
-        total: pricedOrder.total, idempotencyKey,
+        total: pricedOrder.total, idempotencyKey, deliveryAddress,
       },
       pricedOrder.lines,
       { actorId: user.id, actorName: user.email },

@@ -11,7 +11,7 @@ const CAN_SHARE = `(p.organization_id = $2 OR (p.active AND o.verified AND EXIST
 
 const PRODUCT_COLUMNS = `p.id, p.sku, p.name, p.unit, p.price, p.moq, p.description, p.item_type,
   p.manufacturing_date::text AS manufacturing_date, p.expiry_date::text AS expiry_date,
-  o.name AS organization_name, o.type AS organization_type`;
+  o.name AS organization_name, o.type AS organization_type, p.organization_id`;
 
 /** Messages live in MongoDB; people and products stay in PostgreSQL. */
 interface ChatMessage {
@@ -27,17 +27,28 @@ const messages = () => getMongo().collection<ChatMessage>('messages');
 const toMessage = ({ _id, senderId, body, productId, createdAt }: ChatMessage) => ({ id: _id, senderId, body, productId, createdAt });
 
 export const chatModel = {
-  /** Everyone who can be messaged. Emails and phone numbers are not exposed. */
-  async listPeople(userId: string, search: string) {
+  /** Who to message at a company. Emails and phone numbers are not exposed. */
+  async listPeople(userId: string, organizationId: string) {
     const result = await pool.query(
       `SELECT u.id, u.name, o.name AS organization_name, o.type AS organization_type
-       FROM users u LEFT JOIN organizations o ON o.id = u.organization_id
-       WHERE u.id <> $1 AND u.active AND u.verified
-         AND ($2 = '' OR strpos(lower(u.name), lower($2)) > 0 OR strpos(lower(COALESCE(o.name, '')), lower($2)) > 0)
-       ORDER BY o.name, u.name LIMIT 100`,
-      [userId, search],
+       FROM users u JOIN organizations o ON o.id = u.organization_id
+       WHERE u.id <> $1 AND u.organization_id = $2 AND u.active AND u.verified
+       ORDER BY u.created_at LIMIT 20`,
+      [userId, organizationId],
     );
     return camelizeRows(result.rows);
+  },
+
+  /** How many messages wait for this person, and who sent the newest one. */
+  async unread(userId: string) {
+    const waiting = { recipientId: userId, readAt: null };
+    const [count, latest] = await Promise.all([
+      messages().countDocuments(waiting),
+      messages().find(waiting).sort({ createdAt: -1 }).limit(1).next(),
+    ]);
+    if (!latest) return { unread: 0, id: null, from: null, text: null };
+    const sender = await pool.query<{ name: string }>('SELECT name FROM users WHERE id = $1', [latest.senderId]);
+    return { unread: count, id: latest._id, from: sender.rows[0]?.name ?? 'Someone', text: latest.body || 'Shared a product' };
   },
 
   async listConversations(userId: string) {

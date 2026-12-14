@@ -6,15 +6,19 @@ import { useState } from 'react';
 import type { SessionUser } from '@scms/schemas';
 import { Button } from '@/components/ui/button';
 import { Sidebar } from './sidebar';
+import { useLive } from '@/providers/live';
 
 /** The sidebar as a drawer on small screens. Radix handles focus trapping and Escape. */
 export function MobileNav({ user }: { user: SessionUser }) {
   const [open, setOpen] = useState(false);
+  const { orders, chat, reviews } = useLive().badges;
+  const unseen = orders + chat + reviews;
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
-        <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu">
+        <Button variant="ghost" size="icon" className="relative lg:hidden" aria-label={unseen ? `Open menu, ${unseen} unseen` : 'Open menu'}>
           <Menu className="size-5" aria-hidden />
+          {unseen > 0 && <span aria-hidden className="absolute right-1.5 top-1.5 size-2.5 rounded-full bg-danger" />}
         </Button>
       </Dialog.Trigger>
       <Dialog.Portal>
