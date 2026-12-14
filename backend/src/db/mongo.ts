@@ -1,12 +1,13 @@
 // eslint-disable-file @typescript-eslint/no-unsafe-member-access @typescript-eslint/no-unsafe-assignment @typescript-eslint/no-unsafe-argument @typescript-eslint/no-explicit-any @typescript-eslint/no-unsafe-return @typescript-eslint/no-unsafe-call no-restricted-properties
 
 import { MongoClient, type Db } from 'mongodb';
+import { logger } from '../utils/logger.js';
 
 let client: MongoClient | null = null;
 let db: Db | null = null;
 let reconnecting = false;
 
-const MAX_RETRIES = 10;
+const MAX_RETRIES = 5; // about 3 minutes, so a deploy fails with a reason instead of hanging
 const BASE_DELAY_MS = 1000;
 
 async function sleep(ms: number): Promise<void> {
@@ -19,6 +20,10 @@ async function connectWithRetry(url: string, attempt = 1): Promise<MongoClient> 
     await client.connect();
     return client;
   } catch (err) {
+    logger.warn(
+      { event: 'mongo.connect_failed', attempt, of: MAX_RETRIES, error: String(err) },
+      'Cannot reach MongoDB. On Atlas, check Network Access allows 0.0.0.0/0',
+    );
     if (attempt >= MAX_RETRIES) {
       throw err;
     }
