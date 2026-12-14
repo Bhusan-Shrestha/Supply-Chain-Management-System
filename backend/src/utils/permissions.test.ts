@@ -16,7 +16,8 @@ describe('permissions by organization type', () => {
 
   it('lets retailers buy, receive and adjust stock but never sell', () => {
     const got = permissionsForOrgType('retailer', all);
-    for (const denied of ['product.create', 'order.approve', 'shipment.dispatch', 'return.decide']) {
+    expect(got).toEqual(expect.arrayContaining(['product.create', 'product.update', 'product.delete']));
+    for (const denied of ['batch.manage', 'order.approve', 'shipment.dispatch', 'return.decide']) {
       expect(got).not.toContain(denied);
     }
     for (const kept of ['order.create', 'order.receive', 'shipment.deliver', 'stock.adjust', 'return.request']) {

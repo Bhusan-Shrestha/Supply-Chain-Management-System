@@ -119,7 +119,7 @@ function BatchesContent() {
   }, [batches, search]);
 
   const removeBatch = async (id: string, number: string) => {
-    if (!window.confirm(`Delete batch ${number}? Its stock is taken back out.`)) return;
+    if (!window.confirm(`Remove batch ${number}? Its stock is taken back out.`)) return;
     try {
       await api.delete(`/batches/${id}`);
       await loadBatches();
@@ -193,7 +193,7 @@ function BatchesContent() {
         <div className="rounded-sm border border-rail bg-surface divide-y divide-rail">
           {filtered.map((batch) => (
             <div key={batch.id} className="p-4">
-              <div className="flex items-start justify-between gap-3 mb-2">
+              <div className="flex flex-wrap items-start justify-between gap-3 mb-2">
                 <ProductThumb productId={batch.productId} />
                 <div className="flex-1">
                   <span className="font-medium text-ink">{batch.batchNumber}</span>
@@ -214,7 +214,7 @@ function BatchesContent() {
                 )}
                 {canCreate && batch.initialQuantity === batch.remainingQuantity && (
                   <Button size="sm" variant="danger" onClick={() => void removeBatch(batch.id, batch.batchNumber)}>
-                    <Trash2 className="mr-1 size-3" /> Delete
+                    <Trash2 className="mr-1 size-3" /> Remove
                   </Button>
                 )}
               </div>
