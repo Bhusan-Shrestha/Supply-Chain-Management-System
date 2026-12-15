@@ -40,17 +40,24 @@ export function assistantTools(user: Actor): ToolSet {
   const scope = { orderLimit: 10 };
   return {
     listOrders: tool({
-      description: 'List this organization\'s orders, newest first (orders it placed and orders it received).',
-      inputSchema: z.object({ status: z.enum(['Pending', 'Approved', 'Rejected', 'Cancelled', 'Processing', 'Shipped', 'Received', 'Completed']).optional() }),
-      execute: async ({ status }) => {
-        const { data } = await orderModel.listOrders('', orgId, user.id, status, scope.orderLimit, 0);
-        return (data as Record<string, any>[]).map((o) => ({
+      description: 'List this organization\'s orders, newest first (orders it placed and orders it received). "status" is the order stage; "paymentStatus" is whether it is paid. They are different: "paid orders" means paymentStatus paid, never a status.',
+      inputSchema: z.object({
+        status: z.enum(['Pending', 'Approved', 'Rejected', 'Cancelled', 'Processing', 'Shipped', 'Received', 'Completed']).optional(),
+        paymentStatus: z.enum(['awaiting', 'unpaid', 'partial', 'paid', 'refunded']).optional(),
+      }),
+      execute: async ({ status, paymentStatus }) => {
+        // The model has no payment filter, so read a wider page and filter here; totalMatching then counts within that page only when a payment filter is used.
+        const page = await orderModel.listOrders('', orgId, user.id, status, paymentStatus ? 100 : scope.orderLimit, 0);
+        const rows = (page.data as Record<string, any>[]).filter((o) => !paymentStatus || o.paymentStatus === paymentStatus);
+        const data = rows.slice(0, scope.orderLimit), meta = { total: paymentStatus ? rows.length : page.meta.total };
+        // totalMatching is the real count: the list itself is only the newest few.
+        return { totalMatching: meta.total, showing: data.length, orders: data.map((o) => ({
           orderNumber: o.orderNumber, status: o.status, total: o.total, createdAt: o.createdAt,
           seller: o.sellerOrganizationName, buyer: o.buyerOrganizationName,
           direction: o.sellerOrganizationId === orgId ? 'received from a buyer' : 'placed with a supplier',
           paymentMethod: o.paymentMethod, paymentStatus: o.paymentStatus, dueDate: o.dueDate,
           items: (o.lines as Record<string, any>[]).map((l) => `${l.quantity} x ${l.name}`),
-        }));
+        })) };
       },
     }),
     orderCounts: tool({
@@ -58,14 +65,13 @@ export function assistantTools(user: Actor): ToolSet {
       inputSchema: z.object({}),
       // Ready-made totals: a fast model adds up rows of a grouped table wrongly.
       execute: async () => {
-        const byStatus = await pool.query<{ k: string; n: number }>(
-          `SELECT status AS k, COUNT(*)::int AS n FROM orders
-           WHERE organization_id = $1 OR buyer_organization_id = $1 OR (seller_organization_id = $1 AND ${RELEASED_TO_SELLER}) GROUP BY status`, [orgId]);
-        const byPayment = await pool.query<{ k: string; n: number }>(
-          `SELECT payment_status AS k, COUNT(*)::int AS n FROM orders
-           WHERE organization_id = $1 OR buyer_organization_id = $1 OR (seller_organization_id = $1 AND ${RELEASED_TO_SELLER}) GROUP BY payment_status`, [orgId]);
-        const obj = (rows: { k: string; n: number }[]) => Object.fromEntries(rows.map((r) => [r.k, r.n]));
-        return { total: byStatus.rows.reduce((sum, r) => sum + r.n, 0), byStatus: obj(byStatus.rows), byPaymentStatus: obj(byPayment.rows) };
+        const { rows } = await pool.query<{ status: string; pay: string; n: number }>(
+          `SELECT status, payment_status AS pay, COUNT(*)::int AS n FROM orders
+           WHERE organization_id = $1 OR buyer_organization_id = $1 OR (seller_organization_id = $1 AND ${RELEASED_TO_SELLER}) GROUP BY status, payment_status`, [orgId]);
+        const add = (o: Record<string, number>, k: string, n: number) => { o[k] = (o[k] ?? 0) + n; };
+        const byStatus: Record<string, number> = {}, byPaymentStatus: Record<string, number> = {}, byBoth: Record<string, number> = {};
+        for (const r of rows) { add(byStatus, r.status, r.n); add(byPaymentStatus, r.pay, r.n); byBoth[`${r.status} + ${r.pay}`] = r.n; }
+        return { total: rows.reduce((sum, r) => sum + r.n, 0), byStatus, byPaymentStatus, byStatusAndPaymentStatus: byBoth };
       },
     }),
     getOrder: tool({
@@ -88,15 +94,32 @@ export function assistantTools(user: Actor): ToolSet {
       },
     }),
     listMyProducts: tool({
-      description: 'This organization\'s own products with price and current stock. Optional search by name or SKU.',
-      inputSchema: z.object({ search: z.string().max(80).optional() }),
-      execute: async ({ search }) => (await pool.query(
+      description: 'This organization\'s own products with price and current stock. Optional search by name or SKU. For "low on stock" pass maxAvailable (10 unless the user names a number); the lowest stock comes first.',
+      inputSchema: z.object({ search: z.string().max(80).optional(), maxAvailable: z.number().int().min(0).optional() }),
+      execute: async ({ search, maxAvailable }) => (await pool.query(
         `SELECT p.sku, p.name, p.unit, p.price, p.moq, p.active, COALESCE(SUM(sb.on_hand), 0)::int AS "onHand",
                 COALESCE(SUM(sb.available), 0)::int AS available
          FROM products p LEFT JOIN stock_balances sb ON sb.product_id = p.id
          WHERE p.organization_id = $1 AND ($2::text IS NULL OR p.name ILIKE $2 OR p.sku ILIKE $2)
-         GROUP BY p.id ORDER BY p.name LIMIT 25`,
-        [orgId, search ? `%${search}%` : null])).rows,
+         GROUP BY p.id HAVING $3::int IS NULL OR COALESCE(SUM(sb.available), 0) <= $3
+         ORDER BY CASE WHEN $3::int IS NULL THEN 0 ELSE COALESCE(SUM(sb.available), 0) END, p.name LIMIT 25`,
+        [orgId, search ? `%${search}%` : null, maxAvailable ?? null])).rows,
+    }),
+    topPartners: tool({
+      description: 'Which suppliers this organization buys from and which buyers it sells to, ranked by money, with order counts. Use for "who do I buy from or sell to most", "how much did I spend or earn". Cancelled and rejected orders are left out.',
+      inputSchema: z.object({}),
+      execute: async () => {
+        const side = async (mine: 'buyer_organization_id' | 'seller_organization_id', other: 'seller_organization_id' | 'buyer_organization_id', released: string) => (await pool.query(
+          `SELECT org.name AS company, COUNT(*)::int AS orders, ROUND(SUM(NULLIF(o.total, '')::numeric), 2)::float AS "totalRs"
+           FROM orders o JOIN organizations org ON org.id = o.${other}
+           WHERE o.${mine} = $1 AND o.status NOT IN ('Cancelled', 'Rejected') ${released}
+           GROUP BY org.name ORDER BY "totalRs" DESC NULLS LAST LIMIT 5`, [orgId])).rows;
+        const [suppliers, buyers] = await Promise.all([
+          side('buyer_organization_id', 'seller_organization_id', ''),
+          side('seller_organization_id', 'buyer_organization_id', `AND o.${RELEASED_TO_SELLER}`),
+        ]);
+        return { topSuppliers: suppliers, topBuyers: buyers };
+      },
     }),
     myCredit: tool({
       description: 'Credit this organization offers its buyers (days to pay the second half), what it owes suppliers and what buyers owe it, with payment record.',
@@ -120,7 +143,7 @@ const systemPrompt = async (user: Actor) => {
   return [
     `You are the assistant inside SCMS, a supply chain app for Nepali manufacturers, wholesalers and retailers. Today is ${new Date().toISOString().slice(0, 10)}. Money is in Nepali rupees (Rs).`,
     `You are talking to ${user.email} of ${org?.name ?? 'an organization'} (${org?.type ?? 'unknown'}).`,
-    'Pick tools by question: how many or totals -> orderCounts; newest, latest, recent or a list of orders -> listOrders; one order\'s details -> getOrder; products or stock -> listMyProducts; credit, what is owed or due -> myCredit. Call every tool you need before you answer.',
+    'Pick tools by question: how many or totals -> orderCounts; newest, latest, recent or a list of orders -> listOrders; one order\'s details -> getOrder; products, stock or low stock -> listMyProducts; who I buy from or sell to most, money spent or earned -> topPartners; credit, what is owed or due -> myCredit. Call every tool you need before you answer.',
     'You can only read, with the tools you have. You cannot place, change, pay or cancel anything; tell the user which page of the app does that.',
     'Answer only from tool results about this user\'s own organization. If a tool returns nothing or an error, say you could not find it. Never guess numbers or order IDs. Earlier messages in this chat may be out of date, so look the data up again.',
     'You have no access to any other organization\'s data. If asked about other companies, other users, or anything outside this organization, say that you can only help with this organization\'s own orders, products, stock and credit.',
@@ -143,8 +166,8 @@ export const assistant = {
 
   async ask(user: Actor, text: string) {
     if (!config.GEMINI_API_KEY && !config.NVIDIA_API_KEY) throw fail(503, 'The assistant is not configured yet', 'assistant_not_configured');
-    const past = (await assistant.messages(user.id)).slice(-12).map(({ role, content }) => ({ role, content }));
-    const system = await systemPrompt(user);
+    const [saved, system] = await Promise.all([assistant.messages(user.id), systemPrompt(user)]);
+    const past = saved.slice(-6).map(({ role, content }) => ({ role, content })); // fewer old turns = fewer tokens = faster
     const tools = assistantTools(user);
     const models = chatModels();
     const started = Date.now();
