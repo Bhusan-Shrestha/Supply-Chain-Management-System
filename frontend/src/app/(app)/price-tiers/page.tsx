@@ -8,17 +8,18 @@ import { Edit2, Percent, Plus, Search, Trash2, X } from 'lucide-react';
 import { createPriceTierSchema, type PriceTier } from '@scms/schemas';
 import { PageHeader } from '@/components/shell/page-header';
 import { ProductThumb } from '@/components/product-thumb';
+import { StockBadge, useStock } from '@/components/stock-badge';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
+import { confirmAction } from '@/components/ui/confirm';
 import { api } from '@/lib/api';
-import { formatNpr } from '@/lib/format';
+import { formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
 import { useLiveRefresh } from '@/providers/live';
@@ -61,6 +62,7 @@ function PriceTiersContent() {
   const canUpdate = useCan('product.update');
   const canDelete = useCan('product.delete');
   const [editingId, setEditingId] = useState<string | null>(null);
+  const stock = useStock();
 
   const form = useForm<FormInput>({
     resolver: zodResolver(createPriceTierSchema),
@@ -150,7 +152,7 @@ function PriceTiersContent() {
   };
 
   const remove = async (pt: PriceTier) => {
-    if (!window.confirm(`Remove the ${pt.minQuantity}+ price tier for ${productName(pt.productId)}?`)) return;
+    if (!(await confirmAction({ title: `Delete the ${pt.minQuantity}+ price tier?`, message: `Buyers of ${productName(pt.productId)} will no longer get this price.`, action: 'Delete' }))) return;
     try {
       await api.delete(`/price-tiers/${pt.id}`);
       await loadPriceTiers();
@@ -216,7 +218,7 @@ function PriceTiersContent() {
                   <th className="px-5 py-3.5">Product</th>
                   <th className="px-5 py-3.5 text-right">Min Qty</th>
                   <th className="px-5 py-3.5 text-right">Unit Price</th>
-                  <th className="px-5 py-3.5">State</th>
+                  <th className="px-5 py-3.5">Stock</th>
                   <th className="px-5 py-3.5">Created</th>
                   <th className="px-5 py-3.5 text-right">Action</th>
                 </tr>
@@ -242,10 +244,10 @@ function PriceTiersContent() {
                       {formatNpr(pt.unitPrice)}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5">
-                      {pt.active ? <Badge tone="ok" dot>Active</Badge> : <Badge tone="neutral">Inactive</Badge>}
+                      <StockBadge stock={stock} productId={pt.productId} active={pt.active} />
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-xs text-ink-soft">
-                      {new Date(pt.createdAt).toLocaleDateString()}
+                      {formatDateTime(pt.createdAt)}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-right">
                       <div className="flex justify-end gap-2">
@@ -256,7 +258,7 @@ function PriceTiersContent() {
                         )}
                         {canDelete && (
                           <Button size="sm" variant="danger" onClick={() => void remove(pt)}>
-                            <Trash2 className="mr-1 size-3" /> Remove
+                            <Trash2 className="mr-1 size-3" /> Delete
                           </Button>
                         )}
                       </div>
