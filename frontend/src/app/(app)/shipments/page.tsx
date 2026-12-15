@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { z } from 'zod';
+import { uuidSchema } from '@scms/schemas';
 import { ClipboardList, Plus, Search, Truck, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
@@ -37,7 +38,7 @@ const shipmentsResponseSchema = z.object({
 });
 
 const createShipmentSchema = z.object({
-  orderId: z.string().uuid(),
+  orderId: uuidSchema,
 });
 
 type Shipment = z.infer<typeof shipmentsResponseSchema>['data'][number];
@@ -191,7 +192,7 @@ function ShipmentsContent() {
                       {s.trackingNumber || '—'}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5">
-                      <Badge tone={STATUS_BADGE[s.status] ?? 'neutral'}>{s.status}</Badge>
+                      <Badge tone={STATUS_BADGE[s.status] ?? 'neutral'}><span className="capitalize">{s.status}</span></Badge>
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-xs text-ink-soft">
                       {formatDateTime(s.createdAt)}

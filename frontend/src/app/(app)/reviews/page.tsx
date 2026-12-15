@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
+import { uuidSchema } from '@scms/schemas';
 import { MessageSquare, Star, Plus, Send, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { ProductThumb } from '@/components/product-thumb';
@@ -44,8 +45,8 @@ const reviewsResponseSchema = z.object({
 type Review = z.infer<typeof reviewsResponseSchema>['data'][number];
 
 const createReviewSchema = z.object({
-  productId: z.string().uuid(),
-  orderId: z.string().uuid().optional(),
+  productId: uuidSchema,
+  orderId: uuidSchema.optional(),
   reviewerName: z.string().min(2).max(120),
   rating: z.number().int().min(1).max(5),
   comment: z.string().max(1000).optional(),

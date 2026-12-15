@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
+import { uuidSchema } from '@scms/schemas';
 import { Factory, Plus, Search, Trash2, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { ProductThumb } from '@/components/product-thumb';
@@ -72,12 +73,12 @@ const batchesResponseSchema = z.array(
 );
 
 const createBomSchema = z.object({
-  finishedProductId: z.string().uuid(),
+  finishedProductId: uuidSchema,
   version: z.string().trim().min(1).max(50),
   lines: z
     .array(
       z.object({
-        componentProductId: z.string().uuid(),
+        componentProductId: uuidSchema,
         quantity: z.number().int().positive(),
       }),
     )
@@ -85,7 +86,7 @@ const createBomSchema = z.object({
 });
 
 const createProductionSchema = z.object({
-  bomId: z.string().uuid(),
+  bomId: uuidSchema,
   outputQuantity: z.number().int().positive(),
   wastage: z.number().int().nonnegative().default(0),
 });
@@ -288,7 +289,7 @@ function ProductionContent() {
           />
         </div>
         <p className="text-xs text-ink-soft">
-          {filteredBoms.length} BOM &middot; {filteredProduction.length} production run
+          {filteredBoms.length} BOM &middot; {filteredProduction.length} production {filteredProduction.length === 1 ? 'run' : 'runs'}
         </p>
       </div>
 

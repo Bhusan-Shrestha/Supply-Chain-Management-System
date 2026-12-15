@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
+import { uuidSchema } from '@scms/schemas';
 import { ArrowLeft, ClipboardList, RefreshCw, Search, Undo2, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
@@ -34,7 +35,7 @@ const returnsResponseSchema = z.array(
 );
 
 const createReturnSchema = z.object({
-  orderId: z.string().uuid().optional(),
+  orderId: uuidSchema.optional(),
   reason: z.string().min(2).max(500),
   pickupRequested: z.boolean().default(false),
 });

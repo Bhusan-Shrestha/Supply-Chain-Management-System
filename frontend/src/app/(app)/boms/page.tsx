@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
+import { confirmAction } from '@/components/ui/confirm';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
@@ -75,7 +76,7 @@ function BomsContent() {
   const [lines, setLines] = useState<DraftLine[]>([{ componentProductId: '', quantity: '1' }]);
 
   const removeBom = async (id: string) => {
-    if (!window.confirm('Remove this bill of materials?')) return;
+    if (!(await confirmAction({ title: 'Delete this bill of materials?', message: 'This cannot be undone.', action: 'Delete' }))) return;
     try {
       await api.delete(`/boms/${id}`);
       await loadData();
@@ -352,7 +353,7 @@ function BomsContent() {
                     </td>
                     <td className="whitespace-nowrap px-5 py-4 text-right">
                       <Button size="sm" variant="danger" onClick={() => void removeBom(bom.id)}>
-                        <Trash2 className="size-3.5" aria-hidden /> Remove
+                        <Trash2 className="size-3.5" aria-hidden /> Delete
                       </Button>
                     </td>
                   </tr>

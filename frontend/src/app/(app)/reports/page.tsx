@@ -15,6 +15,7 @@ import { Field } from '@/components/ui/field';
 import { Select } from '@/components/ui/select';
 import { Sheet, SheetBody, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
+import { confirmAction } from '@/components/ui/confirm';
 import { api, downloadFile } from '@/lib/api';
 import { formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
@@ -136,7 +137,7 @@ function ReportsContent() {
   };
 
   const remove = async (job: ExportJob) => {
-    if (!window.confirm('Remove this report file?')) return;
+    if (!(await confirmAction({ title: 'Delete this report file?', action: 'Delete' }))) return;
     setBusyId(job.id);
     try {
       await api.delete(`/exports/${job.id}`);
@@ -242,7 +243,7 @@ function ReportsContent() {
                             </Button>
                           )}
                           <Button size="sm" variant="danger" disabled={busyId === job.id} onClick={() => void remove(job)}>
-                            <Trash2 className="mr-1 size-3.5" /> Remove
+                            <Trash2 className="mr-1 size-3.5" /> Delete
                           </Button>
                         </div>
                       </td>

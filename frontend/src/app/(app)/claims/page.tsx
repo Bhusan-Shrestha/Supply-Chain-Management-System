@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
+import { uuidSchema } from '@scms/schemas';
 import { Plus, Search, Undo2, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Alert } from '@/components/ui/alert';
@@ -39,7 +40,7 @@ const claimsResponseSchema = z.array(
 type Claim = z.infer<typeof claimsResponseSchema>[number];
 
 const createClaimSchema = z.object({
-  orderId: z.string().uuid(),
+  orderId: uuidSchema,
   reason: z.string().min(2).max(500),
   amount: z.string().regex(/^\d+(\.\d{1,2})?$/).optional(),
 });
