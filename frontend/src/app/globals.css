@@ -33,6 +33,12 @@
   --spruce-soft: #667085;
   --spruce-rail: #e4e9f1;
 
+  /* The home page hero band: navy in both themes. */
+  --hero: #0c1b3d;
+  --hero-ink: #ffffff;
+  --hero-soft: #b9c7e6;
+  --hero-rail: #2a3d6b;
+
   --signal: #2f6fe4;
   --signal-strong: #2459b8;
   --signal-ink: #ffffff;
@@ -69,6 +75,11 @@
   --spruce-soft: #8d95a1;
   --spruce-rail: #23272d;
 
+  --hero: #111b33;
+  --hero-ink: #e8eaed;
+  --hero-soft: #a7b4d1;
+  --hero-rail: #2b3859;
+
   --signal: #5b9bff;
   --signal-strong: #82b2ff;
   --signal-ink: #07111f;
@@ -102,6 +113,10 @@
   --color-spruce-ink: var(--spruce-ink);
   --color-spruce-soft: var(--spruce-soft);
   --color-spruce-rail: var(--spruce-rail);
+  --color-hero: var(--hero);
+  --color-hero-ink: var(--hero-ink);
+  --color-hero-soft: var(--hero-soft);
+  --color-hero-rail: var(--hero-rail);
   --color-signal: var(--signal);
   --color-signal-strong: var(--signal-strong);
   --color-signal-ink: var(--signal-ink);
@@ -268,4 +283,10 @@ html:has(#top) {
 input[type='radio'],
 input[type='checkbox'] {
   accent-color: var(--signal);
+}
+
+/* Home page: a parcel moving along a supply route. Stays parked for people who reduce motion. */
+@keyframes travel {
+  from { left: 0; }
+  to { left: calc(100% - 0.75rem); }
 }
