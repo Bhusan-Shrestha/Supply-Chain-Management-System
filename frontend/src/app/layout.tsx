@@ -4,6 +4,7 @@ import Script from 'next/script';
 import type { ReactNode } from 'react';
 import { Providers } from '@/providers';
 import { THEME_SCRIPT } from '@/providers/theme';
+import { ConfirmHost } from '@/components/ui/confirm';
 import { Toaster } from '@/components/ui/toaster';
 import './globals.css';
 
@@ -33,6 +34,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         <Providers>{children}</Providers>
         <Toaster />
+        <ConfirmHost />
       </body>
     </html>
   );

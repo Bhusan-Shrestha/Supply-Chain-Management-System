@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@/lib/zod-resolver';
 import { z } from 'zod';
+import { uuidSchema } from '@scms/schemas';
 import { Boxes, Edit2, Plus, Search, Trash2, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { ProductThumb } from '@/components/product-thumb';
@@ -15,6 +16,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
+import { confirmAction } from '@/components/ui/confirm';
 import { api } from '@/lib/api';
 import { formatDateOnly } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
@@ -37,7 +39,7 @@ const batchesResponseSchema = z.array(
 type Batch = z.infer<typeof batchesResponseSchema>[number];
 
 const createBatchSchema = z.object({
-  productId: z.string().uuid(),
+  productId: uuidSchema,
   batchNumber: z.string().min(1).max(50),
   initialQuantity: z.number().int().positive(),
   expiryDate: z.string().optional(),
@@ -119,7 +121,7 @@ function BatchesContent() {
   }, [batches, search]);
 
   const removeBatch = async (id: string, number: string) => {
-    if (!window.confirm(`Remove batch ${number}? Its stock is taken back out.`)) return;
+    if (!(await confirmAction({ title: `Delete batch ${number}?`, message: 'Its stock is taken back out.', action: 'Delete' }))) return;
     try {
       await api.delete(`/batches/${id}`);
       await loadBatches();
@@ -193,30 +195,34 @@ function BatchesContent() {
         <div className="rounded-sm border border-rail bg-surface divide-y divide-rail">
           {filtered.map((batch) => (
             <div key={batch.id} className="p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3 mb-2">
-                <ProductThumb productId={batch.productId} />
-                <div className="flex-1">
-                  <span className="font-medium text-ink">{batch.batchNumber}</span>
-                  {batch.productName && (
-                    <p className="text-sm text-ink-soft">Product: {batch.productName}</p>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-1 basis-60 items-start gap-3">
+                  <ProductThumb productId={batch.productId} />
+                  <div className="flex-1">
+                    <span className="break-words font-medium text-ink">{batch.batchNumber}</span>
+                    {batch.productName && (
+                      <p className="text-sm text-ink-soft">Product: {batch.productName}</p>
+                    )}
+                    <p className="text-sm text-ink-soft font-mono">
+                      {batch.initialQuantity} units · {batch.remainingQuantity} remaining
+                    </p>
+                    {batch.expiryDate && (
+                      <span className="text-xs text-ink-soft">Expires: {formatDateOnly(batch.expiryDate)}</span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  {canCreate && (
+                    <Button size="sm" variant="secondary" onClick={() => openForm(batch)}>
+                      <Edit2 className="mr-1 size-3" /> Edit
+                    </Button>
                   )}
-                  <p className="text-sm text-ink-soft font-mono">
-                    {batch.initialQuantity} units · {batch.remainingQuantity} remaining
-                  </p>
-                  {batch.expiryDate && (
-                    <span className="text-xs text-ink-soft">Expires: {formatDateOnly(batch.expiryDate)}</span>
+                  {canCreate && batch.initialQuantity === batch.remainingQuantity && (
+                    <Button size="sm" variant="danger" onClick={() => void removeBatch(batch.id, batch.batchNumber)}>
+                      <Trash2 className="mr-1 size-3" /> Delete
+                    </Button>
                   )}
                 </div>
-                {canCreate && (
-                  <Button size="sm" variant="secondary" onClick={() => openForm(batch)}>
-                    <Edit2 className="mr-1 size-3" /> Edit
-                  </Button>
-                )}
-                {canCreate && batch.initialQuantity === batch.remainingQuantity && (
-                  <Button size="sm" variant="danger" onClick={() => void removeBatch(batch.id, batch.batchNumber)}>
-                    <Trash2 className="mr-1 size-3" /> Remove
-                  </Button>
-                )}
               </div>
             </div>
           ))}

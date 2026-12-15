@@ -17,15 +17,16 @@ import { Input } from '@/components/ui/input';
 import { SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
 import { useCan } from '@/providers/auth';
+import { confirmAction } from '@/components/ui/confirm';
 import { api, publicApi } from '@/lib/api';
 import { ApiError } from '@/lib/problem';
-import { PROVINCES, districtListSchema } from '@scms/schemas';
+import { PROVINCES, districtListSchema, uuidSchema } from '@scms/schemas';
 import { useDistricts } from '@/features/reference/use-reference';
 
 /** Fields the backend accepts (identity-service /api/v1/addresses). */
 const backendAddressSchema = z.object({
   province: z.enum(PROVINCES),
-  districtId: z.string().uuid(),
+  districtId: uuidSchema,
   localLevelId: z.string().min(1, 'Enter a municipality or rural municipality').max(100),
   ward: z.number().int().min(1).max(40),
   tole: z.string().min(1).max(120),
@@ -163,6 +164,7 @@ function AddressesContent() {
   };
 
   const remove = async (id: string) => {
+    if (!(await confirmAction({ title: 'Delete this address?', message: 'This cannot be undone.', action: 'Delete' }))) return;
     try {
       await api.delete(`/addresses/${id}`);
       setAddresses((prev) => prev.filter((a) => a.id !== id));
@@ -215,8 +217,8 @@ function AddressesContent() {
         <div className="rounded-sm border border-rail bg-surface divide-y divide-rail">
           {addresses.map((address) => (
             <div key={address.id} className="p-5">
-              <div className="flex items-start justify-between gap-3 mb-2">
-                <div>
+              <div className="flex flex-wrap items-start justify-between gap-3 mb-2">
+                <div className="min-w-0 flex-1 basis-60">
                   <div className="flex items-center gap-2">
                     <span className="font-medium text-ink">{address.label || address.tole}</span>
                     {address.isDefault && (
@@ -233,7 +235,7 @@ function AddressesContent() {
                     {', ' + address.province}
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {canManage && (
                     <Button size="sm" variant="secondary" onClick={() => edit(address)}>
                       <Edit2 className="mr-1 size-3" /> Edit
@@ -246,7 +248,7 @@ function AddressesContent() {
                   )}
                   {canManage && (
                     <Button size="sm" variant="danger" onClick={() => remove(address.id)}>
-                      Remove
+                      Delete
                     </Button>
                   )}
                 </div>

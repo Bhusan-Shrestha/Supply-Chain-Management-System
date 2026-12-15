@@ -1,5 +1,6 @@
 'use client';
 
+import { formatDateTime } from '@/lib/format';
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { z } from 'zod';
@@ -203,7 +204,7 @@ export default function OrderClaimsPage() {
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      {new Date(claim.createdAt).toLocaleDateString()}
+                      {formatDateTime(claim.createdAt)}
                     </TableCell>
                     <TableCell>
                       {claim.status === 'pending' && canDecide ? (

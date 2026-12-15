@@ -14,6 +14,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
+import { confirmAction } from '@/components/ui/confirm';
 import { api } from '@/lib/api';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
@@ -116,7 +117,7 @@ function CategoriesContent() {
   };
 
   const remove = async (cat: Category) => {
-    if (!window.confirm(`Remove the category "${cat.name}"? Products keep existing, but lose this category.`)) return;
+    if (!(await confirmAction({ title: `Delete the category "${cat.name}"?`, message: 'Products keep existing, but lose this category.', action: 'Delete' }))) return;
     try {
       await api.delete(`/categories/${cat.id}`);
       await loadCats();
@@ -152,7 +153,7 @@ function CategoriesContent() {
             className="h-10 w-full rounded-sm border border-rail-strong bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-faint hover:border-ink-faint focus:border-signal focus:outline-none"
           />
         </div>
-        <p className="text-xs text-ink-soft">{filtered.length} category{filtered.length !== 1 ? 'ies' : ''}</p>
+        <p className="text-xs text-ink-soft">{filtered.length} {filtered.length === 1 ? 'category' : 'categories'}</p>
       </div>
 
       {loading ? (
@@ -181,7 +182,7 @@ function CategoriesContent() {
                     )}
                     {canDelete && (
                       <Button size="sm" variant="danger" onClick={() => void remove(cat)}>
-                        <Trash2 className="mr-1 size-3" /> Remove
+                        <Trash2 className="mr-1 size-3" /> Delete
                       </Button>
                     )}
                   </div>

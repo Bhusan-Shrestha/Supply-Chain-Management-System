@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { z } from 'zod';
 import { ArrowLeft, Image as ImageIcon, Plus, Star, Trash2, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/page-header';
+import { StockBadge, useStock } from '@/components/stock-badge';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +18,7 @@ import { Separator } from '@/components/ui/separator';
 import { SheetBody, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useToast } from '@/components/ui/use-toast';
 import { RequirePermission } from '@/features/auth/guards';
+import { confirmAction } from '@/components/ui/confirm';
 import { api } from '@/lib/api';
 import { formatDateOnly, formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
@@ -73,6 +75,7 @@ function itemTypeLabel(value: string): string {
 function ProductDetailContent() {
   const { productId } = useParams<{ productId: string }>();
   const [product, setProduct] = useState<Product | null>(null);
+  const stock = useStock();
   const [images, setImages] = useState<ProductImage[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -141,7 +144,7 @@ function ProductDetailContent() {
   };
 
   const handleDeleteImage = async (imageId: string) => {
-    if (!window.confirm('Remove this image?')) return;
+    if (!(await confirmAction({ title: 'Delete this image?', action: 'Delete' }))) return;
     try {
       await api.delete(`/products/images/${imageId}`);
       toast({ title: 'Image deleted' });
@@ -301,9 +304,7 @@ function ProductDetailContent() {
               </div>
 
               <div className="flex flex-wrap gap-2">
-                <Badge tone={product.active ? 'ok' : 'neutral'} dot>
-                  {product.active ? 'Active' : 'Inactive'}
-                </Badge>
+                <StockBadge stock={stock} productId={product.id} active={product.active} />
                 <Badge tone={product.vatApplicable ? 'info' : 'neutral'}>
                   {product.vatApplicable ? '13% VAT' : 'VAT exempt'}
                 </Badge>

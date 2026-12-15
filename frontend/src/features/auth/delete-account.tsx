@@ -35,15 +35,15 @@ export function DeleteAccount() {
 
   return (
     <Sheet className="mt-6 p-6">
-      <h2 className="font-display text-xl text-ink">Remove account</h2>
+      <h2 className="font-display text-xl text-ink">Delete account</h2>
       <p className="mt-1 max-w-2xl text-sm text-ink-soft">
-        This removes your name, email and phone and signs you out everywhere. It cannot be undone. Past orders stay
+        This deletes your name, email and phone and signs you out everywhere. It cannot be undone. Past orders stay
         for your trading partners. If you are the only person in your organization, it is closed and its products
         leave the marketplace.
       </p>
       {!open ? (
         <Button variant="danger" className="mt-4" onClick={() => setOpen(true)}>
-          <Trash2 className="mr-1 size-4" aria-hidden /> Remove my account
+          <Trash2 className="mr-1 size-4" aria-hidden /> Delete my account
         </Button>
       ) : (
         <form onSubmit={remove} noValidate className="mt-4 max-w-sm space-y-3">
@@ -56,7 +56,7 @@ export function DeleteAccount() {
               Cancel
             </Button>
             <Button type="submit" variant="danger" loading={busy}>
-              Remove permanently
+              Delete permanently
             </Button>
           </div>
         </form>
