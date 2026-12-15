@@ -36,6 +36,7 @@ import { Select } from '@/components/ui/select';
 import { Sheet, SheetBody, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
 import { confirmAction } from '@/components/ui/confirm';
+import { Modal } from '@/components/ui/modal';
 import { api } from '@/lib/api';
 import { formatDateOnly, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
@@ -604,8 +605,7 @@ function ProductsContent() {
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
-          <div className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
+        <Modal label={editingProductId ? 'Edit product' : 'Add catalog product'} onClose={closeModal} className="max-w-2xl">
             <SheetHeader className="sticky top-0 z-10 flex flex-row items-center justify-between bg-surface">
               <div>
                 <SheetTitle>{editingProductId ? 'Edit product' : 'Add catalog product'}</SheetTitle>
@@ -835,8 +835,7 @@ function ProductsContent() {
                 </div>
               </form>
             </SheetBody>
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

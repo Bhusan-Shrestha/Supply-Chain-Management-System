@@ -16,6 +16,7 @@ import { Select } from '@/components/ui/select';
 import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
 import { confirmAction } from '@/components/ui/confirm';
+import { Modal } from '@/components/ui/modal';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
@@ -365,19 +366,7 @@ function BomsContent() {
       )}
 
       {formOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeForm();
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="create-bom-title"
-            className="flex max-h-[90dvh] w-full max-w-2xl flex-col rounded-sm border border-rail-strong bg-surface shadow-xl"
-          >
+        <Modal label="Create BOM" onClose={closeForm} className="flex max-w-2xl flex-col overflow-hidden">
             <SheetHeader className="flex shrink-0 flex-row items-start justify-between gap-4">
               <div>
                 <SheetTitle id="create-bom-title">Create BOM</SheetTitle>
@@ -536,8 +525,7 @@ function BomsContent() {
                 Create BOM
               </Button>
             </SheetFooter>
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

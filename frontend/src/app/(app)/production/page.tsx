@@ -15,6 +15,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetBody, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
+import { Modal } from '@/components/ui/modal';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
@@ -374,8 +375,7 @@ function ProductionContent() {
       </div>
 
       {bomModal && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
-          <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
+        <Modal label={'New bill of material'} onClose={() => setBomModal(false)} className="max-w-lg">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
                 <SheetTitle>New bill of material</SheetTitle>
@@ -502,13 +502,11 @@ function ProductionContent() {
                 </div>
               </form>
             </SheetBody>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {prodModal && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
-          <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
+        <Modal label={'Run production'} onClose={() => setProdModal(false)} className="max-w-lg">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
                 <SheetTitle>Run production</SheetTitle>
@@ -590,8 +588,7 @@ function ProductionContent() {
                 </div>
               </form>
             </SheetBody>
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

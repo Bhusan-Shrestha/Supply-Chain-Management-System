@@ -13,7 +13,6 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { GoogleButton } from '@/features/auth/google-button';
-import { publicApi } from '@/lib/api';
 import { ApiError } from '@/lib/problem';
 import { safeNextPath } from '@/lib/safe-next';
 import { useAuth } from '@/providers/auth';
@@ -24,9 +23,6 @@ export function LoginForm() {
   const { login, loginWithGoogle } = useAuth();
   const router = useRouter();
   const [failure, setFailure] = useState<ApiError | null>(null);
-  const [resending, setResending] = useState(false);
-  const [resendSent, setResendSent] = useState(false);
-  const [resendError, setResendError] = useState<string | null>(null);
   const nextPath =
     typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('next');
 
@@ -63,25 +59,6 @@ export function LoginForm() {
       // Ignore if localStorage is inaccessible
     }
   }, [setValue]);
-
-  const onResendVerify = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setResendError(null);
-    const email = getValues('email');
-    if (!email) {
-      setResendError('Please enter your email address.');
-      return;
-    }
-    setResending(true);
-    try {
-      await publicApi.post('/auth/request-verify-email', { email });
-      setResendSent(true);
-    } catch (err) {
-      setResendError(err instanceof ApiError ? err.userMessage : 'Unable to send a new code.');
-    } finally {
-      setResending(false);
-    }
-  };
 
   const onSubmit = handleSubmit(async (values) => {
     setFailure(null);
@@ -130,41 +107,9 @@ export function LoginForm() {
           <Alert tone="warning" className="mt-6">
             {failure?.userMessage}
           </Alert>
-          {resendSent ? (
-            <p className="mt-4 text-sm text-ok">
-              A new code has been sent to <strong className="text-ink">{getValues('email')}</strong>.{' '}
-              <Link href={`/verify-email?email=${encodeURIComponent(getValues('email'))}`} className="font-medium underline underline-offset-4">
-                Enter the code
-              </Link>
-            </p>
-          ) : (
-            <form onSubmit={onResendVerify} noValidate className="mt-4 space-y-2">
-              <Field label="Email address" error={!getValues('email') ? 'Required to resend.' : undefined}>
-                {({ id }) => (
-                  <Input
-                    id={id}
-                    type="email"
-                    inputMode="email"
-                    autoComplete="email"
-                    value={getValues('email')}
-                    onChange={(e) => setValue('email', e.target.value)}
-                    placeholder="you@example.com"
-                  />
-                )}
-              </Field>
-              {resendError && (
-                <Alert tone="danger" className="mt-2">
-                  {resendError}
-                </Alert>
-              )}
-              <Button type="submit" size="sm" loading={resending} disabled={resending || !getValues('email')}>
-                {resending ? 'Sending…' : 'Send a new code'}
-              </Button>
-              <Link href={`/verify-email?email=${encodeURIComponent(getValues('email'))}`} className="ml-3 text-sm font-medium text-ink underline underline-offset-4">
-                I already have a code
-              </Link>
-            </form>
-          )}
+          <Button asChild variant="secondary" className="mt-3 w-full">
+            <Link href={`/verify-email?email=${encodeURIComponent(getValues('email'))}` as never}>Enter verification code</Link>
+          </Button>
         </>
       )}
 
