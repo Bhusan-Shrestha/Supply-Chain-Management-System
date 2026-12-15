@@ -22,6 +22,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
+import { confirmAction } from '@/components/ui/confirm';
 import { api } from '@/lib/api';
 import { formatDateOnly, formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
@@ -247,7 +248,7 @@ function InventoryContent() {
   };
 
   const releaseReservation = async (id: string) => {
-    if (!window.confirm('Release this reserved stock back to available?')) return;
+    if (!(await confirmAction({ title: 'Release this reserved stock?', message: 'It goes back to available stock.', action: 'Release' }))) return;
     try {
       await api.post(`/stock/reservations/${id}/release`, {});
       await loadData();

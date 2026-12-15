@@ -26,6 +26,7 @@ import { PageHeader } from '@/components/shell/page-header';
 import { ProductThumb } from '@/components/product-thumb';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
+import { StockBadge, useStock } from '@/components/stock-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -34,6 +35,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Sheet, SheetBody, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
+import { confirmAction } from '@/components/ui/confirm';
 import { api } from '@/lib/api';
 import { formatDateOnly, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
@@ -131,6 +133,7 @@ function ProductsContent() {
   const [newTypeError, setNewTypeError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const stock = useStock();
   const router = useRouter();
   const params = useSearchParams();
   const wanted = params.get('edit');
@@ -209,13 +212,13 @@ function ProductsContent() {
     const in90Days = Date.now() + 90 * 24 * 60 * 60 * 1000;
     return {
       total: products.length,
-      active: products.filter((p) => p.active).length,
+      inStock: products.filter((p) => (stock?.get(p.id) ?? 0) > 0).length,
       food: products.filter((p) => requiresExpiryByName.get(p.itemType.toLowerCase())).length,
       expiringSoon: products.filter(
         (p) => p.expiryDate && new Date(p.expiryDate).getTime() <= in90Days,
       ).length,
     };
-  }, [products, requiresExpiryByName]);
+  }, [products, requiresExpiryByName, stock]);
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -407,7 +410,7 @@ function ProductsContent() {
   };
 
   const removeItemType = async (type: ItemType) => {
-    if (!window.confirm(`Remove the item type "${type.name}"?`)) return;
+    if (!(await confirmAction({ title: `Delete the item type "${type.name}"?`, action: 'Delete' }))) return;
     try {
       await api.delete(`/item-types/${type.id}`);
       setValue('itemType', 'Material', { shouldDirty: true });
@@ -418,7 +421,7 @@ function ProductsContent() {
   };
 
   const deleteProduct = async (id: string) => {
-    if (!window.confirm('Remove this product? This cannot be undone.')) return;
+    if (!(await confirmAction({ title: 'Delete this product?', message: 'This cannot be undone.', action: 'Delete' }))) return;
     try {
       await api.delete(`/products/${id}`);
       await loadProducts();
@@ -451,9 +454,9 @@ function ProductsContent() {
           icon={<Package className="size-4" aria-hidden />}
         />
         <StatCard
-          label="Active"
-          value={stats.active}
-          hint="Visible to buyers"
+          label="In stock"
+          value={stats.inStock}
+          hint="Have units available"
           icon={<Check className="size-4" aria-hidden />}
         />
         <StatCard
@@ -531,7 +534,7 @@ function ProductsContent() {
                   <th className="px-5 py-3.5">Price</th>
                   <th className="px-5 py-3.5">Dates</th>
                   <th className="hidden px-5 py-3.5 2xl:table-cell">Tax</th>
-                  <th className="px-5 py-3.5">State</th>
+                  <th className="px-5 py-3.5">Stock</th>
                   <th className="px-5 py-3.5 text-right">Action</th>
                 </tr>
               </thead>
@@ -570,7 +573,7 @@ function ProductsContent() {
                       {p.vatApplicable ? <Badge tone="info">13% VAT</Badge> : <Badge tone="neutral">Exempt</Badge>}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5">
-                      {p.active ? <Badge tone="ok" dot>Active</Badge> : <Badge tone="neutral">Inactive</Badge>}
+                      <StockBadge stock={stock} productId={p.id} active={p.active} />
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-right">
                       <div className="flex justify-end gap-2">
@@ -586,7 +589,7 @@ function ProductsContent() {
                         )}
                         {canDelete && (
                           <Button size="sm" variant="danger" onClick={() => void deleteProduct(p.id)}>
-                            <Trash2 className="size-3.5" aria-hidden /> <span className="hidden 2xl:inline">Remove</span><span className="sr-only 2xl:hidden">Remove</span>
+                            <Trash2 className="size-3.5" aria-hidden /> <span className="hidden 2xl:inline">Delete</span><span className="sr-only 2xl:hidden">Delete</span>
                           </Button>
                         )}
                       </div>
@@ -678,8 +681,8 @@ function ProductsContent() {
                               type="button"
                               variant="danger"
                               onClick={() => void removeItemType(selectedType)}
-                              aria-label={`Remove the item type ${selectedType.name}`}
-                              title="Remove this custom type"
+                              aria-label={`Delete the item type ${selectedType.name}`}
+                              title="Delete this custom type"
                             >
                               <Trash2 className="size-4" />
                             </Button>
@@ -764,7 +767,7 @@ function ProductsContent() {
                   </label>
                   <label className="flex items-center gap-2 text-sm text-ink-soft">
                     <input type="checkbox" className="size-4 accent-[var(--signal)]" {...register('active')} />
-                    <span>Active product</span>
+                    <span>Active (untick to hide it from buyers)</span>
                   </label>
                 </div>
 

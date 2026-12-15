@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { RX } from './regex';
 import { cleanText } from './text';
 
-export const uuidSchema = z.uuid();
+// An empty dropdown is what usually fails this, so the message says what to do about it.
+export const uuidSchema = z.uuid('Choose an option from the list');
 
 export const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());
 
