@@ -15,6 +15,7 @@ export default function ResetPasswordPage() {
   const [state, setState] = useState<State>('checking');
   const [token, setToken] = useState('');
   const [password, setPassword] = useState('');
+  const [repeat, setRepeat] = useState('');
   const [resetting, setResetting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -98,7 +99,12 @@ export default function ResetPasswordPage() {
             <PasswordInput id={id} autoComplete="new-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
           )}
         </Field>
-        <Button type="submit" size="lg" className="w-full" loading={resetting} disabled={resetting || password.length < 10}>
+        <Field label="Repeat new password" error={repeat.length >= password.length && repeat && repeat !== password ? 'The passwords do not match' : undefined}>
+          {({ id }) => (
+            <PasswordInput id={id} autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} />
+          )}
+        </Field>
+        <Button type="submit" size="lg" className="w-full" loading={resetting} disabled={resetting || password.length < 10 || repeat !== password}>
           {resetting ? 'Resetting…' : 'Reset password'}
         </Button>
       </form>

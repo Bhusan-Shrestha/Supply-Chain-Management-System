@@ -20,6 +20,7 @@ import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/compon
 import { RequirePermission } from '@/features/auth/guards';
 import { unitPriceFor } from '@/features/cart/schemas';
 import { DeliveryAddressDialog } from '@/features/orders/delivery-address';
+import { Modal } from '@/components/ui/modal';
 import { api } from '@/lib/api';
 import { formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
@@ -423,27 +424,31 @@ function OrdersContent() {
                       </Link>
                     </td>
                     <td className="px-5 py-3.5">
-                      <div className="font-medium text-ink">
-                        {order.sellerOrganizationName ?? 'Unknown seller'}
-                      </div>
-                      {order.sellerOrganizationId !== user.organization?.id && (
-                        <ChatLink organizationId={order.sellerOrganizationId} label="Chat with seller" />
-                      )}
-                      <div className="text-xs text-ink-soft">
-                        {TYPE_LABEL[order.sellerOrganizationType] ?? order.sellerOrganizationType}
+                      <div>
+                        <div className="font-medium text-ink">
+                          {order.sellerOrganizationName ?? 'Unknown seller'}
+                        </div>
+                        {order.sellerOrganizationId !== user.organization?.id && (
+                          <ChatLink organizationId={order.sellerOrganizationId} label="Chat with seller" />
+                        )}
+                        <div className="text-xs text-ink-soft">
+                          {TYPE_LABEL[order.sellerOrganizationType] ?? order.sellerOrganizationType}
+                        </div>
                       </div>
                     </td>
                     <td className="px-5 py-3.5">
-                      <div className="font-medium text-ink">
-                        {order.buyerOrganizationName ?? 'Unknown buyer'}
-                      </div>
-                      {order.buyerOrganizationId && order.buyerOrganizationId !== user.organization?.id && (
-                        <ChatLink organizationId={order.buyerOrganizationId} label="Chat with buyer" />
-                      )}
-                      <div className="text-xs text-ink-soft">
-                        {order.buyerOrganizationType
-                          ? (TYPE_LABEL[order.buyerOrganizationType] ?? order.buyerOrganizationType)
-                          : 'No buyer recorded'}
+                      <div>
+                        <div className="font-medium text-ink">
+                          {order.buyerOrganizationName ?? 'Unknown buyer'}
+                        </div>
+                        {order.buyerOrganizationId && order.buyerOrganizationId !== user.organization?.id && (
+                          <ChatLink organizationId={order.buyerOrganizationId} label="Chat with buyer" />
+                        )}
+                        <div className="text-xs text-ink-soft">
+                          {order.buyerOrganizationType
+                            ? (TYPE_LABEL[order.buyerOrganizationType] ?? order.buyerOrganizationType)
+                            : 'No buyer recorded'}
+                        </div>
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5">
@@ -486,8 +491,7 @@ function OrdersContent() {
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
-          <div className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
+        <Modal label={'Create order'} onClose={closeModal} className="max-w-2xl">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
                 <SheetTitle>Create order</SheetTitle>
@@ -658,8 +662,7 @@ function OrdersContent() {
                 </SheetFooter>
               </form>
             </SheetBody>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {confirming && (

@@ -171,7 +171,7 @@ export default function MarketplacePage() {
                   <span className="text-xs text-ink-soft">/{product.unit}</span>
                 </div>
                 <p className={`mb-1 text-sm font-medium ${product.available < product.moq ? 'text-danger' : 'text-ink'}`}>
-                  {product.available < product.moq ? 'Out of stock' : `${product.available.toLocaleString()} ${product.unit} left`}
+                  {product.available < product.moq ? 'Out of stock' : `${product.available.toLocaleString()} left`}
                 </p>
                 {product.tiers.length > 0 && (
                   <ul className="mb-2 space-y-0.5 rounded-sm bg-sunken px-2 py-1.5 text-xs text-ink-soft" aria-label="Volume prices">

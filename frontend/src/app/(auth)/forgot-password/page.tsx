@@ -19,14 +19,14 @@ export default function ForgotPasswordPage() {
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [invalid, setInvalid] = useState(false);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    if (!forgotPasswordSchema.safeParse({ email }).success) {
-      setErrorMsg('Please enter a valid email address.');
-      return;
-    }
+    const bad = !forgotPasswordSchema.safeParse({ email }).success;
+    setInvalid(bad);
+    if (bad) return;
     setSending(true);
     try {
       await publicApi.post('/auth/forgot-password', { email });
@@ -68,7 +68,7 @@ export default function ForgotPasswordPage() {
       )}
 
       <form method="post" onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
-        <Field label="Email" error={errorMsg ? 'Please enter a valid email address.' : undefined}>
+        <Field label="Email" error={invalid ? 'Please enter a valid email address.' : undefined}>
           {({ id }) => (
             <Input
               id={id}

@@ -263,3 +263,9 @@ main table td:last-child {
 html:has(#top) {
   scroll-behavior: smooth;
 }
+
+/* Radios and checkboxes are blue in both themes, not the browser's own colour. */
+input[type='radio'],
+input[type='checkbox'] {
+  accent-color: var(--signal);
+}

@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
 import { confirmAction } from '@/components/ui/confirm';
+import { Modal } from '@/components/ui/modal';
 import { api } from '@/lib/api';
 import { ApiError } from '@/lib/problem';
 import { useCan } from '@/providers/auth';
@@ -194,8 +195,7 @@ function CategoriesContent() {
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
-          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
+        <Modal label={editingId ? 'Edit category' : 'Add category'} onClose={() => { setModalOpen(false); setEditingId(null); }} className="max-w-md">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
                 <SheetTitle>{editingId ? 'Edit category' : 'Add category'}</SheetTitle>
@@ -234,8 +234,7 @@ function CategoriesContent() {
                 </SheetFooter>
               </form>
             </SheetBody>
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

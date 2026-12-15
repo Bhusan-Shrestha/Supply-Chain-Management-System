@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
 import { RecordDialog } from '@/features/orders/record-dialog';
+import { Modal } from '@/components/ui/modal';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
@@ -188,7 +189,7 @@ function ReturnsContent() {
                 {filtered.map((r) => (
                   <tr key={r.id} onClick={() => setSelected(r)} className="cursor-pointer transition-colors hover:bg-sunken/40">
                     <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-bold text-ink">
-                      <button type="button" className="underline-offset-4 hover:underline">{r.id}</button>
+                      <button type="button" className="underline-offset-4 hover:underline">{r.id.slice(0, 8)}</button>
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 font-medium text-ink-soft">
                       {orderLabel(r.orderId)}
@@ -234,8 +235,7 @@ function ReturnsContent() {
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
-          <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
+        <Modal label={'Request return'} onClose={() => setModalOpen(false)} className="max-w-lg">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
                 <SheetTitle>Request return</SheetTitle>
@@ -301,8 +301,7 @@ function ReturnsContent() {
                 </SheetFooter>
               </form>
             </SheetBody>
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

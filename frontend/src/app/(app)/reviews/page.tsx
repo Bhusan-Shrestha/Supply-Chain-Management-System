@@ -17,6 +17,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
+import { Modal } from '@/components/ui/modal';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
@@ -233,8 +234,7 @@ function ReviewsContent() {
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
-          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
+        <Modal label={'Write a Review'} onClose={() => setModalOpen(false)} className="max-w-md">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
                 <SheetTitle>Write a Review</SheetTitle>
@@ -309,7 +309,7 @@ function ReviewsContent() {
                       {...c}
                       {...rRegister('comment')}
                       placeholder="Tell us what you thought..."
-                      className="h-32 rounded-sm border border-rail-strong bg-surface px-3 py-2 text-sm text-ink"
+                      className="h-32 w-full rounded-sm border border-rail-strong bg-surface px-3 py-2 text-sm text-ink"
                     />
                   )}
                 </Field>
@@ -323,13 +323,11 @@ function ReviewsContent() {
                 </SheetFooter>
               </form>
             </SheetBody>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {replyModal && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
-          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-md">
+        <Modal label={'Reply to Review'} onClose={() => setReplyModal(null)} className="max-w-md">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
                 <SheetTitle>Reply to Review</SheetTitle>
@@ -359,7 +357,7 @@ function ReviewsContent() {
                       {...c}
                       {...rrRegister('comment')}
                       placeholder="Your reply..."
-                      className="h-32 rounded-sm border border-rail-strong bg-surface px-3 py-2 text-sm text-ink"
+                      className="h-32 w-full rounded-sm border border-rail-strong bg-surface px-3 py-2 text-sm text-ink"
                     />
                   )}
                 </Field>
@@ -373,8 +371,7 @@ function ReviewsContent() {
                 </SheetFooter>
               </form>
             </SheetBody>
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
   );
