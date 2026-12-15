@@ -47,7 +47,7 @@ describe('orderModel order visibility', () => {
 
     expect(result).toBeNull();
     expect(mockQuery.mock.calls[0][0]).toContain('seller_organization_id = $2');
-    expect(mockQuery.mock.calls[0][1]).toEqual(['order-1', 'org-1']);
+    expect(mockQuery.mock.calls[0][1]).toEqual(['order-1', 'org-1', 'user-1']);
     expect(mockQuery).toHaveBeenCalledTimes(1);
   });
 });
@@ -71,7 +71,7 @@ describe('orderModel.transitionStatus', () => {
     expect(mockConnect).toHaveBeenCalledTimes(1);
     expect(mockQuery).toHaveBeenCalledWith('BEGIN');
     expect(mockQuery).toHaveBeenCalledWith(
-      `SELECT status, order_number, seller_organization_id, buyer_organization_id, created_by
+      `SELECT status, payment_status, order_number, seller_organization_id, buyer_organization_id, created_by
          FROM orders WHERE id = $1 FOR UPDATE`,
       ['order-1'],
     );

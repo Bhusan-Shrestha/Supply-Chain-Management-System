@@ -95,7 +95,7 @@ export function DeliveryAddressDialog({ onConfirm, onClose }: { onConfirm: (addr
             </label>
             <div className="flex justify-end gap-2 sm:col-span-2">
               {addresses.length > 0 && <Button type="button" variant="secondary" onClick={() => setAdding(false)}>Back</Button>}
-              <Button type="submit" loading={saving}>Save and place order</Button>
+              <Button type="submit" loading={saving}>Save and continue</Button>
             </div>
           </form>
         ) : (
@@ -112,7 +112,7 @@ export function DeliveryAddressDialog({ onConfirm, onClose }: { onConfirm: (addr
             </ul>
             <div className="mt-4 flex flex-wrap justify-between gap-2">
               <Button type="button" variant="secondary" onClick={() => setAdding(true)}>Add another address</Button>
-              <Button type="button" onClick={() => onConfirm(selected)}>Yes, place order</Button>
+              <Button type="button" onClick={() => onConfirm(selected)}>Continue</Button>
             </div>
           </>
         )}

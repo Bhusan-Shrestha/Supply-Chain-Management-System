@@ -3,6 +3,7 @@ import path from 'node:path';
 import ExcelJS from 'exceljs';
 import { pool } from '../db/postgres.js';
 import { rupees } from '../utils/money.js';
+import { RELEASED_TO_SELLER } from '../utils/order-visibility.js';
 
 // pdfmake ships no TypeScript types and is a CommonJS singleton.
 const require = createRequire(import.meta.url);
@@ -41,7 +42,7 @@ async function loadTable(type: ReportType, orgId: string): Promise<Table> {
        FROM orders o
        LEFT JOIN organizations seller ON seller.id = o.seller_organization_id
        LEFT JOIN organizations buyer ON buyer.id = o.buyer_organization_id
-       WHERE o.seller_organization_id = $1 OR o.buyer_organization_id = $1
+       WHERE (o.seller_organization_id = $1 AND o.${RELEASED_TO_SELLER}) OR o.buyer_organization_id = $1
        ORDER BY o.created_at DESC
        LIMIT 5000`,
       [orgId],

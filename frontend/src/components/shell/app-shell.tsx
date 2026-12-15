@@ -10,6 +10,7 @@ import { UserMenu } from './user-menu';
 import { TableLabeler } from './table-labeler';
 import { DesktopAlertsPrompt } from '@/features/notifications/desktop-alerts';
 import { NotificationMenu } from './notification-menu';
+import { AssistantWidget } from '@/features/assistant/assistant-widget';
 import { LiveProvider } from '@/providers/live';
 
 /** Inner shell that requires authentication — only rendered when signed in. */
@@ -40,6 +41,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
           {children}
           <TableLabeler />
         </main>
+        <AssistantWidget />
       </div>
     </div>
   );

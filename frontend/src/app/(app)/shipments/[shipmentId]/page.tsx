@@ -164,7 +164,7 @@ export default function ShipmentDetailPage() {
                   {shipment.status}
                 </Badge>
               </dd>
-              <dt className="text-ink-soft text-sm">Order</dt>
+              <dt className="text-ink-soft text-sm">Order ID</dt>
               <dd className="text-ink">{orderLabel(shipment.orderId)}</dd>
               <dt className="text-ink-soft text-sm">Expected Date</dt>
               <dd className="text-ink">

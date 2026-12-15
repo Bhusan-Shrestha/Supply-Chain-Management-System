@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { camelizeKeys, camelizeRows } from '../utils/camel.js';
 import { logger } from '../utils/logger.js';
 import { notifyOrderSeller, notifyOrg, orderStatusNote } from '../services/notify.service.js';
+import { RELEASED_TO_SELLER } from '../utils/order-visibility.js';
 
 /** Nepal standard VAT. */
 const VAT_RATE_PERCENT = 13;
@@ -104,7 +105,8 @@ export const orderModel = {
     const params: unknown[] = [];
     const conditions: string[] = [];
     if (orgId) {
-      conditions.push(`(o.organization_id = $${params.length + 1} OR o.seller_organization_id = $${params.length + 1} OR o.buyer_organization_id = $${params.length + 1} OR o.created_by = $${params.length + 2})`);
+      // A seller sees an order only once the buyer has finished the first payment step.
+      conditions.push(`(o.organization_id = $${params.length + 1} OR (o.seller_organization_id = $${params.length + 1} AND o.${RELEASED_TO_SELLER}) OR o.buyer_organization_id = $${params.length + 1} OR o.created_by = $${params.length + 2})`);
       params.push(orgId, userId);
     } else {
       conditions.push(`o.created_by = $${params.length + 1}`);
@@ -154,8 +156,8 @@ export const orderModel = {
     const params: unknown[] = [id];
     const conditions: string[] = ['o.id = $1'];
     if (orgId) {
-      conditions.push(`(o.organization_id = $2 OR o.seller_organization_id = $2 OR o.buyer_organization_id = $2 OR o.created_by = $2)`);
-      params.push(orgId);
+      conditions.push(`(o.organization_id = $2 OR (o.seller_organization_id = $2 AND o.${RELEASED_TO_SELLER}) OR o.buyer_organization_id = $2 OR o.created_by = $3)`);
+      params.push(orgId, userId);
     } else {
       conditions.push(`o.created_by = $2`);
       params.push(userId);
@@ -220,6 +222,9 @@ export const orderModel = {
       buyerOrgType: string | null; subtotal: string;
       vatAmount: string; total: string; idempotencyKey: string;
       deliveryAddress?: unknown;
+      paymentMethod: string; paymentStatus: string;
+      /** Days the second half of a credit order may wait; null for any other payment method. */
+      creditDueDays: number | null;
     },
     lines: PricedOrderLine[],
     history: { actorId: string; actorName: string },
@@ -231,12 +236,16 @@ export const orderModel = {
       await client.query(
         `INSERT INTO orders (id, order_number, organization_id, seller_organization_id, seller_organization_type,
           buyer_organization_id, buyer_organization_type, created_by, status,
-          subtotal, vat_amount, total, idempotency_key, delivery_address)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Pending', $9, $10, $11, $12, $13)`,
+          subtotal, vat_amount, total, idempotency_key, delivery_address,
+          payment_method, payment_status, due_date)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Pending', $9, $10, $11, $12, $13,
+          $14, $15, CASE WHEN $16::int IS NULL THEN NULL ELSE (now() AT TIME ZONE 'Asia/Kathmandu')::date + $16::int END)`,
         [order.id, order.orderNumber, order.orgId, order.sellerOrgId, order.sellerOrgType,
           order.buyerOrgId, order.buyerOrgType, order.createdBy, order.subtotal,
           order.vatAmount, order.total, order.idempotencyKey,
-          order.deliveryAddress ? JSON.stringify(order.deliveryAddress) : null],
+          order.deliveryAddress ? JSON.stringify(order.deliveryAddress) : null,
+          order.paymentMethod, order.paymentStatus,
+          order.creditDueDays],
       );
 
       for (const line of lines) {
@@ -267,6 +276,31 @@ export const orderModel = {
     }
   },
 
+  /**
+   * Cancel orders whose buyer never finished the first payment (the Khalti link lasts about an hour). This
+   * releases the reserved stock and the credit they hold. A payment that still arrives later is refunded
+   * by the payment code. Safe to run in several processes: the status change locks the row and re-checks.
+   */
+  async expireUnpaidOrders(olderThanMinutes = 60): Promise<number> {
+    const stale = await pool.query<{ id: string; buyer_organization_id: string | null; created_by: string | null }>(
+      `SELECT id, buyer_organization_id, created_by FROM orders
+       WHERE status = 'Pending' AND payment_status = 'awaiting' AND created_at < now() - make_interval(mins => $1)
+         AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.order_id = orders.id AND p.status = 'completed')
+       LIMIT 50`, [olderThanMinutes]);
+    let cancelled = 0;
+    for (const o of stale.rows) {
+      try {
+        await orderModel.transitionStatus(o.id, 'Cancelled', 'Pending', 'buyer', o.created_by ?? 'system', 'system',
+          'Payment was not completed in time', o.buyer_organization_id);
+        cancelled += 1;
+      } catch (err) {
+        // Paid, cancelled or changed by someone else in the meantime: nothing to do.
+        if ((err as { statusCode?: number }).statusCode !== 409 && (err as { statusCode?: number }).statusCode !== 404) logger.warn({ event: 'order.expire_failed', orderId: o.id, error: String(err) }, 'Could not expire an unpaid order');
+      }
+    }
+    return cancelled;
+  },
+
   /** Transition order status with history and validation. */
   async transitionStatus(id: string, status: string, fromStatus: string,
     actor: string, actorId: string, actorName: string, reason: string | null, orgId: string | null,
@@ -277,13 +311,14 @@ export const orderModel = {
       await client.query('BEGIN');
 
       const current = await client.query<{
+        payment_status: string;
         status: string;
         order_number: string;
         seller_organization_id: string;
         buyer_organization_id: string | null;
         created_by: string | null;
       }>(
-        `SELECT status, order_number, seller_organization_id, buyer_organization_id, created_by
+        `SELECT status, payment_status, order_number, seller_organization_id, buyer_organization_id, created_by
          FROM orders WHERE id = $1 FOR UPDATE`,
         [id],
       );
@@ -299,6 +334,10 @@ export const orderModel = {
             currentOrder.seller_organization_id === orgId || currentOrder.buyer_organization_id === orgId
           )) || currentOrder.created_by === actorId;
       if (!isOrderParty) throw Object.assign(new Error('Order not found'), { statusCode: 404, isOperational: true });
+      // The seller cannot see, so cannot act on, an order still waiting for the buyer's first payment.
+      if (actor === 'seller' && current.rows[0]!.payment_status === 'awaiting') {
+        throw Object.assign(new Error('Order not found'), { statusCode: 404, isOperational: true });
+      }
       if (currentOrder.status !== fromStatus) {
         throw Object.assign(new Error(`Order is in ${currentOrder.status} status, expected ${fromStatus}`), {
           statusCode: 409, isOperational: true, code: 'invalid_transition',
@@ -618,8 +657,8 @@ export const orderModel = {
     const params: unknown[] = [id];
     const conditions: string[] = ['o.id = $1'];
     if (orgId) {
-      conditions.push(`(o.organization_id = $2 OR o.seller_organization_id = $2 OR o.buyer_organization_id = $2 OR o.created_by = $2)`);
-      params.push(orgId);
+      conditions.push(`(o.organization_id = $2 OR (o.seller_organization_id = $2 AND o.${RELEASED_TO_SELLER}) OR o.buyer_organization_id = $2 OR o.created_by = $3)`);
+      params.push(orgId, userId);
     } else {
       conditions.push(`o.created_by = $2`);
       params.push(userId);

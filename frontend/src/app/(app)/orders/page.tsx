@@ -359,7 +359,7 @@ function OrdersContent() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by order number, supplier or product..."
+            placeholder="Search by order ID, supplier or product..."
             className="h-10 w-full rounded-sm border border-rail-strong bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-faint hover:border-ink-faint focus:border-signal focus:outline-none"
           />
         </div>
@@ -407,7 +407,7 @@ function OrdersContent() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-rail bg-sunken/40 text-xs font-semibold uppercase tracking-wider text-ink-soft">
                 <tr>
-                  <th className="px-5 py-3.5">Order #</th>
+                  <th className="px-5 py-3.5">Order ID</th>
                   <th className="px-5 py-3.5">Supplier (seller)</th>
                   <th className="px-5 py-3.5">Buyer</th>
                   <th className="px-5 py-3.5">Status</th>

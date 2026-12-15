@@ -20,6 +20,8 @@ import organizationRoutes from './routes/organizations.js';
 import productRoutes from './routes/products.js';
 import inventoryRoutes from './routes/inventory.js';
 import orderRoutes from './routes/orders.js';
+import paymentRoutes from './routes/payments.js';
+import assistantRoutes from './routes/assistant.js';
 import shipmentRoutes from './routes/shipments.js';
 import notificationRoutes from './routes/notifications.js';
 import dashboardRoutes from './routes/dashboards.js';
@@ -118,6 +120,8 @@ export async function buildApp(): Promise<express.Application> {
   app.use('/api/v1', productRoutes);
   app.use('/api/v1', inventoryRoutes);
   app.use('/api/v1', orderRoutes);
+  app.use('/api/v1', paymentRoutes);
+  app.use('/api/v1', assistantRoutes);
   app.use('/api/v1', shipmentRoutes);
   app.use('/api/v1', notificationRoutes);
   app.use('/api/v1', dashboardRoutes);
