@@ -49,6 +49,13 @@ describe.skipIf(!process.env.RUN_DB_TESTS)('assistant tools stay inside the sign
     expect(JSON.stringify(await run(b, 'listOrders', {}))).toContain(orderNumberB);
   });
 
+  it('filters orders by payment status, separately from order status', async () => {
+    const none = await run(b, 'listOrders', { paymentStatus: 'refunded' }) as { totalMatching: number; orders: unknown[] };
+    expect(none.orders).toEqual([]);
+    expect(none.totalMatching).toBe(0);
+    expect(((await run(b, 'listOrders', {})) as { totalMatching: number }).totalMatching).toBe(1);
+  });
+
   it('counts only its own orders, with ready-made totals', async () => {
     const mine = await run(a, 'orderCounts', {}) as { total: number; byStatus: Record<string, number>; byPaymentStatus: Record<string, number> };
     const theirs = await run(b, 'orderCounts', {}) as { total: number; byStatus: Record<string, number>; byPaymentStatus: Record<string, number> };
@@ -56,11 +63,20 @@ describe.skipIf(!process.env.RUN_DB_TESTS)('assistant tools stay inside the sign
     expect(theirs.total).toBe(1);
     expect(Object.values(theirs.byStatus).reduce((x, y) => x + y, 0)).toBe(1);
     expect(Object.values(theirs.byPaymentStatus).reduce((x, y) => x + y, 0)).toBe(1);
+    expect(Object.values((theirs as unknown as { byStatusAndPaymentStatus: Record<string, number> }).byStatusAndPaymentStatus)).toEqual([1]);
+  });
+
+  it('ranks only its own partners, and filters low stock without leaking', async () => {
+    const mine = await run(a, 'topPartners', {}) as { topSuppliers: unknown[]; topBuyers: unknown[] };
+    expect(mine.topSuppliers).toEqual([]);
+    expect(mine.topBuyers).toEqual([]);
+    expect(JSON.stringify(await run(a, 'listMyProducts', { maxAvailable: 0 }))).not.toContain('Beta');
+    expect(JSON.stringify(await run(b, 'listMyProducts', { maxAvailable: 100000 }))).toContain('Beta secret rice');
   });
 
   it('exposes no tool that takes an organization id', () => {
     const tools = assistantTools({ id: 'u', email: 'x', organizationId: a });
-    expect(Object.keys(tools).sort()).toEqual(['getOrder', 'listMyProducts', 'listOrders', 'myCredit', 'orderCounts']);
+    expect(Object.keys(tools).sort()).toEqual(['getOrder', 'listMyProducts', 'listOrders', 'myCredit', 'orderCounts', 'topPartners']);
     for (const t of Object.values(tools)) expect(JSON.stringify(t.inputSchema)).not.toMatch(/organization|orgId/i);
   });
 });
