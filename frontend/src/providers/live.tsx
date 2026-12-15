@@ -18,6 +18,8 @@ const liveSchema = z.object({
 
 // shortcut: polling, because the site's proxy does not keep a socket open. 12 of the 300 requests a minute allowed.
 const EVERY_MS = 5000;
+// A tab nobody is looking at asks less often; desktop alerts still arrive.
+const HIDDEN_EVERY_MS = 30_000;
 
 const LiveContext = createContext({ version: '', badges: { orders: 0, chat: 0, reviews: 0, returns: 0, claims: 0 } });
 export const useLive = () => useContext(LiveContext);
@@ -44,7 +46,10 @@ export function LiveProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let current = true;
+    let last = 0;
     const check = async () => {
+      if (document.hidden && Date.now() - last < HIDDEN_EVERY_MS) return;
+      last = Date.now();
       try {
         const next = await api.get('/live', liveSchema);
         if (!current) return;
@@ -65,8 +70,11 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     };
     void check();
     const timer = window.setInterval(() => void check(), EVERY_MS);
+    const wake = () => { if (!document.hidden) void check(); };
+    document.addEventListener('visibilitychange', wake);
     return () => {
       current = false;
+      document.removeEventListener('visibilitychange', wake);
       window.clearInterval(timer);
     };
   }, [toast]);

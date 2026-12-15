@@ -27,15 +27,41 @@ function csrfToken(): string | undefined {
     .find(([key]) => key === 'csrf_token')?.[1];
 }
 
+const LONGEST_SIDE = 1200;
+
+/**
+ * Makes a photo web sized before it is uploaded: a phone picture of several MB becomes about 100 KB,
+ * which every later visitor benefits from. GIFs are left alone, and so is anything already smaller.
+ */
+export async function shrinkImage(file: File): Promise<File> {
+  if (file.type === 'image/gif') return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, LONGEST_SIDE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/webp', 0.82));
+    // A browser that cannot write WebP hands back a PNG instead: keep the original then.
+    if (!blob || blob.type !== 'image/webp' || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.[^.]*$/, '') + '.webp', { type: blob.type });
+  } catch {
+    return file; // Not decodable here; the server still checks it.
+  }
+}
+
 /**
  * Sends one image to the backend as raw bytes. The backend writes it to object storage and returns the
  * stored object name, which product images reference. Sending through the API keeps the browser
  * same-origin, so storage CORS and presigned URLs are not involved.
  */
 export async function uploadImage(
-  file: File,
+  original: File,
   purpose: UploadPurpose = 'product_image',
 ): Promise<UploadedFile> {
+  const file = ALLOWED.has(original.type) ? await shrinkImage(original) : original;
   if (!ALLOWED.has(file.type)) {
     throw new ApiError({
       status: 415,

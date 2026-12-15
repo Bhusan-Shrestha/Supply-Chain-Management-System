@@ -72,7 +72,7 @@ vi.mock('../utils/jwt.js', () => ({
 }));
 
 vi.mock('../utils/mail.js', () => ({
-  sendVerifyEmail: vi.fn(),
+  sendVerifyEmail: vi.fn().mockResolvedValue(undefined),
 }));
 
 function makeReq(overrides: any = {}): Request & { headers?: Record<string, string>; body?: any; user?: any } {

@@ -49,6 +49,10 @@ starts, so there is no SQL to run by hand. To only refresh the demo data:
 ## After the first deploy
 
 - Render free sleeps after 15 minutes without traffic; the first request then takes about a minute.
+  `.github/workflows/keep-warm.yml` pings it every 10 minutes once it is on `main`. GitHub can run
+  schedules late, so an uptime monitor (for example UptimeRobot, every 5 minutes, on
+  `/api/v1/version`) is the surer option.
+- `frontend/vercel.json` renders pages in Singapore (`sin1`), next to the API and databases.
 - `TRUST_PROXY` decides which address the rate limits count. Make a few wrong logins and check the
   `rate_limit_exceeded` log on Render: the `ip` should be yours. If it is a proxy address, raise the
   number by one. Never set it higher than needed, or visitors can fake their address.

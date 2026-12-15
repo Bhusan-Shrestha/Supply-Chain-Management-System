@@ -7,6 +7,7 @@ import { getStorage, uploadObject } from '../utils/objectStorage.js';
 import { config } from '../config/index.js';
 import { z } from 'zod';
 import { matchesImageType } from '../utils/image-type.js';
+import { cachedImage } from '../utils/image-cache.js';
 
 const UPLOAD_PURPOSES = [
   'product_image',
@@ -107,13 +108,19 @@ export const fileController = {
       throw Object.assign(new Error('Image not found'), { statusCode: 404, isOperational: true });
     }
 
-    const stream = await getStorage().getObject(config.OBJECT_STORAGE_BUCKET, row.object_name as string);
-    res.setHeader('Content-Type', (row.content_type as string | undefined) ?? 'image/jpeg');
-    res.setHeader('Cache-Control', 'public, max-age=300');
-    stream.on('error', () => {
-      if (!res.headersSent) res.status(404).end();
+    const objectName = row.object_name as string;
+    const body = await cachedImage(objectName, async () => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of await getStorage().getObject(config.OBJECT_STORAGE_BUCKET, objectName)) chunks.push(chunk as Buffer);
+      return Buffer.concat(chunks);
     });
-    stream.pipe(res);
+    // An image id always means the same picture. A product's main picture can be swapped, so that one
+    // is refreshed in the background. Vercel's header lets the edge nearest the visitor keep a copy.
+    const cache = imageId ? 'public, max-age=86400' : 'public, max-age=300, stale-while-revalidate=86400';
+    res.setHeader('Cache-Control', cache);
+    res.setHeader('Vercel-CDN-Cache-Control', cache);
+    res.setHeader('Content-Type', (row.content_type as string | undefined) ?? 'image/jpeg');
+    res.send(body); // Adds an ETag, so an unchanged picture is answered with an empty 304.
   },
 
 
