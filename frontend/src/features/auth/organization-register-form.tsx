@@ -3,6 +3,7 @@
 import { zodResolver } from '@/lib/zod-resolver';
 import { CircleCheck } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -56,7 +57,8 @@ const EMPTY = '' as never;
 export function OrganizationRegisterForm() {
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [googleCredential, setGoogleCredential] = useState<string | null>(null);
-  const [done, setDone] = useState<{ email: string; emailDeliveryFailed?: boolean } | null>(null);
+  const [googleEmail, setGoogleEmail] = useState<string | null>(null);
+  const router = useRouter();
 
   const form = useForm<Input, unknown, Output>({
     resolver: zodResolver(organizationFormSchema),
@@ -114,7 +116,8 @@ export function OrganizationRegisterForm() {
           { organization, admin, ...(googleCredential && { googleCredential }) },
           registrationResponseSchema,
         );
-        setDone({ email: admin.email, emailDeliveryFailed: res.emailDeliveryFailed });
+        if (googleCredential) setGoogleEmail(admin.email);
+        else router.replace(`/verify-email?email=${encodeURIComponent(admin.email)}${res.emailDeliveryFailed ? '&sent=0' : ''}` as never);
       } catch (err) {
         if (!(err instanceof ApiError)) throw err;
         if (err.code === 'email_taken') {
@@ -136,40 +139,18 @@ export function OrganizationRegisterForm() {
     },
   );
 
-  if (done) {
+  // Google accounts are already verified, so there is no code to ask for.
+  if (googleEmail) {
     return (
       <div className="max-w-md">
         <CircleCheck className="size-9 text-ok" aria-hidden />
-        <h1 className="mt-4 font-display text-4xl">We have your registration</h1>
-        {googleCredential ? (
-          <p className="mt-3 text-ink-soft">
-            Your account is ready. Sign in with Google as <strong className="text-ink">{done.email}</strong>.
-          </p>
-        ) : done.emailDeliveryFailed ? (
-          <>
-            <p className="mt-3 text-ink-soft">
-              Your organization registration was received, but we could not send the confirmation
-              email to <strong className="text-ink">{done.email}</strong>. Please request a new
-              code below.
-            </p>
-            <ResendVerifyEmail email={done.email} />
-          </>
-        ) : (
-          <p className="mt-3 text-ink-soft">
-            We emailed a 6-digit code to <strong className="text-ink">{done.email}</strong>. Enter it to
-            verify your account, then sign in. The code lasts one hour.
-          </p>
-        )}
-        <div className="mt-6 flex flex-wrap gap-3">
-          {!googleCredential && (
-            <Button asChild size="lg">
-              <Link href={`/verify-email?email=${encodeURIComponent(done.email)}`}>Enter the code</Link>
-            </Button>
-          )}
-          <Button asChild size="lg" variant={googleCredential ? 'primary' : 'secondary'}>
-            <Link href="/login">Back to sign in</Link>
-          </Button>
-        </div>
+        <h1 className="mt-4 font-display text-4xl">Your account is ready</h1>
+        <p className="mt-3 text-ink-soft">
+          Sign in with Google as <strong className="text-ink">{googleEmail}</strong>.
+        </p>
+        <Button asChild size="lg" className="mt-6">
+          <Link href="/login">Sign in</Link>
+        </Button>
       </div>
     );
   }
@@ -227,14 +208,14 @@ export function OrganizationRegisterForm() {
               {ORG_TYPES.map((type) => (
                 <label
                   key={type}
-                  className="flex cursor-pointer items-start gap-3 rounded-sm border border-rail-strong bg-surface p-3 hover:border-ink-faint has-[:checked]:border-ink has-[:checked]:bg-sunken has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus)]"
+                  className="flex cursor-pointer items-start gap-3 rounded-sm border border-rail-strong bg-surface p-3 hover:border-ink-faint has-[:checked]:border-signal has-[:checked]:bg-signal-soft has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus)]"
                 >
                   <input
                     type="radio"
                     value={type}
                     required
                     data-label="Organization type"
-                    className="mt-1 size-4 accent-[var(--spruce)] dark:accent-[var(--signal)]"
+                    className="mt-1 size-4"
                     {...register('organization.type')}
                   />
                   <span>
@@ -496,48 +477,4 @@ export function OrganizationRegisterForm() {
 /** Optional text fields are sent as missing, not as empty strings. */
 function blankToUndefined(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value : undefined;
-}
-
-/** Small form to re-request a verification code for an address. */
-function ResendVerifyEmail({ email }: { email: string }) {
-  const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  const onSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErr(null);
-    setSending(true);
-    try {
-      await publicApi.post('/auth/request-verify-email', { email });
-      setSent(true);
-    } catch (error) {
-      setErr(error instanceof ApiError ? error.userMessage : 'Could not send a new code.');
-    } finally {
-      setSending(false);
-    }
-  };
-
-  if (sent) {
-    return (
-      <p className="mt-4 text-sm text-ok">
-        A new code has been sent to <strong className="text-ink">{email}</strong>.
-      </p>
-    );
-  }
-
-  return (
-    <>
-      {err && (
-        <Alert tone="danger" className="mt-3">
-          {err}
-        </Alert>
-      )}
-      <form onSubmit={onSubmit} className="mt-4 space-y-2" noValidate>
-        <Button type="submit" size="sm" loading={sending} disabled={sending}>
-          {sending ? 'Sending…' : 'Send a new code'}
-        </Button>
-      </form>
-    </>
-  );
 }

@@ -16,9 +16,14 @@ export default function VerifyEmailPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [known, setKnown] = useState(false);
 
   useEffect(() => {
-    setEmail(new URLSearchParams(window.location.search).get('email') ?? '');
+    const params = new URLSearchParams(window.location.search);
+    const given = params.get('email') ?? '';
+    setEmail(given);
+    setKnown(Boolean(given));
+    if (params.get('sent') === '0') setErrorMsg('You are registered, but the email could not be sent. Press “Send a new code”.');
   }, []);
 
   const send = async (action: 'verify' | 'resend') => {
@@ -46,7 +51,7 @@ export default function VerifyEmailPage() {
       <div className="mx-auto max-w-md py-12">
         <h1 className="font-display text-4xl">Email verified</h1>
         <p className="mt-2 text-ink-soft">Your email address has been verified. You can now sign in.</p>
-        <Button asChild variant="secondary" className="mt-8 w-full">
+        <Button asChild size="lg" className="mt-8 w-full">
           <Link href="/login">Sign in</Link>
         </Button>
       </div>
@@ -56,7 +61,14 @@ export default function VerifyEmailPage() {
   return (
     <div className="mx-auto max-w-md py-12">
       <h1 className="font-display text-4xl">Verify email</h1>
-      <p className="mt-2 text-ink-soft">Enter the 6-digit code we emailed you. It lasts one hour.</p>
+      <p className="mt-2 break-words text-ink-soft">
+        Enter the 6-digit code we emailed {known ? <strong className="text-ink">{email}</strong> : 'you'}. It lasts one hour.{' '}
+        {known && (
+          <button type="button" className="font-medium text-ink underline underline-offset-4 hover:text-signal" onClick={() => setKnown(false)}>
+            Change email
+          </button>
+        )}
+      </p>
 
       {errorMsg && (
         <Alert tone="danger" className="mt-6">
@@ -78,11 +90,13 @@ export default function VerifyEmailPage() {
           void send('verify');
         }}
       >
-        <Field label="Email address">
-          {({ id }) => (
-            <Input id={id} type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
-          )}
-        </Field>
+        {!known && (
+          <Field label="Email address">
+            {({ id }) => (
+              <Input id={id} type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+            )}
+          </Field>
+        )}
         <Field label="Code">
           {({ id }) => (
             <Input
