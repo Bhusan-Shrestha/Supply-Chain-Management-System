@@ -66,12 +66,8 @@ export const passwordController = {
     const tokenHash = sha256(token);
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
     await authModel.setResetToken(user.id, tokenHash, expiresAt);
-    // Email is best-effort: do not fail password reset if SMTP is unavailable
-    try {
-      await sendPasswordReset(user.email, token, user.name);
-    } catch {
-      // Email delivery failure should not block password reset
-    }
+    // Sent in the background: it keeps the answer quick, and as quick as for an unknown address.
+    void sendPasswordReset(user.email, token, user.name).catch(() => undefined);
     res.json({ message: 'If the account exists, a reset link has been sent.' });
   },
 

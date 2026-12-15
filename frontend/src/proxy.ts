@@ -1,24 +1,12 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
 /**
- * Proxy middleware that:
- * 1. Forwards cookies (e.g. scms_refresh) to the backend so session refresh works.
- * 2. Adds CSP headers to HTML page responses (non-API routes).
+ * Adds CSP headers to HTML pages. API calls are not listed below: the rewrite in next.config.ts
+ * already forwards them, cookies included, and running this first only slowed each one down.
  */
 export function proxy(request: NextRequest): NextResponse {
-  const isApi = request.nextUrl.pathname.startsWith('/api/v1/');
   const requestHeaders = new Headers(request.headers);
 
-  if (isApi) {
-    // Forward cookies (e.g. scms_refresh) to the backend so session refresh works.
-    const cookieHeader = request.headers.get('cookie');
-    if (cookieHeader) {
-      requestHeaders.set('cookie', cookieHeader);
-    }
-    return NextResponse.next({ request: { headers: requestHeaders } });
-  }
-
-  // Non-API routes: add CSP headers
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const isDev = process.env.NODE_ENV === 'development';
   const csp = [
@@ -45,7 +33,6 @@ export function proxy(request: NextRequest): NextResponse {
 
 export const config = {
   matcher: [
-    '/api/v1/:path*',
     {
       source: '/((?!api|_next/static|_next/image|favicon.ico).*)',
       missing: [

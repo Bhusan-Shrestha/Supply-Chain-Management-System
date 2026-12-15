@@ -49,6 +49,9 @@ function getCookie(cookieHeader: string | undefined, name: string): string | und
  * on state-changing requests.
  */
 export function csrfProtection(req: Request, res: Response, next: NextFunction): void {
+  // A response that sets a cookie is never cached at the edge, and product images should be.
+  if (req.method === 'GET' && req.path?.startsWith('/files/public/')) return next();
+
   // Always ensure a csrf_token cookie exists for the client to read.
   const existingToken = getCookie(req.headers.cookie, 'csrf_token');
   const token = existingToken ?? generateToken();
