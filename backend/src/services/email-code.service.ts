@@ -9,10 +9,7 @@ export const emailCodeHash = (userId: string, code: string) => sha256(`${userId}
 export async function sendEmailCode(userId: string, email: string, name: string): Promise<void> {
   const code = String(randomInt(1_000_000)).padStart(6, '0');
   await authModel.setVerificationToken(userId, emailCodeHash(userId, code));
-  // Best effort: the person can ask for another code if the mail server is down.
-  try {
-    await sendVerifyEmail(email, code, name);
-  } catch {
-    // Delivery failure must not fail the request or reveal whether the account exists.
-  }
+  // Sent in the background so nobody waits for the mail service. A failure is logged there, must not
+  // reveal whether the account exists, and the person can ask for another code.
+  void sendVerifyEmail(email, code, name).catch(() => undefined);
 }
