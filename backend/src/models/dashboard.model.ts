@@ -3,13 +3,14 @@
 import { notifyOrg } from '../services/notify.service.js';
 import { pool } from '../db/postgres.js';
 import { camelizeRows } from '../utils/camel.js';
+import { RELEASED_TO_SELLER } from '../utils/order-visibility.js';
 
 export const dashboardModel = {
   /** Organization dashboard: aggregated metrics for a single org. */
   async getOrganizationDashboard(orgId: string | null) {
     if (!orgId) return null;
 
-    const orderScope = `(o.organization_id = $1 OR o.seller_organization_id = $1 OR o.buyer_organization_id = $1)`;
+    const orderScope = `(o.organization_id = $1 OR (o.seller_organization_id = $1 AND o.${RELEASED_TO_SELLER}) OR o.buyer_organization_id = $1)`;
 
     const [
       ordersResult,
@@ -57,7 +58,7 @@ export const dashboardModel = {
          FROM order_lines ol
          JOIN orders o ON o.id = ol.order_id
          JOIN products p ON p.id = ol.product_id
-         WHERE o.seller_organization_id = $1
+         WHERE o.seller_organization_id = $1 AND o.${RELEASED_TO_SELLER}
            AND o.status NOT IN ('Rejected', 'Cancelled')
            AND o.created_at >= NOW() - interval '90 days'
          GROUP BY p.id, p.name, p.sku

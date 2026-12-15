@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { parsePagination } from '../utils/pagination.js';
 import { notifyOrg } from '../services/notify.service.js';
 import { rupees } from '../utils/money.js';
+import { creditModel } from '../models/payment.model.js';
 
 const crypto = { randomUUID };
 
@@ -47,7 +48,11 @@ export const orderController = {
     const user = req.user;
     const {
       sellerOrganizationId, buyerOrganizationId, lines, idempotencyKey, deliveryAddressId,
+      paymentMethod, advanceChannel,
     } = z.strictObject({
+      // online = all through Khalti; credit = half now (Khalti or cash on delivery), half later; cod = all in cash.
+      paymentMethod: z.enum(['online', 'credit', 'cod']).default('cod'),
+      advanceChannel: z.enum(['khalti', 'cash']).default('khalti'),
       sellerOrganizationId: z.string().uuid(),
       buyerOrganizationId: z.string().uuid().nullable().optional(),
       deliveryAddressId: z.string().uuid().optional(),
@@ -108,6 +113,20 @@ export const orderController = {
       });
     }
 
+    if (paymentMethod !== 'cod' && !buyerOrgId) {
+      throw Object.assign(new Error('Only a buyer organization can pay online or on credit'), { statusCode: 400, isOperational: true });
+    }
+    let creditDueDays: number | null = null;
+    if (paymentMethod === 'credit') {
+      const offer = await creditModel.offer(sellerOrganizationId);
+      if (!offer) {
+        throw Object.assign(new Error('This supplier does not give credit'), { statusCode: 409, isOperational: true, code: 'no_credit_terms' });
+      }
+      creditDueDays = offer.dueDays;
+    }
+    const paymentStatus = paymentMethod === 'online' || (paymentMethod === 'credit' && advanceChannel === 'khalti')
+      ? 'awaiting' : 'unpaid';
+
     const id = crypto.randomUUID();
     const orderNumber = await orderModel.nextOrderNumber();
     const orgId = buyerOrgId ?? sellerOrganizationId;
@@ -120,6 +139,7 @@ export const orderController = {
         buyerOrgId, buyerOrgType: buyerOrganizationType,
         subtotal: pricedOrder.subtotal, vatAmount: pricedOrder.vatAmount,
         total: pricedOrder.total, idempotencyKey, deliveryAddress,
+        paymentMethod, paymentStatus, creditDueDays,
       },
       pricedOrder.lines,
       { actorId: user.id, actorName: user.email },
@@ -137,13 +157,16 @@ export const orderController = {
     }
 
     // The seller is told at once, so they can look at it, accept or reject it, and start the supply chain.
-    await notifyOrg(sellerOrganizationId, {
-      title: `New order ${orderNumber}`,
-      message: `${buyerOrg?.name ?? 'A buyer'} ordered ${pricedOrder.lines.length} product${pricedOrder.lines.length === 1 ? '' : 's'} worth Rs ${rupees(pricedOrder.total)}. Review it and accept or reject.`,
-      link: `/orders/${id}`,
-    });
+    // An order waiting for its first payment stays hidden; the seller is told when the payment lands.
+    if (paymentStatus !== 'awaiting') {
+      await notifyOrg(sellerOrganizationId, {
+        title: `New order ${orderNumber}`,
+        message: `${buyerOrg?.name ?? 'A buyer'} ordered ${pricedOrder.lines.length} product${pricedOrder.lines.length === 1 ? '' : 's'} worth Rs ${rupees(pricedOrder.total)}. Review it and accept or reject.`,
+        link: `/orders/${id}`,
+      });
+    }
 
-    res.status(201).json({ id, orderNumber, status: 'Pending', total: pricedOrder.total });
+    res.status(201).json({ id, orderNumber, status: 'Pending', total: pricedOrder.total, paymentMethod, paymentStatus });
   },
 
   async approve(req: Request, res: Response) {

@@ -2,7 +2,7 @@
   "name": "scms-backend",
   "version": "2.0.0",
   "private": true,
-  "description": "SCMS Monolith Backend \u2014 Express + PostgreSQL + MongoDB",
+  "description": "SCMS Monolith Backend — Express + PostgreSQL + MongoDB",
   "main": "dist/server.js",
   "type": "module",
   "scripts": {
@@ -14,8 +14,10 @@
     "lint": "eslint src --max-warnings 0"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.105",
     "@types/compression": "^1.8.1",
     "@types/nodemailer": "^8.0.2",
+    "ai": "^7.1.5",
     "argon2": "^0.45.3",
     "compression": "^1.8.2",
     "cors": "^2.8.5",

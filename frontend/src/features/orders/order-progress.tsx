@@ -6,6 +6,7 @@ import { Alert } from '@/components/ui/alert';
 
 const STEPS = ['Pending', 'Approved', 'Processing', 'Shipped', 'Received', 'Completed'] as const;
 const STEP_HELP: Record<string, string> = {
+  Payment: 'Not paid yet. The supplier sees the order after payment',
   Pending: 'Waiting for the supplier to accept',
   Approved: 'Accepted by the supplier',
   Processing: 'Being packed',
@@ -14,9 +15,14 @@ const STEP_HELP: Record<string, string> = {
   Completed: 'Done',
 };
 
-/** A line from Pending to Completed that fills as the order moves, ticking each step it passes. */
-export function OrderProgress({ status }: { status: string }) {
-  const index = STEPS.indexOf(status as (typeof STEPS)[number]);
+/**
+ * A line from Pending to Completed that fills as the order moves, ticking each step it passes.
+ * While the first payment is still due, a Payment step comes first: the supplier cannot see the order yet.
+ */
+export function OrderProgress({ status, awaitingPayment = false }: { status: string; awaitingPayment?: boolean }) {
+  const unpaid = awaitingPayment && status === 'Pending';
+  const steps: readonly string[] = unpaid ? ['Payment', ...STEPS] : STEPS;
+  const index = unpaid ? 0 : steps.indexOf(status);
   // Starts empty and moves to the real step after the first paint, so the line is seen travelling.
   const [reached, setReached] = useState(0);
   useEffect(() => {
@@ -30,12 +36,12 @@ export function OrderProgress({ status }: { status: string }) {
 
   return (
     <div className="relative">
-      {/* Runs between the centres of the first and last of the six circles. */}
-      <div aria-hidden className="absolute left-[8.33%] right-[8.33%] top-[14px] h-1 rounded-full bg-rail">
-        <div className="h-full rounded-full bg-signal transition-[width] duration-1000 ease-out" style={{ width: `${(reached / (STEPS.length - 1)) * 100}%` }} />
+      {/* Runs between the centres of the first and last circles. */}
+      <div aria-hidden className="absolute top-[14px] h-1 rounded-full bg-rail" style={{ left: `${50 / steps.length}%`, right: `${50 / steps.length}%` }}>
+        <div className="h-full rounded-full bg-signal transition-[width] duration-1000 ease-out" style={{ width: `${(reached / (steps.length - 1)) * 100}%` }} />
       </div>
-      <ol className="relative grid grid-cols-6" aria-label="Order progress">
-        {STEPS.map((step, i) => {
+      <ol className="relative grid" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }} aria-label="Order progress">
+        {steps.map((step, i) => {
           const done = i < reached || (status === 'Completed' && i === reached);
           const current = i === reached && !done;
           return (

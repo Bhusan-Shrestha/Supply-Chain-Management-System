@@ -420,7 +420,7 @@ export default function DashboardPage() {
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-rail text-xs font-semibold uppercase tracking-wider text-ink-soft">
                     <tr>
-                      <th className="py-2 pr-3">Order</th>
+                      <th className="py-2 pr-3">Order ID</th>
                       <th className="py-2 pr-3">Parties</th>
                       <th className="py-2 pr-3">Status</th>
                       <th className="py-2 pr-3 text-right">Total</th>

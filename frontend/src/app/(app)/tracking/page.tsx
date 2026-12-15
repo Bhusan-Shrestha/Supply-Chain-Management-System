@@ -190,7 +190,7 @@ function TrackingContent() {
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search order number, company or product…"
+                placeholder="Search order ID, company or product…"
                 aria-label="Search orders"
                 className="h-10 w-full rounded-sm border border-rail-strong bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-faint hover:border-ink-faint focus:border-signal focus:outline-none"
               />
