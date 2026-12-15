@@ -11,6 +11,15 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: optional(z.string()),
   // Set by Render: the commit being served.
   RENDER_GIT_COMMIT: optional(z.string()),
+  // Khalti sandbox (https://dev.khalti.com). Unset = online payments answer "not configured".
+  KHALTI_SECRET_KEY: optional(z.string()),
+  KHALTI_HOST: z.string().url().default('https://dev.khalti.com'),
+  // NVIDIA NIM (OpenAI-compatible). Unset = the assistant answers "not configured".
+  // Google Gemini (its OpenAI-compatible endpoint). When this key is set it is used instead of NVIDIA.
+  GEMINI_API_KEY: optional(z.string()),
+  GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
+  NVIDIA_API_KEY: optional(z.string()),
+  NVIDIA_MODEL: z.string().default('nvidia/nemotron-3-ultra-550b-a55b'),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   // Number of reverse proxies in front of the app. Needed for the real client IP (rate limits).

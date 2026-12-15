@@ -178,7 +178,7 @@ function ClaimsContent() {
           orderId={selected.orderId}
           onClose={() => setSelected(null)}
           rows={[
-            ['Order', orderLabel(selected.orderId)],
+            ['Order ID', orderLabel(selected.orderId)],
             ['Status', <Badge key="status" tone={STATUS_BADGE[selected.status] ?? 'neutral'}>{selected.status}</Badge>],
             ['Reason', selected.reason],
             ['Amount', selected.amount ? formatNpr(selected.amount) : '—'],
@@ -227,7 +227,7 @@ function ClaimsContent() {
                 noValidate
                 className="space-y-4"
               >
-                <Field label="Order">
+                <Field label="Order ID">
                   {(c) => (
                     <select
                       {...c}

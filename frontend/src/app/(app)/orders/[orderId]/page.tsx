@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/shell/page-header';
 import { ProductThumb } from '@/components/product-thumb';
 import { OrderActions } from '@/features/orders/order-actions';
 import { OrderProgress } from '@/features/orders/order-progress';
+import { PaymentPanel } from '@/features/orders/payment-panel';
 import { useUser } from '@/providers/auth';
 import { Alert } from '@/components/ui/alert';
 import { ListSkeleton } from '@/components/ui/skeleton';
@@ -72,6 +73,9 @@ const orderSchema = z.object({
     .optional(),
   subtotal: z.string(),
   vatAmount: z.string(),
+  paymentMethod: z.enum(['online', 'credit', 'cod']).default('cod'),
+  paymentStatus: z.enum(['awaiting', 'unpaid', 'partial', 'paid']).default('unpaid'),
+  dueDate: z.string().nullable().optional(),
   deliveryAddress: z.record(z.string(), z.unknown()).nullable().optional(),
   total: z.string(),
   createdAt: z.string(),
@@ -162,7 +166,7 @@ function OrderDetailContent() {
             </Button>
           )}
         </div>
-        <OrderProgress status={order.status} />
+        <OrderProgress status={order.status} awaitingPayment={order.paymentStatus === 'awaiting'} />
       </Sheet>
 
       <div className="grid gap-6 lg:grid-cols-4">
@@ -184,7 +188,7 @@ function OrderDetailContent() {
                     : 'No buyer recorded'
                 }
               />
-              <Detail label="Order number" value={order.orderNumber} mono />
+              <Detail label="Order ID" value={order.orderNumber} mono />
               {where && (
                 <Detail
                   label="Deliver to"
@@ -298,6 +302,8 @@ function OrderDetailContent() {
               <OrderActions order={order} onChanged={loadOrder} />
             </div>
           </Sheet>
+
+          <PaymentPanel order={order} onChanged={loadOrder} />
 
           <Sheet className="p-6">
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-ink-soft">Delivery</h2>
