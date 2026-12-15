@@ -19,7 +19,7 @@ const envSchema = z.object({
   GEMINI_API_KEY: optional(z.string()),
   GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
   NVIDIA_API_KEY: optional(z.string()),
-  NVIDIA_MODEL: z.string().default('nvidia/nemotron-3-ultra-550b-a55b'),
+  NVIDIA_MODEL: z.string().default('nvidia/nemotron-3.5-lightning-30b-a3b'),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   // Number of reverse proxies in front of the app. Needed for the real client IP (rate limits).

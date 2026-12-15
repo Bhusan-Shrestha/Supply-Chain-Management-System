@@ -7,6 +7,9 @@ import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { ApiError } from '@/lib/problem';
 
+// The model writes **bold**; show it as bold text instead of asterisks.
+const bold = (text: string) => text.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part));
+
 const history = z.object({ data: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string() })) });
 type Message = z.infer<typeof history>['data'][number];
 
@@ -75,7 +78,7 @@ export function AssistantWidget() {
         {messages.length === 0 && loaded && <p className="text-ink-soft">Try: &quot;Which of my orders are still pending?&quot; or &quot;How much credit have I used?&quot;</p>}
         {messages.map((m, i) => (
           <div key={i} className={m.role === 'user' ? 'ml-8 rounded-md bg-signal-soft px-3 py-2 text-ink' : 'mr-8 rounded-md bg-sunken px-3 py-2 text-ink'}>
-            <p className="whitespace-pre-wrap break-words">{m.content}</p>
+            <p className="whitespace-pre-wrap break-words">{bold(m.content)}</p>
           </div>
         ))}
         {busy && <p className="text-ink-soft">Thinking…</p>}

@@ -136,7 +136,7 @@ export function PaymentPanel({ order, onChanged }: { order: PayableOrder; onChan
                 </span>
               </span>
               <span className="flex items-center gap-2">
-                <span className="font-mono text-xs">{paisa(p.amountPaisa)}</span>
+                <span className="whitespace-nowrap font-mono text-xs">{paisa(p.amountPaisa)}</span>
                 {isSeller && p.status === 'completed' && (
                   <Button size="sm" variant="danger" disabled={busy !== null} onClick={() => void refund(p.id)}>Refund</Button>
                 )}
