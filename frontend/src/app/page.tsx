@@ -5,6 +5,7 @@ import { Boxes, Check, ClipboardList, Factory, FileBarChart, Menu, MessageSquare
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/ui/logo';
 import { HomeAuthLinks } from '@/features/auth/home-auth-links';
+import { LegalLinks } from '@/features/legal/legal-links';
 import { cn } from '@/lib/cn';
 
 export const metadata: Metadata = { title: 'SCMS · Supply chain management for Nepal' };
@@ -268,6 +269,7 @@ export default function HomePage() {
         <p className="border-t border-rail px-4 py-4 text-center text-xs text-ink-faint">
           © {new Date().getFullYear()} SCMS. Demo product photos from Wikimedia Commons, <a href="/products/CREDITS.md" className="underline">credits</a>.
         </p>
+        <LegalLinks className="px-4 pb-4 text-xs text-ink-faint" />
       </footer>
     </div>
   );

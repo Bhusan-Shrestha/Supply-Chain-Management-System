@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { Logo } from '@/components/ui/logo';
+import { LegalLinks } from '@/features/legal/legal-links';
 import { cn } from '@/lib/cn';
 
 const STOPS = [
@@ -68,6 +69,9 @@ export function AuthShell({ children }: { children: ReactNode }) {
         <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-start px-6 pb-12 pt-4 lg:justify-center lg:py-12">
           {children}
         </div>
+        <footer className="px-6 py-4 text-xs text-ink-faint">
+          <LegalLinks />
+        </footer>
       </main>
     </div>
   );
