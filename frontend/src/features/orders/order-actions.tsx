@@ -13,6 +13,7 @@ type Action = 'approve' | 'reject' | 'cancel' | 'process' | 'ship' | 'receive' |
 interface ActionableOrder {
   id: string;
   status: string;
+  paymentStatus?: string | undefined;
   sellerOrganizationId: string;
   buyerOrganizationId: string | null;
   sellerOrganizationName?: string | null | undefined;
@@ -54,7 +55,7 @@ export function OrderActions({ order, onChanged }: { order: ActionableOrder; onC
     case 'Pending':
       return isSeller
         ? <>{hint(`${buyerName} wants these goods. Accept the order to start, or reject it.`)}{act('approve', 'Accept order')}{act('reject', 'Reject order', 'secondary')}</>
-        : <>{hint(`Waiting for ${sellerName} to accept your order.`)}{isBuyer && act('cancel', 'Cancel order', 'secondary')}</>;
+        : <>{hint(order.paymentStatus === 'awaiting' ? `Payment was not completed. ${sellerName} has not seen this order, and it cancels itself within the hour.` : `Waiting for ${sellerName} to accept your order.`)}{isBuyer && act('cancel', 'Cancel order', 'secondary')}</>;
     case 'Approved':
       return isSeller
         ? <>{hint('Accepted. Start packing when you are ready.')}{act('process', 'Start processing')}{act('reject', 'Reject order', 'secondary')}</>

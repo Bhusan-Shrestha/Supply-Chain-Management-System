@@ -13,6 +13,8 @@ import { Sheet } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
 import { cartSchema, marketplaceSchema, unitPriceFor, type Cart, type MarketProduct } from '@/features/cart/schemas';
 import { DeliveryAddressDialog } from '@/features/orders/delivery-address';
+import { PaymentChoiceDialog, type PaymentChoice } from '@/features/orders/payment-choice';
+import { z } from 'zod';
 import { api } from '@/lib/api';
 import { formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
@@ -29,6 +31,8 @@ function CartContent() {
   const [busy, setBusy] = useState<string | null>(null);
   // The supplier whose order is waiting for the delivery address to be confirmed.
   const [confirming, setConfirming] = useState<string | null>(null);
+  // Then how it will be paid, once the address is known.
+  const [paying, setPaying] = useState<{ sellerId: string; addressId: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -85,15 +89,30 @@ function CartContent() {
 
   const removeLine = (productId: string) => run(productId, () => api.delete(`/cart/lines/${productId}`));
 
-  const placeOrder = (sellerId: string, group: (typeof groups)[number][1], deliveryAddressId: string) =>
+  const placeOrder = (sellerId: string, group: (typeof groups)[number][1], deliveryAddressId: string, choice: PaymentChoice) =>
     run(`order-${sellerId}`, async () => {
-      await api.post('/orders', {
+      const created = await api.post('/orders', {
         sellerOrganizationId: sellerId,
         buyerOrganizationId: me.organization?.id ?? null,
         lines: group.lines.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
         idempotencyKey: crypto.randomUUID(),
         deliveryAddressId,
-      });
+        ...choice,
+      }, z.object({ id: z.string(), paymentStatus: z.string().optional() }));
+      if (created.paymentStatus === 'awaiting') {
+        // Payment happens here, before the buyer leaves checkout. The order stays hidden from the supplier until Khalti confirms it.
+        const kind = choice.paymentMethod === 'online' ? 'full' : 'advance';
+        try {
+          const { paymentUrl } = await api.post(`/orders/${created.id}/pay`, { kind }, z.object({ paymentUrl: z.string().url() }));
+          for (const l of group.lines) await api.delete(`/cart/lines/${l.product.id}`);
+          window.location.assign(paymentUrl);
+        } catch (err) {
+          // No payment, no order: undo it so no half-made order is left behind, and keep the cart so they can retry.
+          await api.post(`/orders/${created.id}/cancel`, {}).catch(() => undefined);
+          throw err;
+        }
+        return;
+      }
       for (const l of group.lines) await api.delete(`/cart/lines/${l.product.id}`);
       setNotice(`Order sent to ${group.name}. Track it under Orders.`);
     });
@@ -199,12 +218,26 @@ function CartContent() {
         <DeliveryAddressDialog
           onClose={() => setConfirming(null)}
           onConfirm={(addressId) => {
-            const group = groups.find(([id]) => id === confirming)?.[1];
+            setPaying({ sellerId: confirming, addressId });
             setConfirming(null);
-            if (group) void placeOrder(confirming, group, addressId);
           }}
         />
       )}
+      {paying && (() => {
+        const group = groups.find(([id]) => id === paying.sellerId)?.[1];
+        if (!group) return null;
+        return (
+          <PaymentChoiceDialog
+            sellerId={paying.sellerId}
+            sellerName={group.name}
+            onClose={() => setPaying(null)}
+            onConfirm={(choice) => {
+              setPaying(null);
+              void placeOrder(paying.sellerId, group, paying.addressId, choice);
+            }}
+          />
+        );
+      })()}
     </div>
   );
 }

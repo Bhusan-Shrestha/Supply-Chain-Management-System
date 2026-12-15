@@ -168,7 +168,7 @@ function ShipmentsContent() {
               <thead className="border-b border-rail bg-sunken/40 text-xs font-semibold uppercase tracking-wider text-ink-soft">
                 <tr>
                   <th className="px-5 py-3.5">Shipment</th>
-                  <th className="px-5 py-3.5">Order</th>
+                  <th className="px-5 py-3.5">Order ID</th>
                   <th className="px-5 py-3.5">Carrier</th>
                   <th className="px-5 py-3.5">Tracking #</th>
                   <th className="px-5 py-3.5">Status</th>
@@ -238,7 +238,7 @@ function ShipmentsContent() {
                 noValidate
                 className="space-y-4"
               >
-                <Field label="Order">
+                <Field label="Order ID">
                   {(c) => (
                     <select
                       {...c}
