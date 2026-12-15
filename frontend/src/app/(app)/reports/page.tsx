@@ -16,6 +16,7 @@ import { Select } from '@/components/ui/select';
 import { Sheet, SheetBody, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { RequirePermission } from '@/features/auth/guards';
 import { confirmAction } from '@/components/ui/confirm';
+import { Modal } from '@/components/ui/modal';
 import { api, downloadFile } from '@/lib/api';
 import { formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
@@ -257,8 +258,7 @@ function ReportsContent() {
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] sm:items-center sm:p-4">
-          <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-rail-strong bg-surface shadow-2xl sm:rounded-md">
+        <Modal label={'Export report'} onClose={() => setModalOpen(false)} className="max-w-md">
             <SheetHeader className="flex flex-row items-center justify-between">
               <div>
                 <SheetTitle>Export report</SheetTitle>
@@ -295,8 +295,7 @@ function ReportsContent() {
                 </div>
               </form>
             </SheetBody>
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
   );
