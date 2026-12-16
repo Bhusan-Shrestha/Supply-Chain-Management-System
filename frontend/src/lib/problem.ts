@@ -26,6 +26,8 @@ const FRIENDLY: Record<string, string> = {
   khalti_unreachable: 'Khalti could not be reached right now. Try again in a moment, or choose cash on delivery.',
   khalti_not_configured: 'Online payment is not set up yet. Choose cash on delivery or credit.',
   khalti_error: 'Khalti could not start this payment. Try again, or choose another way to pay.',
+  esewa_unreachable: 'eSewa could not be reached right now. Try again in a moment, or choose another way to pay.',
+  esewa_error: 'eSewa could not confirm this payment. Try again, or choose another way to pay.',
   assistant_unavailable: 'The assistant is too busy to answer right now. Try again in a moment.',
   assistant_not_configured: 'The assistant is not set up yet.',
   internal_error: 'Something went wrong on our side. Please try again later.',
