@@ -2,7 +2,7 @@
 
 ## Overview
 
-SCMS (Supply Chain Management System) is a modular monolith application for managing supply chain operations across organizations. It supports organizations at different tiers (manufacturers, wholesalers, retailers) trading goods along the supply chain with inventory tracking, order tracking, chat and notifications.
+SCMS (Supply Chain Management System) is a modular monolith application for managing supply chain operations across organizations. It supports organizations at different tiers (manufacturers, wholesalers, retailers) trading goods along the supply chain with inventory tracking, order tracking, online payment (Khalti, eSewa), credit terms, an AI assistant, chat and notifications.
 
 Live: https://scms.bhusanshrestha.com.np
 
@@ -72,13 +72,19 @@ scms/
 
 All endpoints are used by the web app. The full list with the permission each needs is in [docs/endpoints.md](./docs/endpoints.md) (generated from the route files).
 
-Main areas: sign in and sessions, organizations and profile, catalog (products, item types, categories, batches, price tiers), inventory and stock reservations, orders (cart, status flow, claims, returns), shipments, production and bills of materials, notifications, chat, reports (PDF and Excel exports), reference data and addresses.
+Main areas: sign in and sessions, payments and credit, an AI assistant, organizations and profile, catalog (products, item types, categories, batches, price tiers), inventory and stock reservations, orders (cart, status flow, claims, returns), shipments, production and bills of materials, notifications, chat, reports (PDF and Excel exports), reference data and addresses.
 
 Rules worth knowing:
 - Who may sell to whom is fixed (manufacturer to manufacturer or wholesaler, wholesaler to wholesaler or retailer). There is no API to change it; `GET /api/v1/trade-rules` only lists it.
 - Manufacture date is required on every product. Expiry date is required only for item types that expire (Food, Medicine ...). Item types live in the database; each organization can add its own.
 - Creating a batch also receives its quantity into stock. Receiving an order moves stock from the seller to the buyer.
 - Notifications are removed automatically after 90 days.
+
+## Payments and the AI assistant
+
+At checkout the buyer picks one way to pay: **Pay online** (then Khalti or eSewa), **Credit** (half now by Khalti, eSewa or cash on delivery, the rest within the seller's days) or **Cash on delivery**. Both gateways run in test mode locally: Khalti needs `KHALTI_SECRET_KEY` in `backend/.env`; eSewa works out of the box with its public test merchant (login `9806800001`, password `Test@123`, MPIN `1122`, token `123456`). Khalti test wallet: `9800000000`, MPIN `1111`, OTP `987654`. Details: [architecture](./docs/SCMS_TECHNOLOGY_ARCHITECTURE.md).
+
+The assistant answers questions about your own orders, stock and credit. Set `NVIDIA_API_KEY` or `GEMINI_API_KEY` in `backend/.env` to turn it on.
 
 ## Demo data and checks
 
@@ -104,8 +110,9 @@ See [docs/deployment.md](./docs/deployment.md) for the free hosting setup.
 ## Testing
 
 ```bash
-# Run all tests
+# Run all tests (database tests are skipped unless RUN_DB_TESTS=1 and Postgres is running)
 pnpm test
+RUN_DB_TESTS=1 pnpm test
 
 # Run backend tests only
 pnpm --filter scms-backend exec vitest run

@@ -14,7 +14,8 @@ Application    Express 5 + TypeScript: middleware → routes → controllers →
 Data           PostgreSQL (Neon)  MongoDB (Atlas)        Backblaze B2      Redis (Upstash)
                business records   chat, notifications,   images, report    rate-limit counts
                                   order events           files
-External       Resend (email), Google sign-in (optional)
+External       Resend (email), Google sign-in (optional), Khalti and eSewa (online payment),
+               NVIDIA / Gemini (AI assistant)
 ```
 
 Locally, Docker Compose runs the same tiers with MinIO instead of B2 and Mailpit instead of Resend.
@@ -25,7 +26,7 @@ Locally, Docker Compose runs the same tiers with MinIO instead of B2 and Mailpit
 |---|---|
 | `backend/src/routes` | Endpoints and the permission each needs ([endpoints.md](./endpoints.md)) |
 | `backend/src/controllers`, `models`, `services` | Request handling, SQL, shared business steps |
-| `backend/migrations` | `001_schema.sql`, the whole database, applied at start-up |
+| `backend/migrations` | `001_schema.sql` (the database), `002_payments_credit.sql` (payments, credit terms), `003_esewa.sql` (eSewa channel); applied in order at start-up, each safe to repeat |
 | `frontend/src/app` | Pages (`(app)` is the signed-in area) |
 | `frontend/src/features`, `components` | Feature and shared UI code |
 | `packages/schemas` | Zod schemas used by both sides |
@@ -52,6 +53,18 @@ The organization type is the role. `permissionsForOrgType` in `backend/src/utils
 - Status flow: `Pending → Approved → Processing → Shipped → Received → Completed`.
   `Rejected` and `Cancelled` are possible before shipping and release the reserved stock. A cancelled order can be reopened.
 - A short receipt is recorded as a discrepancy and the order stays `Shipped`.
+
+## Payments and credit
+
+- Each order has a payment method: `online` (all now), `credit` (half now, half within the seller's days, 30 by default) or `cod` (cash on delivery). Payments are rows in `payments` with a kind (`full`, `advance`, `balance`) and a channel (`khalti`, `esewa`, `cash`).
+- Online orders start as `awaiting` and stay hidden from the seller until the first payment is confirmed. An unpaid order is cancelled after about an hour.
+- Khalti: the server creates the payment and the buyer is sent to Khalti. eSewa: the server signs a form (HMAC-SHA256) and the browser posts it; our payment id is the eSewa reference. In both cases the return page only passes a reference; the server asks the gateway for the real status and amount before it marks anything paid. A payment counts once; a second payment of the same kind is refunded (Khalti) or flagged for a manual refund (eSewa).
+- Khalti can refund by API. eSewa has no refund call: a seller's refund on an eSewa or cash payment is recorded and the money is returned by hand.
+- Test mode: Khalti `dev.khalti.com`, eSewa `EPAYTEST` merchant. No real money moves.
+
+## AI assistant
+
+`backend/src/services/assistant.service.ts`. The model (NVIDIA first, Gemini as fallback) gets read-only tools for orders, counts, products and stock, top partners and credit. The organization comes from the session, never from the model. Hidden "thinking" is switched off and the first step must read data, so answers take about 2 to 4 seconds; answers that cite an order not found in the tool results are rejected. Chat history is kept 30 days in MongoDB.
 
 ## Security
 
