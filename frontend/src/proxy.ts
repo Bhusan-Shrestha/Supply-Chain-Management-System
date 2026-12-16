@@ -19,7 +19,8 @@ export function proxy(request: NextRequest): NextResponse {
     "img-src 'self' data:",
     "frame-ancestors 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
+    // eSewa (test and live) is reached by posting a form to it.
+    "form-action 'self' https://rc-epay.esewa.com.np https://epay.esewa.com.np",
     "object-src 'none'",
   ].join('; ');
 
