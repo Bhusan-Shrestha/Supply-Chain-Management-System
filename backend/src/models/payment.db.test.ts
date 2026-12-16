@@ -9,6 +9,8 @@ const khaltiMock = vi.hoisted(() => ({
   initiate: vi.fn(), lookup: vi.fn(), refund: vi.fn(),
 }));
 vi.mock('../services/khalti.service.js', () => ({ khalti: khaltiMock }));
+const esewaMock = vi.hoisted(() => ({ initiate: vi.fn(), lookup: vi.fn() }));
+vi.mock('../services/esewa.service.js', () => ({ esewa: esewaMock }));
 vi.mock('../services/notify.service.js', () => ({ notifyOrg: vi.fn(), notifyOrderSeller: vi.fn(), orderStatusNote: vi.fn(() => '') }));
 
 const enabled = !!process.env.RUN_DB_TESTS;
@@ -53,7 +55,7 @@ describe.skipIf(!enabled)('payments against a real database', () => {
   it('online order: pays once through Khalti even if the callback repeats', async () => {
     const id = await order('online', 'awaiting');
     khaltiMock.initiate.mockResolvedValueOnce({ pidx: `p-${id}`, paymentUrl: 'https://pay.test/x' });
-    expect(await model.paymentModel.startKhalti(id, buyerUser, 'full')).toEqual({ paymentUrl: 'https://pay.test/x' });
+    expect(await model.paymentModel.startOnline(id, buyerUser, 'full')).toEqual({ paymentUrl: 'https://pay.test/x' });
 
     khaltiMock.lookup.mockResolvedValue({ status: 'Completed', totalAmount: 100_000, transactionId: 'tx1' });
     await model.paymentModel.verify(`p-${id}`, buyerUser);
@@ -61,24 +63,50 @@ describe.skipIf(!enabled)('payments against a real database', () => {
     expect(await paymentStatus(id)).toBe('paid');
     const rows = await pool.query(`SELECT 1 FROM payments WHERE order_id = $1 AND status = 'completed'`, [id]);
     expect(rows.rowCount).toBe(1);
-    await expect(model.paymentModel.startKhalti(id, buyerUser, 'full')).rejects.toMatchObject({ statusCode: 409 });
+    await expect(model.paymentModel.startOnline(id, buyerUser, 'full')).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it('online order paid through eSewa: the payment id is the eSewa reference, and it settles once', async () => {
+    const id = await order('online', 'awaiting');
+    esewaMock.initiate.mockImplementation(({ paymentId }) => ({ formUrl: 'https://esewa.test/form', fields: { transaction_uuid: paymentId } }));
+    const started = await model.paymentModel.startOnline(id, buyerUser, 'full', 'esewa') as { fields: { transaction_uuid: string } };
+    const ref = started.fields.transaction_uuid;
+    esewaMock.lookup.mockResolvedValue({ status: 'Completed', totalAmount: 100_000, transactionId: 'ref1' });
+    await model.paymentModel.verify(ref, buyerUser);
+    await model.paymentModel.verify(ref, buyerUser);
+    expect(esewaMock.lookup).toHaveBeenCalledWith(ref, 100_000);
+    expect(await paymentStatus(id)).toBe('paid');
+    expect((await pool.query(`SELECT 1 FROM payments WHERE order_id = $1 AND status = 'completed' AND channel = 'esewa'`, [id])).rowCount).toBe(1);
+  });
+
+  it('credit order: first half through eSewa makes it half paid; an abandoned eSewa payment fails', async () => {
+    const id = await order('credit', 'awaiting', '1000.00');
+    esewaMock.initiate.mockImplementation(({ paymentId }) => ({ formUrl: 'u', fields: { transaction_uuid: paymentId } }));
+    const { fields } = await model.paymentModel.startOnline(id, buyerUser, 'advance', 'esewa') as { fields: { transaction_uuid: string } };
+    esewaMock.lookup.mockResolvedValue({ status: 'User canceled', totalAmount: 0, transactionId: null });
+    expect(await model.paymentModel.verify(fields.transaction_uuid, buyerUser)).toMatchObject({ status: 'failed' });
+    expect(await paymentStatus(id)).toBe('awaiting');
+    const again = await model.paymentModel.startOnline(id, buyerUser, 'advance', 'esewa') as { fields: { transaction_uuid: string } };
+    esewaMock.lookup.mockResolvedValue({ status: 'Completed', totalAmount: 50_000, transactionId: 'ref2' });
+    await model.paymentModel.verify(again.fields.transaction_uuid, buyerUser);
+    expect(await paymentStatus(id)).toBe('partial');
   });
 
   it('refuses a Khalti amount that differs from what we asked for, and strangers', async () => {
     const id = await order('online', 'awaiting');
     khaltiMock.initiate.mockResolvedValueOnce({ pidx: `p-${id}`, paymentUrl: 'u' });
-    await model.paymentModel.startKhalti(id, buyerUser, 'full');
+    await model.paymentModel.startOnline(id, buyerUser, 'full');
     khaltiMock.lookup.mockResolvedValue({ status: 'Completed', totalAmount: 100, transactionId: 'tx' });
     await expect(model.paymentModel.verify(`p-${id}`, buyerUser)).rejects.toMatchObject({ code: 'amount_mismatch' });
     await expect(model.paymentModel.verify(`p-${id}`, stranger)).rejects.toMatchObject({ statusCode: 404 });
-    await expect(model.paymentModel.startKhalti(id, stranger, 'full')).rejects.toMatchObject({ statusCode: 403 });
+    await expect(model.paymentModel.startOnline(id, stranger, 'full')).rejects.toMatchObject({ statusCode: 403 });
     expect(await paymentStatus(id)).toBe('awaiting');
   });
 
   it('a cancelled payment leaves the order awaiting', async () => {
     const id = await order('online', 'awaiting');
     khaltiMock.initiate.mockResolvedValueOnce({ pidx: `p-${id}`, paymentUrl: 'u' });
-    await model.paymentModel.startKhalti(id, buyerUser, 'full');
+    await model.paymentModel.startOnline(id, buyerUser, 'full');
     khaltiMock.lookup.mockResolvedValue({ status: 'User canceled', totalAmount: 0, transactionId: null });
     expect((await model.paymentModel.verify(`p-${id}`, buyerUser)).status).toBe('failed');
     expect(await paymentStatus(id)).toBe('awaiting');
@@ -86,9 +114,9 @@ describe.skipIf(!enabled)('payments against a real database', () => {
 
   it('credit order: half by Khalti, then the other half in cash', async () => {
     const id = await order('credit', 'awaiting', '1000.00', -10); // due 10 days ago
-    await expect(model.paymentModel.startKhalti(id, buyerUser, 'balance')).rejects.toMatchObject({ statusCode: 409 });
+    await expect(model.paymentModel.startOnline(id, buyerUser, 'balance')).rejects.toMatchObject({ statusCode: 409 });
     khaltiMock.initiate.mockResolvedValueOnce({ pidx: `p-${id}`, paymentUrl: 'u' });
-    await model.paymentModel.startKhalti(id, buyerUser, 'advance');
+    await model.paymentModel.startOnline(id, buyerUser, 'advance');
     khaltiMock.lookup.mockResolvedValue({ status: 'Completed', totalAmount: 50_000, transactionId: 'tx2' });
     await model.paymentModel.verify(`p-${id}`, buyerUser);
     expect(await paymentStatus(id)).toBe('partial');
@@ -112,7 +140,7 @@ describe.skipIf(!enabled)('payments against a real database', () => {
   it('refund: Khalti payment goes back through Khalti and the order reopens for payment', async () => {
     const id = await order('online', 'awaiting');
     khaltiMock.initiate.mockResolvedValueOnce({ pidx: `p-${id}`, paymentUrl: 'u' });
-    await model.paymentModel.startKhalti(id, buyerUser, 'full');
+    await model.paymentModel.startOnline(id, buyerUser, 'full');
     khaltiMock.lookup.mockResolvedValue({ status: 'Completed', totalAmount: 100_000, transactionId: 'tx9' });
     await model.paymentModel.verify(`p-${id}`, buyerUser);
     const payment = (await pool.query<{ id: string }>(`SELECT id FROM payments WHERE order_id = $1 AND status = 'completed'`, [id])).rows[0]!;
@@ -125,8 +153,8 @@ describe.skipIf(!enabled)('payments against a real database', () => {
   it('a second payment of the same kind, or a payment after cancelling, is refunded at once', async () => {
     const id = await order('online', 'awaiting');
     khaltiMock.initiate.mockResolvedValueOnce({ pidx: `a-${id}`, paymentUrl: 'u' }).mockResolvedValueOnce({ pidx: `b-${id}`, paymentUrl: 'u' });
-    await model.paymentModel.startKhalti(id, buyerUser, 'full');
-    await model.paymentModel.startKhalti(id, buyerUser, 'full'); // a second link, opened before the first was paid
+    await model.paymentModel.startOnline(id, buyerUser, 'full');
+    await model.paymentModel.startOnline(id, buyerUser, 'full'); // a second link, opened before the first was paid
     khaltiMock.lookup.mockImplementation((pidx: string) => ({ status: 'Completed', totalAmount: 100_000, transactionId: `tx-${pidx}` }));
     khaltiMock.refund.mockClear();
     expect((await model.paymentModel.verify(`a-${id}`, buyerUser)).status).toBe('completed');
@@ -136,7 +164,7 @@ describe.skipIf(!enabled)('payments against a real database', () => {
 
     const closed = await order('online', 'awaiting');
     khaltiMock.initiate.mockResolvedValueOnce({ pidx: `c-${closed}`, paymentUrl: 'u' });
-    await model.paymentModel.startKhalti(closed, buyerUser, 'full');
+    await model.paymentModel.startOnline(closed, buyerUser, 'full');
     await pool.query(`UPDATE orders SET status = 'Cancelled' WHERE id = $1`, [closed]);
     expect((await model.paymentModel.verify(`c-${closed}`, buyerUser)).status).toBe('refunded');
     expect(await paymentStatus(closed)).toBe('awaiting');
@@ -145,7 +173,7 @@ describe.skipIf(!enabled)('payments against a real database', () => {
   it('two quick refund clicks ask Khalti once; a failed Khalti refund can be retried', async () => {
     const id = await order('online', 'awaiting');
     khaltiMock.initiate.mockResolvedValueOnce({ pidx: `r-${id}`, paymentUrl: 'u' });
-    await model.paymentModel.startKhalti(id, buyerUser, 'full');
+    await model.paymentModel.startOnline(id, buyerUser, 'full');
     khaltiMock.lookup.mockImplementation(() => ({ status: 'Completed', totalAmount: 100_000, transactionId: 'txr' }));
     await model.paymentModel.verify(`r-${id}`, buyerUser);
     const payment = (await pool.query<{ id: string }>(`SELECT id FROM payments WHERE order_id = $1 AND status = 'completed'`, [id])).rows[0]!;
@@ -178,7 +206,7 @@ describe.skipIf(!enabled)('payments against a real database', () => {
   it('a refund that died halfway can be finished after 5 minutes, without asking Khalti twice', async () => {
     const id = await order('online', 'awaiting');
     khaltiMock.initiate.mockResolvedValueOnce({ pidx: `z-${id}`, paymentUrl: 'u' });
-    await model.paymentModel.startKhalti(id, buyerUser, 'full');
+    await model.paymentModel.startOnline(id, buyerUser, 'full');
     khaltiMock.lookup.mockImplementation(() => ({ status: 'Completed', totalAmount: 100_000, transactionId: 'txz' }));
     await model.paymentModel.verify(`z-${id}`, buyerUser);
     const payment = (await pool.query<{ id: string }>(`SELECT id FROM payments WHERE order_id = $1 AND status = 'completed'`, [id])).rows[0]!;

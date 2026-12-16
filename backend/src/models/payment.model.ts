@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { pool } from '../db/postgres.js';
 import { config } from '../config/index.js';
 import { khalti } from '../services/khalti.service.js';
+import { esewa } from '../services/esewa.service.js';
 import { notifyOrg } from '../services/notify.service.js';
 import { rupees } from '../utils/money.js';
 import { logger } from '../utils/logger.js';
@@ -12,6 +14,11 @@ const fail = (status: number, message: string, code?: string) =>
   Object.assign(new Error(message), { statusCode: status, isOperational: true, ...(code ? { code } : {}) });
 
 export type Kind = 'full' | 'advance' | 'balance';
+export type Gateway = 'khalti' | 'esewa';
+
+const lookup = (p: Pick<PaymentRow, 'channel' | 'pidx' | 'amount_paisa'>) =>
+  p.channel === 'esewa' ? esewa.lookup(p.pidx!, Number(p.amount_paisa)) : khalti.lookup(p.pidx!);
+const label = (channel: string) => (channel === 'khalti' ? 'Khalti' : channel === 'esewa' ? 'eSewa' : 'cash');
 
 /** Orders keep rupees as text ("460.00"); payments are whole paisa. */
 export const toPaisa = (rupeeText: string | number) => Math.round(Number(rupeeText) * 100);
@@ -47,7 +54,7 @@ const completedKinds = async (client: Pick<PoolClient, 'query'>, orderId: string
     `SELECT kind FROM payments WHERE order_id = $1 AND status = 'completed'`, [orderId])).rows.map((r) => r.kind));
 
 /** What the next payment of this kind would be, or why it is not allowed now. */
-export async function planPayment(client: Pick<PoolClient, 'query'>, o: OrderRow, kind: Kind, channel: 'khalti' | 'cash') {
+export async function planPayment(client: Pick<PoolClient, 'query'>, o: OrderRow, kind: Kind, channel: 'khalti' | 'cash') { // 'khalti' stands for any online gateway
   if (o.status === 'Cancelled' || o.status === 'Rejected') throw fail(409, 'This order is closed');
   const done = await completedKinds(client, o.id);
   if (done.has(kind)) throw fail(409, 'This payment has already been made', 'already_paid');
@@ -87,24 +94,26 @@ async function tellSeller(o: OrderRow, previous: string, kind: Kind, amount: num
   } else {
     await notifyOrg(o.seller_organization_id, {
       title: `Payment received for ${o.order_number}`,
-      message: `Rs ${rupees(amount / 100)} (${kind}) paid by ${channel === 'khalti' ? 'Khalti' : 'cash'}.`,
+      message: `Rs ${rupees(amount / 100)} (${kind}) paid by ${label(channel)}.`,
       link: `/orders/${o.id}`,
     });
   }
 }
 
 export const paymentModel = {
-  async startKhalti(orderId: string, user: Actor, kind: Kind) {
+  async startOnline(orderId: string, user: Actor, kind: Kind, gateway: Gateway = 'khalti') {
     const o = await loadOrder(pool, orderId);
     if (!isBuyer(o, user)) throw fail(403, 'Only the buyer can pay online');
     const plan = await planPayment(pool, o, kind, 'khalti');
-    if (plan.amount < 1000) throw fail(400, 'Khalti needs at least Rs 10. Choose cash on delivery for this order.', 'amount_too_small');
-    const inserted = await pool.query<{ id: string }>(
-      `INSERT INTO payments (order_id, kind, channel, amount_paisa, created_by)
-       VALUES ($1, $2, 'khalti', $3, $4) RETURNING id`,
-      [o.id, kind, plan.amount, user.id]);
-    const paymentId = inserted.rows[0]!.id;
+    if (gateway === 'khalti' && plan.amount < 1000) throw fail(400, 'Khalti needs at least Rs 10. Choose cash on delivery for this order.', 'amount_too_small');
+    // eSewa's reference is our own payment id, so it goes in with the row: one query, not two.
+    const paymentId = randomUUID();
+    await pool.query(
+      `INSERT INTO payments (id, order_id, kind, channel, amount_paisa, created_by, pidx)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [paymentId, o.id, kind, gateway, plan.amount, user.id, gateway === 'esewa' ? paymentId : null]);
     try {
+      if (gateway === 'esewa') return esewa.initiate({ amountPaisa: plan.amount, paymentId, orderId: o.id });
       const { pidx, paymentUrl } = await khalti.initiate({
         amountPaisa: plan.amount, orderId: o.id, paymentId, name: `Order ${o.order_number}`,
         returnUrl: `${config.FRONTEND_URL}/orders/${o.id}`,
@@ -117,7 +126,7 @@ export const paymentModel = {
     }
   },
 
-  /** Ask Khalti what happened to a payment. Safe to call many times: a payment is only counted once. */
+  /** Ask the gateway what happened to a payment. Safe to call many times: a payment is only counted once. */
   async verify(pidx: string, user: Actor) {
     const found = await pool.query<PaymentRow>(`SELECT * FROM payments WHERE pidx = $1`, [pidx]);
     const payment = found.rows[0];
@@ -126,9 +135,9 @@ export const paymentModel = {
     if (!isBuyer(o, user) && !isSeller(o, user)) throw fail(404, 'Payment not found');
     if (payment.status !== 'initiated') return { status: payment.status, orderId: o.id };
 
-    const result = await khalti.lookup(pidx);
+    const result = await lookup(payment);
     if (result.status === 'Completed') {
-      if (result.totalAmount !== Number(payment.amount_paisa)) throw fail(502, 'Khalti reported a different amount. Contact support.', 'amount_mismatch');
+      if (result.totalAmount !== Number(payment.amount_paisa)) throw fail(502, 'The gateway reported a different amount. Contact support.', 'amount_mismatch');
       const client = await pool.connect();
       let previous = '';
       let unusable = false;
@@ -152,6 +161,8 @@ export const paymentModel = {
         client.release();
       }
       if (unusable) {
+        // eSewa has no refund call: the row stays 'failed' with its reference, for a refund by hand.
+        if (payment.channel === 'esewa') throw fail(502, 'This payment could not be used and eSewa cannot refund it automatically. Contact support.');
         if (!result.transactionId) throw fail(502, 'Khalti did not give a transaction id to refund. Contact support.');
         try {
           await khalti.refund(result.transactionId);
@@ -203,7 +214,7 @@ export const paymentModel = {
     return { orderId: o.id };
   },
 
-  /** Seller gives the money back: through Khalti when it came through Khalti, otherwise just recorded. */
+  /** Seller gives the money back: through Khalti when it came through Khalti; eSewa and cash are repaid by hand and just recorded. */
   async refund(paymentId: string, user: Actor) {
     const found = await pool.query<PaymentRow>(`SELECT * FROM payments WHERE id = $1`, [paymentId]);
     const payment = found.rows[0];
@@ -221,7 +232,7 @@ export const paymentModel = {
     if (!claim.rowCount) throw fail(409, 'A refund for this payment is already under way');
     try {
       // On a retry Khalti may already have paid the money back; asking again would fail.
-      const already = retry && payment.channel === 'khalti' && !!payment.pidx && (await khalti.lookup(payment.pidx)).status === 'Refunded';
+      const already = retry && payment.channel === 'khalti' && !!payment.pidx && (await lookup(payment)).status === 'Refunded';
       if (payment.channel === 'khalti' && !already) await khalti.refund(payment.transaction_id!);
     } catch (err) {
       await pool.query(`UPDATE payments SET refunded_at = NULL WHERE id = $1`, [payment.id]);

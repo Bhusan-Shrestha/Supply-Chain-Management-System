@@ -11,11 +11,12 @@ import { Sheet } from '@/components/ui/sheet';
 import { api } from '@/lib/api';
 import { formatDateOnly, formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
+import { GATEWAY_LABEL, payOnline, type Gateway } from './pay-online';
 import { useUser } from '@/providers/auth';
 
 const schema = z.object({
   payments: z.array(z.object({
-    id: z.string(), kind: z.enum(['full', 'advance', 'balance']), channel: z.enum(['khalti', 'cash']),
+    id: z.string(), kind: z.enum(['full', 'advance', 'balance']), channel: z.enum(['khalti', 'esewa', 'cash']),
     amountPaisa: z.number(), status: z.string(), completedAt: z.string().nullable(),
   })),
   balanceDuePaisa: z.number(),
@@ -26,18 +27,24 @@ export interface PayableOrder {
   paymentMethod: string; paymentStatus: string; dueDate?: string | null | undefined;
 }
 
-const METHOD = { online: 'Online (Khalti)', credit: 'Credit', cod: 'Cash on delivery' } as const;
+const METHOD = { online: 'Online (Khalti or eSewa)', credit: 'Credit', cod: 'Cash on delivery' } as const;
 const STATUS = { awaiting: 'Waiting for payment', unpaid: 'Unpaid', partial: 'Half paid', paid: 'Paid' } as const;
 const KIND = { full: 'Full payment', advance: 'First half', balance: 'Second half' } as const;
 const tone = (s: string) => (s === 'paid' ? 'ok' : s === 'awaiting' ? 'warn' : 'neutral');
 const paisa = (n: number) => formatNpr(n / 100);
+
+const esewaId = (data: string | null) => {
+  try { return data ? String(JSON.parse(atob(data)).transaction_uuid ?? '') || null : null; } catch { return null; }
+};
 
 /** How this order is paid: what was paid, what is due, and the buttons for the buyer and the seller. */
 export function PaymentPanel({ order, onChanged }: { order: PayableOrder; onChanged: () => Promise<void> }) {
   const me = useUser();
   const router = useRouter();
   const params = useSearchParams();
-  const pidx = params.get('pidx');
+  // Khalti returns ?pidx=…; eSewa returns ?data=<base64 json> on success and ?pidx=… on failure. Either way the server asks the gateway.
+  const pidx = params.get('pidx') ?? esewaId(params.get('data'));
+  const backedOut = params.get('failed') === '1'; // eSewa's failure page: still "pending" at eSewa, but the buyer left
   const [data, setData] = useState<z.infer<typeof schema> | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -53,16 +60,16 @@ export function PaymentPanel({ order, onChanged }: { order: PayableOrder; onChan
   }, [order.id]);
   useEffect(() => { void load(); }, [load, order.paymentStatus]);
 
-  // Khalti sends the buyer back here with ?pidx=…; ask the server whether it really was paid.
+  // The gateway sends the buyer back here; ask the server whether it really was paid.
   useEffect(() => {
     if (!pidx) return;
     api.post('/payments/verify', { pidx }, z.object({ status: z.string() }))
       .then(async (r) => {
-        // The buyer backed out on Khalti: nothing was paid, so the order is not kept either.
-        if (r.status !== 'completed' && r.status !== 'refunded' && r.status !== 'pending' && order.paymentStatus === 'awaiting') {
+        // The buyer backed out at the gateway: nothing was paid, so the order is not kept either.
+        if (r.status !== 'completed' && r.status !== 'refunded' && (r.status !== 'pending' || backedOut) && order.paymentStatus === 'awaiting') {
           await api.post(`/orders/${order.id}/cancel`, {}).catch(() => undefined);
           setNotice('The payment was not completed, so the order was cancelled. Add the items to your cart again to order.');
-        } else setNotice(r.status === 'completed' ? 'Payment received. Thank you!' : r.status === 'refunded' ? 'This payment could not be used (already paid, or the order is closed), so Khalti refunded it.' : r.status === 'pending' ? 'Khalti is still confirming the payment. Refresh in a moment.' : 'The payment was not completed.');
+        } else setNotice(r.status === 'completed' ? 'Payment received. Thank you!' : r.status === 'refunded' ? 'This payment could not be used (already paid, or the order is closed), so it was refunded.' : r.status === 'pending' ? 'The payment is still being confirmed. Refresh in a moment.' : 'The payment was not completed.');
         await onChanged();
         await load();
       })
@@ -74,10 +81,7 @@ export function PaymentPanel({ order, onChanged }: { order: PayableOrder; onChan
     setBusy(key); setFailure(null); setNotice(null);
     try { await action(); await onChanged(); await load(); } catch (err) { setFailure(error(err)); } finally { setBusy(null); }
   };
-  const payWithKhalti = (kind: 'full' | 'advance' | 'balance') => run(`khalti-${kind}`, async () => {
-    const { paymentUrl } = await api.post(`/orders/${order.id}/pay`, { kind }, z.object({ paymentUrl: z.string().url() }));
-    window.location.assign(paymentUrl);
-  });
+  const payWith = (kind: 'full' | 'advance' | 'balance', gateway: Gateway) => run(`${gateway}-${kind}`, () => payOnline(order.id, kind, gateway));
   const cash = (kind: 'full' | 'advance' | 'balance') => run(`cash-${kind}`, async () => {
     await api.post(`/orders/${order.id}/payments/cash`, { kind });
   });
@@ -97,7 +101,8 @@ export function PaymentPanel({ order, onChanged }: { order: PayableOrder; onChan
   const buyerButtons = () => {
     if (!isBuyer || closed) return null;
     if (credit && s === 'partial' && data && data.balanceDuePaisa > 0) {
-      return btn('khalti-balance', `Pay ${paisa(data.balanceDuePaisa)} with Khalti`, () => void payWithKhalti('balance'));
+      return (['khalti', 'esewa'] as const).map((g) =>
+        btn(`${g}-balance`, `Pay ${paisa(data.balanceDuePaisa)} with ${GATEWAY_LABEL[g]}`, () => void payWith('balance', g), g === 'khalti' ? 'primary' : 'secondary'));
     }
     return null;
   };
@@ -130,7 +135,7 @@ export function PaymentPanel({ order, onChanged }: { order: PayableOrder; onChan
           {data.payments.map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-2 py-2">
               <span className="text-ink">
-                {KIND[p.kind]} · {p.channel === 'khalti' ? 'Khalti' : 'Cash'}
+                {KIND[p.kind]} · {p.channel === 'cash' ? 'Cash' : GATEWAY_LABEL[p.channel]}
                 <span className="block text-xs text-ink-soft">
                   {p.status === 'completed' && p.completedAt ? formatDateTime(p.completedAt) : p.status}
                 </span>
