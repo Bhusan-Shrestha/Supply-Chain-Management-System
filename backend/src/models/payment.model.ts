@@ -113,7 +113,7 @@ export const paymentModel = {
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [paymentId, o.id, kind, gateway, plan.amount, user.id, gateway === 'esewa' ? paymentId : null]);
     try {
-      if (gateway === 'esewa') return esewa.initiate({ amountPaisa: plan.amount, paymentId, orderId: o.id });
+      if (gateway === 'esewa') return await esewa.initiate({ amountPaisa: plan.amount, paymentId, orderId: o.id });
       const { pidx, paymentUrl } = await khalti.initiate({
         amountPaisa: plan.amount, orderId: o.id, paymentId, name: `Order ${o.order_number}`,
         returnUrl: `${config.FRONTEND_URL}/orders/${o.id}`,

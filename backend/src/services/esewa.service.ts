@@ -10,7 +10,10 @@ const sign = (total: string, uuid: string) =>
 
 export const esewa = {
   /** eSewa has no "create payment" call: the browser posts this signed form to eSewa. */
-  initiate(input: { amountPaisa: number; paymentId: string; orderId: string }) {
+  async initiate(input: { amountPaisa: number; paymentId: string; orderId: string }) {
+    // Any answer at all means it is up. Without this a buyer lands on "site can't be reached" with their cart already emptied.
+    await fetch(config.ESEWA_FORM_URL, { method: 'HEAD', signal: AbortSignal.timeout(8_000) })
+      .catch(() => { throw fail(502, 'eSewa could not be reached. Try again.', 'esewa_unreachable'); });
     const total = rupeeText(input.amountPaisa);
     const page = `${config.FRONTEND_URL}/orders/${input.orderId}`;
     return {
