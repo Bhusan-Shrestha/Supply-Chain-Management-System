@@ -92,6 +92,40 @@ describe.skipIf(!enabled)('payments against a real database', () => {
     expect(await paymentStatus(id)).toBe('partial');
   });
 
+  it('an eSewa payment that arrives twice is kept once and the extra is flagged for a manual refund', async () => {
+    const id = await order('online', 'awaiting');
+    esewaMock.initiate.mockImplementation(({ paymentId }) => ({ formUrl: 'u', fields: { transaction_uuid: paymentId } }));
+    const a = await model.paymentModel.startOnline(id, buyerUser, 'full', 'esewa') as { fields: { transaction_uuid: string } };
+    const b = await model.paymentModel.startOnline(id, buyerUser, 'full', 'esewa') as { fields: { transaction_uuid: string } };
+    esewaMock.lookup.mockResolvedValue({ status: 'Completed', totalAmount: 100_000, transactionId: 'r' });
+    await model.paymentModel.verify(a.fields.transaction_uuid, buyerUser);
+    await expect(model.paymentModel.verify(b.fields.transaction_uuid, buyerUser)).rejects.toMatchObject({ statusCode: 502 });
+    const rows = await pool.query(`SELECT status FROM payments WHERE order_id = $1 ORDER BY status`, [id]);
+    expect(rows.rows.map((r) => r.status)).toEqual(['completed', 'failed']);
+    expect(khaltiMock.refund).not.toHaveBeenCalledWith('r'); // eSewa cannot be refunded through Khalti
+  });
+
+  it('an eSewa amount that differs from what we asked for is refused', async () => {
+    const id = await order('online', 'awaiting');
+    esewaMock.initiate.mockImplementation(({ paymentId }) => ({ formUrl: 'u', fields: { transaction_uuid: paymentId } }));
+    const { fields } = await model.paymentModel.startOnline(id, buyerUser, 'full', 'esewa') as { fields: { transaction_uuid: string } };
+    esewaMock.lookup.mockResolvedValue({ status: 'Completed', totalAmount: 100, transactionId: 'r' });
+    await expect(model.paymentModel.verify(fields.transaction_uuid, buyerUser)).rejects.toMatchObject({ code: 'amount_mismatch' });
+    expect(await paymentStatus(id)).toBe('awaiting');
+  });
+
+  it('refunding an eSewa payment is only recorded: Khalti is not called', async () => {
+    const id = await order('online', 'awaiting');
+    esewaMock.initiate.mockImplementation(({ paymentId }) => ({ formUrl: 'u', fields: { transaction_uuid: paymentId } }));
+    const { fields } = await model.paymentModel.startOnline(id, buyerUser, 'full', 'esewa') as { fields: { transaction_uuid: string } };
+    esewaMock.lookup.mockResolvedValue({ status: 'Completed', totalAmount: 100_000, transactionId: 'r3' });
+    await model.paymentModel.verify(fields.transaction_uuid, buyerUser);
+    khaltiMock.refund.mockClear();
+    await model.paymentModel.refund(fields.transaction_uuid, sellerUser);
+    expect(khaltiMock.refund).not.toHaveBeenCalled();
+    expect(await paymentStatus(id)).toBe('unpaid');
+  });
+
   it('refuses a Khalti amount that differs from what we asked for, and strangers', async () => {
     const id = await order('online', 'awaiting');
     khaltiMock.initiate.mockResolvedValueOnce({ pidx: `p-${id}`, paymentUrl: 'u' });

@@ -11,7 +11,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { api } from '@/lib/api';
 import { formatDateOnly, formatDateTime, formatNpr } from '@/lib/format';
 import { ApiError } from '@/lib/problem';
-import { GATEWAY_LABEL, payOnline, type Gateway } from './pay-online';
+import { esewaId, GATEWAY_LABEL, payOnline, type Gateway } from './pay-online';
 import { useUser } from '@/providers/auth';
 
 const schema = z.object({
@@ -32,10 +32,6 @@ const STATUS = { awaiting: 'Waiting for payment', unpaid: 'Unpaid', partial: 'Ha
 const KIND = { full: 'Full payment', advance: 'First half', balance: 'Second half' } as const;
 const tone = (s: string) => (s === 'paid' ? 'ok' : s === 'awaiting' ? 'warn' : 'neutral');
 const paisa = (n: number) => formatNpr(n / 100);
-
-const esewaId = (data: string | null) => {
-  try { return data ? String(JSON.parse(atob(data)).transaction_uuid ?? '') || null : null; } catch { return null; }
-};
 
 /** How this order is paid: what was paid, what is due, and the buttons for the buyer and the seller. */
 export function PaymentPanel({ order, onChanged }: { order: PayableOrder; onChanged: () => Promise<void> }) {
