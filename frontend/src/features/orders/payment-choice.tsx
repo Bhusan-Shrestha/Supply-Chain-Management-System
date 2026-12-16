@@ -22,6 +22,8 @@ export function PaymentChoiceDialog({ sellerId, sellerName, onConfirm, onClose }
   const [method, setMethod] = useState<PaymentChoice['paymentMethod']>('online');
   const [gateway, setGateway] = useState<Gateway>('khalti');
   const [cashAdvance, setCashAdvance] = useState(false);
+  // Pay online picks its gateway on a second screen.
+  const [pickingGateway, setPickingGateway] = useState(false);
 
   useEffect(() => {
     api.get(`/credit/offer/${sellerId}`, offerSchema)
@@ -32,7 +34,7 @@ export function PaymentChoiceDialog({ sellerId, sellerName, onConfirm, onClose }
   const canConfirm = method !== 'credit' || !!offer;
   const row = 'flex cursor-pointer gap-3 rounded-md border border-rail p-3 has-[:checked]:border-signal has-[:checked]:bg-signal-soft';
 
-  const gatewayPicker = (cashPicked = false) => (['khalti', 'esewa'] as const).map((g) => (
+  const gatewayPicker = (cashPicked: boolean) => (['khalti', 'esewa'] as const).map((g) => (
     <label key={g} className="flex items-center gap-2">
       <input type="radio" name="gateway" checked={!cashPicked && gateway === g} onChange={() => { setGateway(g); setCashAdvance(false); }} /> {GATEWAY_LABEL[g]}
     </label>
@@ -44,14 +46,21 @@ export function PaymentChoiceDialog({ sellerId, sellerName, onConfirm, onClose }
         <h2 className="font-display text-xl text-ink">How do you want to pay {sellerName}?</h2>
         <p className="mt-1 text-xs text-ink-soft">Your order reaches the supplier once this first step is done. Online payment runs in test mode: no real money moves.</p>
         {failure && <Alert tone="danger" className="mt-3">{failure}</Alert>}
+        {pickingGateway ? (
+        <div className="mt-4 space-y-2">
+          {(['khalti', 'esewa'] as const).map((g) => (
+            <label key={g} className={row}>
+              <input type="radio" name="gateway" checked={gateway === g} onChange={() => setGateway(g)} />
+              <span className="text-sm font-medium text-ink">{GATEWAY_LABEL[g]}</span>
+            </label>
+          ))}
+        </div>
+        ) : (
         <div className="mt-4 space-y-2">
           <label className={row}>
             <input type="radio" name="method" checked={method === 'online'} onChange={() => setMethod('online')} />
             <span className="text-sm text-ink"><span className="block font-medium">Pay online</span><span className="text-ink-soft">Pay everything now.</span></span>
           </label>
-          {method === 'online' && (
-            <div className="ml-7 flex gap-4 rounded-md border border-rail bg-sunken/40 p-3 text-sm text-ink">{gatewayPicker()}</div>
-          )}
           <label className={row}>
             <input type="radio" name="method" checked={method === 'cod'} onChange={() => setMethod('cod')} />
             <span className="text-sm text-ink"><span className="block font-medium">Cash on delivery</span><span className="text-ink-soft">Pay everything in cash when it arrives.</span></span>
@@ -64,6 +73,7 @@ export function PaymentChoiceDialog({ sellerId, sellerName, onConfirm, onClose }
             </span>
           </label>
         </div>
+        )}
 
         {method === 'credit' && offer && (
           <div className="mt-3 space-y-3 rounded-md border border-rail bg-sunken/40 p-3 text-sm text-ink">
@@ -77,10 +87,14 @@ export function PaymentChoiceDialog({ sellerId, sellerName, onConfirm, onClose }
         )}
 
         <div className="mt-5 flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="button" disabled={!canConfirm} onClick={() => onConfirm({ paymentMethod: method, advanceChannel: method === 'credit' && cashAdvance ? 'cash' : 'khalti', gateway })}>
-            Place order
-          </Button>
+          {pickingGateway
+            ? <Button type="button" variant="secondary" onClick={() => setPickingGateway(false)}>Back</Button>
+            : <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>}
+          {method === 'online' && !pickingGateway
+            ? <Button type="button" onClick={() => setPickingGateway(true)}>Continue</Button>
+            : <Button type="button" disabled={!canConfirm} onClick={() => onConfirm({ paymentMethod: method, advanceChannel: method === 'credit' && cashAdvance ? 'cash' : 'khalti', gateway })}>
+                Place order
+              </Button>}
         </div>
       </div>
     </Modal>

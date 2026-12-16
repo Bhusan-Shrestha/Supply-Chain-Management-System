@@ -92,20 +92,22 @@ function CartContent() {
 
   const placeOrder = (sellerId: string, group: (typeof groups)[number][1], deliveryAddressId: string, choice: PaymentChoice) =>
     run(`order-${sellerId}`, async () => {
+      // gateway belongs to /pay only; the order endpoint rejects unknown fields.
+      const { gateway, ...payment } = choice;
       const created = await api.post('/orders', {
         sellerOrganizationId: sellerId,
         buyerOrganizationId: me.organization?.id ?? null,
         lines: group.lines.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
         idempotencyKey: crypto.randomUUID(),
         deliveryAddressId,
-        ...choice,
+        ...payment,
       }, z.object({ id: z.string(), paymentStatus: z.string().optional() }));
       if (created.paymentStatus === 'awaiting') {
         // Payment happens here, before the buyer leaves checkout. The order stays hidden from the supplier until the payment is confirmed.
         const kind = choice.paymentMethod === 'online' ? 'full' : 'advance';
         try {
           // The cart is emptied only after the gateway accepted the request; payOnline then leaves the page.
-          await payOnline(created.id, kind, choice.gateway, () => Promise.all(group.lines.map((l) => api.delete(`/cart/lines/${l.product.id}`))));
+          await payOnline(created.id, kind, gateway, () => Promise.all(group.lines.map((l) => api.delete(`/cart/lines/${l.product.id}`))));
         } catch (err) {
           // No payment, no order: undo it so no half-made order is left behind, and keep the cart so they can retry.
           await api.post(`/orders/${created.id}/cancel`, {}).catch(() => undefined);
@@ -113,7 +115,7 @@ function CartContent() {
         }
         return;
       }
-      for (const l of group.lines) await api.delete(`/cart/lines/${l.product.id}`);
+      await Promise.all(group.lines.map((l) => api.delete(`/cart/lines/${l.product.id}`)));
       setNotice(`Order sent to ${group.name}. Track it under Orders.`);
     });
 
