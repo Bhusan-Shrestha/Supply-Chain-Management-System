@@ -477,6 +477,8 @@ describe('Integration — Concurrency Tests', () => {
             vatAmount: '2.60',
             total: '22.60',
             idempotencyKey: randomUUID(),
+            paymentMethod: 'cod',
+            paymentStatus: 'unpaid',
           },
           [
             {

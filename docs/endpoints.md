@@ -16,6 +16,7 @@ Generated from `backend/src/routes`. API base: `http://localhost:4000` (or `/api
 | POST | `/api/v1/auth/request-verify-email` | public |
 | POST | `/api/v1/auth/forgot-password` | public |
 | POST | `/api/v1/auth/reset-password` | public |
+| POST | `/api/v1/auth/reset-password/check` | public |
 
 ## My profile
 
@@ -52,6 +53,7 @@ Generated from `backend/src/routes`. API base: `http://localhost:4000` (or `/api
 | DELETE | `/api/v1/categories/:id` | `product.delete` |
 | PUT | `/api/v1/price-tiers/:id` | `product.update` |
 | DELETE | `/api/v1/price-tiers/:id` | `product.delete` |
+| PUT | `/api/v1/batches/:id` | `batch.manage` |
 | DELETE | `/api/v1/batches/:id` | `batch.manage` |
 | GET | `/api/v1/batches` | `product.view` |
 | POST | `/api/v1/batches` | `batch.manage` |
@@ -197,8 +199,35 @@ Generated from `backend/src/routes`. API base: `http://localhost:4000` (or `/api
 | GET | `/api/v1/chat/products` | signed in |
 | GET | `/api/v1/chat/products/:productId` | signed in |
 
+## Payments and credit
+
+Online payment goes through Khalti or eSewa (`gateway` in the pay body, default `khalti`). Khalti answers with a `paymentUrl`; eSewa answers with a `formUrl` and signed `fields` that the browser posts. Either way the server asks the gateway before it counts a payment.
+
+| Method | Path | Who |
+|---|---|---|
+| GET | `/api/v1/orders/:id/payments` | signed in (buyer or seller of the order) |
+| POST | `/api/v1/orders/:id/pay` | `order.create` (buyer; body `kind` full, advance or balance, and `gateway` khalti or esewa) |
+| POST | `/api/v1/orders/:id/payments/cash` | `order.process` (seller records cash received) |
+| POST | `/api/v1/payments/verify` | signed in (buyer or seller; body `pidx`, the Khalti pidx or the eSewa reference) |
+| POST | `/api/v1/payments/:id/refund` | `order.approve` (Khalti is refunded through Khalti; eSewa and cash are only recorded) |
+| GET | `/api/v1/credit` | signed in (own terms, what is owed and what buyers owe) |
+| GET | `/api/v1/credit/offer/:sellerId` | signed in |
+| PUT | `/api/v1/credit/terms` | `order.approve` |
+
+## AI assistant
+
+Read-only questions about the signed-in organization's own orders, stock and credit. Needs an organization.
+
+| Method | Path | Who |
+|---|---|---|
+| GET | `/api/v1/assistant/messages` | signed in, in an organization |
+| POST | `/api/v1/assistant/messages` | signed in, in an organization (rate limited) |
+| DELETE | `/api/v1/assistant/messages` | signed in, in an organization |
+
 ## Health
 
 | Method | Path | Who |
 |---|---|---|
 | GET | `/health/ready` | public |
+| GET | `/api/v1/health/ready` | public |
+| GET | `/api/v1/live` | public |

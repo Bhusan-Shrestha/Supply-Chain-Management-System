@@ -27,13 +27,14 @@ export const esewa = {
   /** The only proof of payment: ask eSewa, never trust the browser's redirect. Same answer shape as Khalti's. */
   async lookup(transactionUuid: string, amountPaisa: number) {
     const query = new URLSearchParams({ product_code: config.ESEWA_PRODUCT_CODE, total_amount: rupeeText(amountPaisa), transaction_uuid: transactionUuid });
-    const res = await fetch(`${config.ESEWA_STATUS_URL}/api/epay/transaction/status/?${query}`, { signal: AbortSignal.timeout(15_000) })
+    const res = await fetch(`${config.ESEWA_STATUS_URL}/api/epay/transaction/status/?${query.toString()}`, { signal: AbortSignal.timeout(15_000) })
       .catch(() => { throw fail(502, 'eSewa could not be reached. Try again.', 'esewa_unreachable'); });
     const data = await res.json().catch(() => ({})) as Record<string, unknown>;
     if (!res.ok) throw fail(502, 'eSewa refused the request');
     const status = String(data.status ?? '');
     return {
-      status: status === 'COMPLETE' ? 'Completed' : status === 'NOT_FOUND' || status === 'CANCELED' ? 'User canceled' : 'Pending',
+      // NOT_FOUND can show up briefly after a real payment, so only an explicit CANCELED counts as failed; a buyer who walked away is handled by the failure link.
+      status: status === 'COMPLETE' ? 'Completed' : status === 'CANCELED' ? 'User canceled' : 'Pending',
       totalAmount: Math.round(Number(data.total_amount ?? 0) * 100),
       transactionId: typeof data.ref_id === 'string' ? data.ref_id : null,
     };

@@ -19,3 +19,8 @@ export async function payOnline(orderId: string, kind: 'full' | 'advance' | 'bal
   document.body.append(form);
   form.submit();
 }
+
+/** eSewa's success redirect carries ?data=<base64 json>; only the reference is read, the server still asks eSewa. */
+export const esewaId = (data: string | null) => {
+  try { return data ? String(JSON.parse(atob(data)).transaction_uuid ?? '') || null : null; } catch { return null; }
+};
