@@ -43,7 +43,7 @@ export function assistantTools(user: Actor): ToolSet {
       description: 'List this organization\'s orders, newest first (orders it placed and orders it received). "status" is the order stage; "paymentStatus" is whether it is paid. They are different: "paid orders" means paymentStatus paid, never a status.',
       inputSchema: z.object({
         status: z.enum(['Pending', 'Approved', 'Rejected', 'Cancelled', 'Processing', 'Shipped', 'Received', 'Completed']).optional(),
-        paymentStatus: z.enum(['awaiting', 'unpaid', 'partial', 'paid', 'refunded']).optional(),
+        paymentStatus: z.enum(['awaiting', 'unpaid', 'partial', 'paid']).optional(),
       }),
       execute: async ({ status, paymentStatus }) => {
         // The model has no payment filter, so read a wider page and filter here; totalMatching then counts within that page only when a payment filter is used.
@@ -155,8 +155,8 @@ const systemPrompt = async (user: Actor) => {
 const history = () => getMongo().collection('ai_chats');
 
 export const assistant = {
-  async messages(userId: string) {
-    const rows = await history().find({ userId }).sort({ createdAt: -1 }).limit(30).toArray();
+  async messages(userId: string, limit = 30) {
+    const rows = await history().find({ userId }).sort({ createdAt: -1 }).limit(limit).toArray();
     return rows.reverse().map((r) => ({ role: r.role as 'user' | 'assistant', content: String(r.content), createdAt: r.createdAt as Date }));
   },
 
@@ -166,8 +166,8 @@ export const assistant = {
 
   async ask(user: Actor, text: string) {
     if (!config.GEMINI_API_KEY && !config.NVIDIA_API_KEY) throw fail(503, 'The assistant is not configured yet', 'assistant_not_configured');
-    const [saved, system] = await Promise.all([assistant.messages(user.id), systemPrompt(user)]);
-    const past = saved.slice(-6).map(({ role, content }) => ({ role, content })); // fewer old turns = fewer tokens = faster
+    const [saved, system] = await Promise.all([assistant.messages(user.id, 6), systemPrompt(user)]);
+    const past = saved.map(({ role, content }) => ({ role, content })); // fewer old turns = fewer tokens = faster
     const tools = assistantTools(user);
     const models = chatModels();
     const started = Date.now();
@@ -180,7 +180,7 @@ export const assistant = {
         maxOutputTokens: 500,
         // Give up on a model that is slow or rate limited so the next one can answer; the last one gets the time left under the host's 85s limit.
         maxRetries: last ? 2 : 0,
-        abortSignal: AbortSignal.timeout(last ? 60_000 : 12_000),
+        abortSignal: AbortSignal.timeout(last ? 60_000 : 8_000),
         // Fast path: no hidden thinking, and the first step must read the data (without thinking the model answers from memory and invents numbers).
         ...(fast ? { providerOptions: FAST, prepareStep: ({ stepNumber }: { stepNumber: number }) => (stepNumber === 0 ? { toolChoice: 'required' as const } : {}) } : {}),
       });

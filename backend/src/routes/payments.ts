@@ -21,12 +21,14 @@ const orgOf = (req: Request) => {
   return orgId;
 };
 const kindBody = z.strictObject({ kind: z.enum(['full', 'advance', 'balance']) });
+const payBody = kindBody.extend({ gateway: z.enum(['khalti', 'esewa']).default('khalti') });
 
 router.get('/orders/:id/payments', ...guard(null, async (req, res) => {
   res.json(await paymentModel.forOrder(req.params.id as string, req.user));
 }));
 router.post('/orders/:id/pay', ...guard('order.create', async (req, res) => {
-  res.json(await paymentModel.startKhalti(req.params.id as string, req.user, kindBody.parse(req.body).kind));
+  const { kind, gateway } = payBody.parse(req.body);
+  res.json(await paymentModel.startOnline(req.params.id as string, req.user, kind, gateway));
 }));
 router.post('/orders/:id/payments/cash', ...guard('order.process', async (req, res) => {
   res.json(await paymentModel.receiveCash(req.params.id as string, req.user, kindBody.parse(req.body).kind));

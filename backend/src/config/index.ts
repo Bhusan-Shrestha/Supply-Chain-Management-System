@@ -14,6 +14,11 @@ const envSchema = z.object({
   // Khalti sandbox (https://dev.khalti.com). Unset = online payments answer "not configured".
   KHALTI_SECRET_KEY: optional(z.string()),
   KHALTI_HOST: z.string().url().default('https://dev.khalti.com'),
+  // eSewa sandbox: the public test merchant. Override all four for live payments.
+  ESEWA_PRODUCT_CODE: z.string().default('EPAYTEST'),
+  ESEWA_SECRET_KEY: z.string().default('8gBm/:&EnhH.1/q'),
+  ESEWA_FORM_URL: z.string().url().default('https://rc-epay.esewa.com.np/api/epay/main/v2/form'),
+  ESEWA_STATUS_URL: z.string().url().default('https://rc.esewa.com.np'),
   // NVIDIA NIM (OpenAI-compatible). Unset = the assistant answers "not configured".
   // Google Gemini (its OpenAI-compatible endpoint). When this key is set it is used instead of NVIDIA.
   GEMINI_API_KEY: optional(z.string()),
